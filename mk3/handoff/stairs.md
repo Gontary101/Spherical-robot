@@ -70,6 +70,9 @@ Most load in N; in brackets with the climbs that did not get to the end:
 
 One climb that got to the end (33022, 39.7 kg) passed a line "never": 711 N along the front arm. The other 16 outside a limit: 10 a tip beyond its overlap, 6 the body on a step.
 
+**Checked at 100 Hz, not only at 15:** the force along each arm at its root in every climb of the count (front 600 N, rear 570 N). Above it: 3 of the 500, 33022 (to the end, 711 N front), 33286 (fell) and 33901 (rolled back); most in the 478 inside every limit 424 N front, 400 N rear.
+**Sideways on a tip, 100 Hz: limit 250 N again and again, 500 N once** (260 and 520 until 23 Dec 15:30 UTC; reason: the bearing of the arm's drive). Most in the climbs to the end 55 N, in all 500 begun 114 N, in the friction test 61 N. The new limit changes no count, also not together with the other forces on the inner wheel: of the 478 the nearest reached 88 % of the old line for short blows, so at most 92 % of the new one. The frozen code (roll.py) still judges with 260 and 520.
+
 ### Why 33286 fell and 33901 rolled back: where the next person starts
 | | 33286, fell | 33901, rolled back one step, caught |
 |---|---|---|
@@ -154,8 +157,8 @@ Same blocks, new code (the commit is written here before the start). Seeds: see 
 5. Added 22 Dec 23:46 UTC, from the wheel agent's calculation of short blows, before any value of a tip at 100 Hz had been looked at. The same marks hold for control. They belong to "inside every limit".
    - Along the arm at its root, 100 Hz: front 600 N, rear 570 N, never above (replaces the 515 N of mark 1, which stays the target).
    - 15 Hz, lasting: 80 N sideways, 300 N across the arm in its plane. The whole load of the rear tip counts as on one of its wheels (383 N): the real omni-wheels have gaps.
-   - 100 Hz, "again and again", passed at most ONCE in a climb: sideways 260 N at the tip or 95 N m at the root; in the plane 350 N (480 N while the motor holds with 60 N m or less); inner wheel: side / 260 + (along and in-plane) / 570 = 1.
-   - 100 Hz, "never": sideways 520 N or 190 N m; in the plane 420 N (570 N while the motor holds with 60 N m or less).
+   - 100 Hz, "again and again", passed at most ONCE in a climb: sideways 250 N at the tip (260 until 23 Dec 15:30 UTC) or 95 N m at the root; in the plane 350 N (480 N while the motor holds with 60 N m or less); inner wheel: side / 250 + (along and in-plane) / 570 = 1.
+   - 100 Hz, "never": sideways 500 N (520 until 23 Dec 15:30 UTC) or 190 N m; in the plane 420 N (570 N while the motor holds with 60 N m or less).
    - How it is counted: all of these blows of both arms together, one count each time any of them passes its line (ended when it is back below .7 of it); more than one in a climb is outside. "Along and in-plane" is the resultant of the two. Inner wheel: its own share at the front, the whole tip at the rear.
    - Seen before these marks were set: only the sideways moment at the arm's root at 100 Hz, printed by cl.py as the worst of each batch since the first proof: 19 to 67 N m, batches with failed climbs included. No tip load at 100 Hz.
 6. BLOCK D, added 23 Dec 00:27 UTC by the coordinator, before any such climb was run. 20 climbs in the usual mixture (B1), seeds 14200 to 14219, while the localisation is wrong: ONE jump of the pose at a random moment between 0 and 30 s (friction test and waiting included), .05 to .5 m in any direction of the plane, up to 5 deg, all evenly drawn; and all the time a slow creeping of .1 m in 10 s, direction drawn once per climb. For 2 s after the jump the map still shows the stairs where they were before it (my assumption, autonomy has not given a figure).
@@ -264,7 +267,7 @@ All three together: let through with true friction below .60: 0 of 204; .60 to .
 
 Marks of 23 Dec: moves less than .10 m, spread below .035, mean errors 0 to 4 kg less than .02 apart. Missed by a little below 1 deg (the spread on rough ground, the way in 14 of 600 tests). The coordinator accepted that openly on 23 Dec for a spread up to .040; on rough ground it is .046 in this set, one robot in 52 below .60 was let through there.
 Above 1 deg it is not good enough: the ground's slope comes from the map (`floor=`), above 1 deg "not measured, not climbed". It measures the ground in FRONT of the stairs. If the steps are of another material or wet, it does not know.
-- **Loads of the test** (it comes before every climb, so the repeated limits count: 383 N along, 260 N sideways at 100 Hz, 90 N sideways at 15 Hz): most in these 600 tests 183, 61 and 20 N, 2.5 s of standing after a refusal included.
+- **Loads of the test** (it comes before every climb, so the repeated limits count: 383 N along, 250 N sideways at 100 Hz, 90 N sideways at 15 Hz): most in these 600 tests 183, 61 and 20 N, 2.5 s of standing after a refusal included.
 - **Start: the axle .8 to 1.0 m before the first riser,** changed 23 Dec 08:10 UTC from .62 to .82 m. From there the front tip, stretched out ahead while the body rocks, ran into the riser in 5 of 600 tests with 480 to 898 N along the arm. It reaches .75 m ahead of the axle and as far behind: keep .8 m free there (the ".3 m round itself" of before was too little).
 
 **Arms.** *[wrong centre of mass, see "Now": to be measured again]* They never come near each other on the stairs: 329 mm of air at least (control/arms.py), tips axle to axle 680 mm (84 needed); 622 climbs replayed (seeds 13000 to 13189, 15700 to 15919, 30100 to 30410). Below 90 deg against the body they are free of each other, the mast and the bays (cad/sweep.py).
