@@ -9,8 +9,10 @@ off first goes farthest, all at the same time, so nothing there can catch up wit
 import json
 import multiprocessing
 import os
+import pickle
 import re
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -113,7 +115,7 @@ class Robot:
             R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
             self.parts[name] = Part(name, (tri - np.array(r["home"].get(m["body"], [0, 0, 0]))) @ R.T + p, R, m, rng)
         self.names = list(self.parts); self.home = {}; self.X = np.linspace(0, 1, 41); self.pool = None
-        self.W, self.G = layout(self.names, {n: N[n]["centre"] for n in self.names})
+        self.centre = {n: N[n]["centre"] for n in self.names}; self.W, self.G = layout(self.names, self.centre)
 
     def path(self, n, w=None): return np.array([FS.along(w or self.W[n], x) for x in self.X]) @ self.parts[n].R.T
 
@@ -150,7 +152,10 @@ class Robot:
 
 
 if __name__ == "__main__":
-    t0 = time.time(); R = Robot(); print(f"{len(R.names)} parts, {time.time() - t0:.0f} s", flush=True)
+    t0 = time.time(); keep = os.path.join(tempfile.gettempdir(), f"draw_apart_{FS.sha(os.path.join(FS.ROBOT, 'robot.glb'))[:12]}.pkl")      # the points on the parts, made once for each robot.glb
+    if os.path.exists(keep): R = pickle.load(open(keep, "rb")); R.W, R.G = layout(R.names, R.centre)
+    else: R = Robot(); pickle.dump(R, open(keep, "wb"))
+    print(f"{len(R.names)} parts, {time.time() - t0:.0f} s", flush=True)
     if sys.argv[1] == "write": sys.exit("not yet")
     bad = R.all(float(sys.argv[2]) if len(sys.argv) > 2 else .0015); by = {}
     for (a, b), c in bad.items(): by.setdefault(tuple(sorted((R.G[a], R.G[b]))), []).append((c[0], a, b, round(c[1], 2), round(c[2], 2)))

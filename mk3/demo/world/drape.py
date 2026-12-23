@@ -372,6 +372,38 @@ def load(name):
     return q["v"].astype(float), [a for a in (F[~t], F[t][:, :3]) if len(a)], q["uv"].astype(float), q
 
 
+def soft(b, name, mat, thick, levels=1, move=(0, 0, 0), smooth=0):
+    """The thing of this name as a closed cloth in the mesh builder b, rounded once more than it was simulated. Returns its surface (corners, triangles, uv)."""
+    import bl
+    import stalls
+    V, F, uv, _ = load(name)
+    V = V + np.asarray(move, float)
+    o = new("tmp_" + name, V, [tuple(f) for a in F for f in a])
+    lay = o.data.uv_layers.new(name="UVMap")
+    k = np.empty(len(o.data.loops), np.int32)
+    o.data.loops.foreach_get("vertex_index", k)
+    lay.data.foreach_set("uv", uv[k].astype(np.float32).ravel())
+    if smooth:
+        m = o.modifiers.new("l", "SMOOTH")
+        m.factor, m.iterations = 0.5, smooth
+    if levels:
+        m = o.modifiers.new("s", "SUBSURF")
+        m.levels = m.render_levels = levels
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    V, T = bl.arrays(me)
+    li = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", li)
+    q = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers[0].data.foreach_get("uv", q)
+    U = np.zeros((len(V), 2))
+    U[li] = q.reshape(-1, 2)
+    V = V.astype(float).copy()
+    bpy.data.objects.remove(o)
+    if b is not None:
+        stalls.skin(b, V, T.copy(), U, mat, thick)
+    return V, T.copy(), U
+
+
 def main(names):
     global OUT
     if names[:1] == ["join"]:                                # drape.py join a.npz b.npz: one file of several

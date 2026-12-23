@@ -7,6 +7,7 @@ import mathutils
 import numpy as np
 
 import bl
+import drape
 import ground
 import layout as L
 import props
@@ -212,6 +213,24 @@ def _cotton(m):
 
 
 MATS["tote"] = _cotton
+
+
+def _jacket(m):
+    """Waxed cotton of a work jacket: olive brown, pale where it creases and at the seams, a little shine."""
+    n = Nodes(m)
+    p = n.objpos()
+    u = n.new("ShaderNodeSeparateXYZ", {0: n.uv(1.0)})
+    w = n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", n.math("ADD", u.outputs[0], u.outputs[1]), 2 * math.pi / 0.0016)), 1.0)
+    old_ = n.ramp(n.noise(9, p, 7, 0.7), 0.40, 0.68)
+    c = n.mix((0.040, 0.041, 0.028), (0.088, 0.082, 0.056), n.math("MULTIPLY", old_, 0.8))
+    q = n.new("ShaderNodeNewGeometry").outputs["Pointiness"]
+    c = n.mix(c, (0.135, 0.125, 0.090), n.math("MULTIPLY", n.ramp(q, 0.52, 0.62), 0.55))
+    c = n.hsv(c, v=n.ramp(w, -1, 1, 0.93, 1.05))
+    nn = n.bump(n.math("ADD", n.math("MULTIPLY", w, 0.2), n.noise(160, p, 4, 0.7)), 0.0005, 0.6)
+    n.bsdf(c, n.ramp(old_, 0, 1, 0.52, 0.78), 0.0, nn, Specular_IOR_Level=0.35, Sheen_Weight=0.05)
+
+
+MATS["jacket"] = _jacket
 plain("mug", (0.055, 0.085, 0.12), 0.25, noise=0.05, scale=20, Coat_Weight=0.5)
 plain("coffee", (0.030, 0.013, 0.006), 0.08)
 plain("note_yellow", (0.78, 0.62, 0.13), 0.8)
@@ -663,7 +682,7 @@ def desk_more(coll, zt, T):
     b.rev([(0.0001, 0.0002), (0.042, 0.0002), (0.0425, 0.004), (0.040, 0.007), (0.012, 0.009), (0.010, 0.014)], "black_plastic", 36)
     b.rev([(0.0365, 0.0125), (0.0375, 0.0125), (0.0365, 0.020), (0.031, 0.031), (0.021, 0.039), (0.008, 0.043), (0.0045, 0.0435), (0.0045, 0.049), (0.007, 0.051), (0.0068, 0.0535), (0.0001, 0.0545)], "chrome", 40)
     b.rev([(0.0098, 0.0143), (0.0052, 0.0146), (0.0048, 0.0155), (0.0048, 0.0425), (0.0001, 0.0425)], "chrome", 16)                      # the pin that carries it
-    put(coll, "desk_bell", b.mesh("unit_bell"), 24.735, -1.47, zt + 0.02, 0.0, T)
+    b.mesh("unit_bell")                                       # not put down: a set of single clean things is what gives a desk away (its shape stays in dressing.json)
     b = MB(462)                                               # telephone with its coiled cord
     b.box((0, 0, 0.022), (0.105, 0.085, 0.019), "phone", r=0.006, R=bl.ry(-0.10))
     for i in range(4):
@@ -760,7 +779,7 @@ def desk_more(coll, zt, T):
     Z = 0.031 * (np.cos(math.pi - t) + 1) - 0.010 * np.exp(-((t - math.pi) / 0.42) ** 2) - 0.0
     b.rev([(0.0001, float(Z[0]) + 0.004)] + [(float(x), float(y)) for x, y in zip(R, Z)], "apple", 36, crease=80)
     b.tube([(0, 0, float(Z[-1]) - 0.002), (0.002, 0.001, float(Z[-1]) + 0.008), (0.005, 0.002, float(Z[-1]) + 0.016)], 0.0012, "twig", 6)
-    put(coll, "desk_apple", b.mesh("unit_apple"), 25.17, -0.80, zt + 0.02, 0.6, T)
+    b.mesh("unit_apple")                                      # not put down either
     b = MB(468)                                               # what is stuck on the desk: note, returned leaflets, a pen
     props.sheet(b, (0.0, 0.0, 0.0007), (0, -1.0, 0), (1.0, 0, 0), 0.076, "note_b", "print", curl=0.004, n=(4, 5))
     put(coll, "desk_note", b.mesh("unit_note"), 24.66, -0.72, zt + 0.02, -0.25, T)
@@ -778,11 +797,18 @@ def wall_more(coll, W, N, S, E, z, h):
     for y in (-0.42, -0.98, -1.54):                           # turned pegs
         b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
     b.obj("lobby_pegs", coll)
-    b = MB(481)
-    props.coat(b, (xs - 0.001, -0.42, z + 1.72), "wool_coat")
-    b.obj("prop_coat", coll)
+    b = MB(481)                                               # hung up in drape.py: a lined jacket by the loop in its collar, a scarf
+    at = np.array([xs - 0.001, -0.42, z + 1.72])
+    drape.soft(b, "jacket", "jacket", 0.0016, 1, at)
+    b.obj("hung_jacket", coll)
     b = MB(482)
-    props.scarf(b, (xs - 0.001, -0.98, z + 1.72), "wool_scarf")
+    V, T, U = drape.soft(b, "scarf", "wool_scarf", 0.0022, 1, at + (0, -0.56, 0))
+    for e in (U[:, 1].min(), U[:, 1].max()):                  # fringe
+        k = np.flatnonzero(np.abs(U[:, 1] - e) < 1e-4)
+        k = k[np.argsort(U[k, 0])]
+        for i in k[::2]:
+            p = V[i]
+            b.tube([p + (0, 0, 0.002), p + (float(b.r.normal(0, 0.002)), float(b.r.normal(0, 0.003)), -0.024), p + (float(b.r.normal(0, 0.003)), float(b.r.normal(0, 0.006)), -0.055)], [0.0012, 0.0012, 0.0006], "wool_scarf", 4)
     b.obj("prop_scarf", coll)
     b = MB(483)
     for F in (W, N, S, E):
@@ -939,43 +965,17 @@ def clutter(coll, zt, T):
     put(coll, "desk_forms", b.mesh("unit_forms"), 25.08, -2.35, zt + 0.02, 0.12, T)
     pile(coll, "desk_books0", 24.86, -2.44, zt, 1.75, 4, 31, T)
     b = MB(440)                                               # cloth bag of the library, half full, against the front of the desk
-    U, V = np.meshgrid(np.linspace(-1, 1, 81), np.linspace(0, 1, 71), indexing="ij")
-    f = r.uniform(0, 6.28, 40)
-
-    def crease(u, v, sd):                                     # soft folds and sharp ones that run from the handles and the bottom corners
-        z = 0.004 * np.sin(u * 7 + f[0] + 3 * v + sd) + 0.003 * np.sin(v * 12 + f[2] + 3 * u + sd)
-        for i in range(11):
-            t = f[5 + i] + sd
-            x = (u * math.cos(t) + 1.6 * v * math.sin(t)) * (2.0 + (i % 4) * 1.1) + f[16 + i] + 0.7 * np.sin(2.1 * u * v + i)
-            z = z + (0.0042 / (1 + 0.25 * i)) * (1 - 2 * np.abs((x % 1.0) - 0.5) * 2) ** 3
-        for a in (-0.45, 0.45):                               # pulled up at the handles
-            z = z - 0.010 * np.exp(-((u - a) / 0.10) ** 2) * v ** 3
-        return z
-    body = (1 - np.abs(U) ** 2.6) ** 0.5 * (0.088 * np.sin(np.clip(V * 1.05 + 0.16, 0, 1) * math.pi) ** 0.55 * (1 - 0.74 * V ** 2.0))
-    lean = 0.075 * V ** 1.4
-    half = 0.175 + 0.010 * np.sin(V * 5 + f[3]) - 0.012 * V
-    H = 0.375 * V - 0.040 * V ** 3 * np.abs(np.sin(U * 2.4 + f[4]))
-    edge = (1 - np.abs(U) ** 8)
-    front = None
-    for s in (-1, 1):
-        G = np.stack([s * (body + crease(U, V, s) * edge) + lean, U * half, np.maximum(H + 0.001 + 0.004 * crease(V, U, s) / 0.004 * 0.3 * V, 0.001)], -1)
-        b.sheet(G, "tote", np.stack([U * 0.2, V * 0.36 + s], -1), flip=s < 0)
-        q = G[:, -8:].copy()                                  # hem
-        q[..., 0] += s * 0.0016
-        b.sheet(q, "tote", np.stack([U[:, -8:] * 0.2 + 0.4, V[:, -8:] * 0.36], -1), flip=s < 0)
-        front = G if s < 0 else front
-    i0, i1, j0, j1 = 17, 64, 17, 55                           # print
-    G = front[i0:i1, j0:j1] - (0.0009, 0, 0)
-    u0, u1, v0, v1, _ = props.art("bag")
-    i, j = np.meshgrid(np.linspace(1, 0, i1 - i0), np.linspace(0, 1, j1 - j0), indexing="ij")
-    b.sheet(G, "print_worn", np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), flip=True, uvoff=False)
-    for s in (-1, 1):                                         # flat straps
-        a = np.linspace(0, math.pi, 25)
-        k = 1.0 if s > 0 else 0.35
-        C = np.stack([lean[0, -1] + s * 0.010 + (0.012 - 0.050 * (1 - k)) * np.sin(a) * -s, 0.075 * np.cos(a) + 0.012 * s, 0.335 + 0.120 * np.sin(a) ** 0.8 * k], 1)
-        e = np.stack([np.zeros(25), np.cos(a), np.sin(a) * k + 0.02], 1)
-        e = e / np.linalg.norm(e, axis=1, keepdims=True)
-        b.sheet(np.stack([C - e * 0.012, C + (0.002 * s, 0, 0), C + e * 0.012], 1), "tote")
+    V, T, U = drape.soft(b, "bag", "tote", 0.0011, 1)
+    u0, u1, v0, v1, _ = props.art("bag")                       # print on the side towards the room: its own skin, 0.4 mm in front of the cloth
+    on = (U[:, 0] > 0.435) & (U[:, 0] < 0.645) & (U[:, 1] > 0.085) & (U[:, 1] < 0.285)
+    t = T[on[T].all(1)]
+    nn = np.zeros_like(V)
+    fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    for i in range(3):
+        np.add.at(nn, T[:, i], fn)
+    nn = bl.unit(nn)
+    out = np.sign((nn[on] @ np.array([-1.0, 0, 0])).mean())
+    b.raw(V + nn * 0.0004 * out, t if out > 0 else t[:, ::-1], "print_worn", np.stack([u0 + (0.645 - U[:, 0]) / 0.21 * (u1 - u0), v0 + (U[:, 1] - 0.085) / 0.20 * (v1 - v0)], 1), nn * out, uvoff=False)
     lob = tree_of([bpy.data.objects["lobby_floor"]])
     put(coll, "desk_bag", b.mesh("unit_bag"), 24.44, -0.98, L.Z2 + 0.02, 0.04, lob)
 

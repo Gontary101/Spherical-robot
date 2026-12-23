@@ -38,7 +38,7 @@ Outside a limit in B1, 9 climbs: overlap of a tip .15 to .33 mm beyond its formu
 Seeds 13000 to 13199 are used up now.
 
 ## Second proof: marks, fixed 22 Dec 22:12 UTC by the coordinator, before any result
-Same blocks, seeds 14000 to 14199, new code (the commit is written here before the start).
+Same blocks, new code (the commit is written here before the start). Seeds: see 7, which replaces 14000 to 14199.
 1. B1, inside every limit: at least 90 of 100. Stricter than before: the force along the arm at its root, 100 Hz, at most 515 N, now belongs to the limits. Reason: the first proof showed up to 1,107 N there.
 2. B1, to the end: refusals are counted apart. At most 5 of 100 refused, and of the climbs BEGUN at most 2 not to the end. Reason: the old mark is older than the friction test; with true friction from .60 on and the scatter of the test (.025), 1 to 3 refusals in 100 are to be expected, and a refusal near the limit is right. Giving up before step 1 without a reason counts as not to the end. The first proof would have missed under these marks too.
 3. A: nobody rolled back. A, B1, C: no HARD stop (it stands, but a part went beyond its limit and has to be inspected; column of its own).
@@ -53,6 +53,13 @@ Same blocks, seeds 14000 to 14199, new code (the commit is written here before t
 6. BLOCK D, added 23 Dec 00:27 UTC by the coordinator, before any such climb was run. 20 climbs in the usual mixture (B1), seeds 14200 to 14219, while the localisation is wrong: ONE jump of the pose at a random moment between 0 and 30 s (friction test and waiting included), .05 to .5 m in any direction of the plane, up to 5 deg, all evenly drawn; and all the time a slow creeping of .1 m in 10 s, direction drawn once per climb. For 2 s after the jump the map still shows the stairs where they were before it (my assumption, autonomy has not given a figure).
    - Marks: 0 falls, nobody rolled back, no HARD stop; at least 17 of 20 to the end and inside every limit, the rest stops safely (a refusal at the bottom counts as the rest).
    - Reason: up to 22 Dec the climber followed the pose of the map. With a jump of .2 m or more while it waited in a notch 6 of 6 fell or turned over, with .05 m 1 of 2. The first proof had no jump in it.
+7. CHANGED 23 Dec 01:50 UTC by the coordinator, AFTER three rehearsals (seeds 15100 to 15919) and before any climb of the proof. Two facts belong to it:
+   - **The refusal mark in 2 (at most 5 of 100 refused in B1) is dropped,** because the lowest friction the robot climbs at goes up from .60 to .66 and it will refuse about 20 of 100 in the usual mixture (friction .6 to .9). The old mark cannot be met any more; that is why it is changed.
+   - **Why the limit goes up:** all 6 bad climbs (HARD stop, rolled back, fell sideways) of the three rehearsals and of two blocks on slippery ground had a TRUE friction below .68: 6 of 227 below, 0 of 376 above. The line .68 was drawn after seeing these data, so it is a finding of the rehearsals and only the proof can confirm it.
+   - New instead: of the stairs with TRUE friction from .75 on at most 3 % are refused. All refusals are counted and shown by true friction (below .66, .66 to .70, .70 to .75, above). At most 2 climbs in the whole proof are begun below .60 true friction.
+   - Seeds: drawn upward until 100 climbs are BEGUN in B1 and 30 each in B2 and B3, 20 in D (in D a refusal is no longer counted as "the rest", the next seed is drawn). No seed is left out, none is used twice. Ranges, so that no block runs into another: B1 from 14000, B2 from 14400, B3 from 14500, A 14600 to 14629, C from 14650, D from 14700.
+   - Everything else stays: 90 of 100 and 27 of 30 inside, of 100 begun at most 2 not to the end, 0 HARD stops in A, B1, C and D, nobody rolled back in A and D, 0 falls in D.
+   - What the proof then means: "climbs from a measured grip of .66 on: dry stone, concrete, wood; not wet polished stone".
 If it misses too, there is no third try on the same way: then the success rate is stated as it is.
 
 ## What the next owner must know

@@ -571,7 +571,7 @@ def materials():
         lay = lambda m, a, e: n.ramp(n.math("ADD", m, n.math("MULTIPLY_ADD", pit, 0.42, n.math("MULTIPLY_ADD", q, 0.55, -0.44))), a, e)                    # noqa: E731
         k = n.math("MULTIPLY", lay(crust, 0.16, 0.86), n.ramp(crust, 0.03, 0.22))
         c = n.mix(c, n.mix(n.mix(c, (0.17, 0.158, 0.142), 1.0, "MULTIPLY"), (0.030, 0.028, 0.025), 0.35), n.math("MULTIPLY", k, 0.90))
-        g = n.math("MULTIPLY", lay(earth, 0.10, 0.80), n.ramp(earth, 0.02, 0.20))
+        g = n.math("MULTIPLY", lay(earth, -0.05, 0.52), n.ramp(earth, 0.02, 0.18))
         c = n.mix(c, n.mix(n.mix(c, (0.29, 0.235, 0.17), 1.0, "MULTIPLY"), (0.036, 0.028, 0.019), n.ramp(earth, 0.45, 0.95)), n.math("MULTIPLY", g, 0.94))
         m = n.math("MULTIPLY", n.ramp(n.math("ADD", moss, n.math("MULTIPLY_ADD", n.noise(75, detail=4, rough=0.7), 0.9, -0.45)), 0.34, 0.62), n.ramp(moss, 0.02, 0.15))
         c = n.mix(c, n.mix((0.026, 0.032, 0.011), (0.066, 0.070, 0.022), n.ramp(n.noise(140, detail=2), 0.35, 0.65)), n.math("MULTIPLY", m, 0.92))

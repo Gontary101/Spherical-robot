@@ -1,8 +1,12 @@
 """
 Every part or group above 50 g in the hardest landings (LC-M in iface.py): what holds it, the load, the lowest factor.
-Loads: calc_landing.py, each part at its own frequency 15 % up and down, or at the worst of a range where nobody knows it. Factor 1.5 against yield for the battery, 1.15 for the rest.
+Loads: calc_landing.py, each part at its own frequency 15 % up and down, or at the worst of a range where nobody knows it; it acts back on the frame. Factor 1.5 against yield for the battery, 1.15 for
+the rest. Judged with a tread that gives back 80 % of a blow's energy; the last table shows the factors without any loss and with 64 % beside it.
     python3 mk3/cad/calc_modules.py            # needs pypardiso; exits non-zero if something is below its factor or without a line
 """
+import contextlib
+import functools
+import io
 import math
 import os
 import re
@@ -34,26 +38,42 @@ def row(part, what, val, allow, unit="MPa", need=1.15, note=""):
     print(f"   {part:12s}{what}: {val:.{3 if abs(val) < 1 else 1}f} {unit} of {allow:.{2 if allow < 10 else 0}f}{note}   SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}", flush=True)
 
 
-def felt(name, f, cargo=None):
-    """Loads on a module that is heavy enough to act back on the frame, at its frequencies f (Hz along x, y, z) and 15 % beside them: (acceleration of its centre in g and rad/s2, angle of the point that hits the
-    ground, state). The other one of a pair is brought to this one's place by half a turn about the vertical axis. cargo: which of the states with 4 kg, from 0.20 m; None: empty, from 0.22 m."""
+def felt(name, f, cargo=False):
+    """Loads on a module of calc_landing.B_MODS at its frequencies f (Hz along x, y, z) and 15 % beside them: (acceleration of its centre in g and rad/s2, angle of the point that hits the ground, state)"""
     out = []
     for off in (1 / L.OFF, 1.0, L.OFF):
         mods = L.B_MODS(cargo)
-        twin = [n for n in mods if n.split()[0] == name.split()[0]]
-        for n in twin:
-            mods[n] = mods[n] | dict(f=tuple(np.array(f) * off))
+        for n in mods:
+            if n.split()[0] == name.split()[0]:
+                mods[n] = mods[n] | dict(f=tuple(np.array(f) * off))
         for st in L.STATES:
-            b = L.Landing(DATA, st, mods, .22 if cargo is None else .20)
+            b = L.Landing(DATA, st, mods, .20 if cargo else .22)
+            j = 6 * b.names.index(name)
             for a in L.PITCH:
-                o = b.run(a)
-                for n in twin:
-                    j, turned = 6 * b.names.index(n), n[-1] in "RB"
-                    q = np.stack([t[2][j:j + 6] for t in o]) / ([G * 1e3] * 3 + [1.0] * 3)
-                    for v in L.worst(q):
-                        out.append((v * (-1, -1, 1, -1, -1, 1) if turned else v, (270 - a if turned else a - 90) % 360, f"{st}{', the other one' if turned else ''}, pitch {a:+d}, {'' if off == 1 else 'softer, ' if off < 1 else 'stiffer, '}"
-                                    f"{np.hypot(v[0], v[2]):.0f} g and {abs(v[1]):.0f} g sideways"))
+                q = np.stack([t[2][j:j + 6] for t in b.run(a)]) / ([G * 1e3] * 3 + [1.0] * 3)
+                out += [(v, (a - 90) % 360, f"{st}, pitch {a:+d}, {'' if off == 1 else 'softer, ' if off < 1 else 'stiffer, '}{np.hypot(v[0], v[2]):.0f} g and {abs(v[1]):.0f} g sideways") for v in L.worst(q)]
     return out
+
+
+@functools.cache
+def fall(cargo, r):
+    """All landings with a tread that gives back the share r"""
+    return L.Fall(DATA, cargo)
+
+
+SCAN = (50.0, 65.0, 80.0, 100.0, 140.0, 200.0, 300.0, 1000.0)       # Hz
+
+
+def at_worst(lump, q, f0, zeta, cargo=False, own=None):
+    """Loads (n x 3, g) on what hangs on a piece of the frame, q: its mass (mass_props), from f0 (Hz) up to rigid. own: what of it that piece holds already (all). 5 % of it stay there, a piece without mass cannot be solved."""
+    m, p, c = q["mass"], own or q, np.array(q["com_mm"], float)
+    part = dict(mass=.95 * p["mass"], com_mm=p["com_mm"], I_com_kgm2=.95 * np.array(p["I_com_kgm2"]))
+    mod = lambda f: dict(on=lump, m=m, com=c, I=np.array(q["I_com_kgm2"]), f=(f,) * 3, zeta=zeta, part=part)
+    F = fall(cargo, NOW[0])
+    return np.array([v[:3] for f in SCAN if f >= f0 for v, _, _ in F.felt("this", mod(f), ("bay's cargo",) if own else ())])
+
+
+NOW = [L.JUDGED]
 
 
 class Solid:
@@ -206,7 +226,8 @@ def B_PARTS():
 CARGO = B.CARGO["drawer"]
 
 
-def drawer(h=3.5):
+@functools.cache
+def drawer_model(h):
     """One belly drawer with its limit of cargo: the cargo leans on one wall with all its weight, the drawer hangs on its two bolts, stands on the pan and leans on the flanges of the pan."""
     lt = B.latch()
     x, z = B.X_BOLT, B.Z_KNOB
@@ -244,10 +265,15 @@ def drawer(h=3.5):
             W[k["x"], i], W[k["y"], i], W[k["z"], i] = v[:3]
             W[k["front" if v[0] > 0 else "back"], i], W[k["L" if v[1] > 0 else "R"], i] = abs(v[0]), abs(v[1])
         return S_.rest(W, pads)                                     # cargo pressed on the floor loads the pan, not the drawer
-    f = [tone(S_, comb(45.0 * np.eye(3)[[a, a]] * [[1], [-1]]), m1, a) for a in range(3)]
+    return S_, comb, [tone(S_, comb(45.0 * np.eye(3)[[a, a]] * [[1], [-1]]), m1, a) for a in range(3)], wall["front"], lt
+
+
+def drawer(h=3.5):
+    S_, comb, f, front, lt = drawer_model(h)
+    X, T = S_.X, S_.el["drawer"]
     print(f"   its own frequency along x, y, z: {f[0]:.0f}, {f[1]:.0f}, {f[2]:.0f} Hz (calc_landing.py works with {', '.join(f'{q:.0f}' for q in L.F_DRAWER)})")
     row("frequency", "calc_landing.py against this, softest axis", L.OFF, L.OFF / max(max(a / b, b / a) for a, b in zip(f[:2], L.F_DRAWER)) * L.OFF, "x", 1.0)
-    C = felt("drawer F", f, "full")
+    C = felt("drawer F", f, True)
     W, lab = comb([v[:3] for v, _, _ in C]), lambda i: C[i][2]
     print(f"   {len(C)} loads; the hardest: {lab(int(np.argmax([np.linalg.norm(v[:3]) for v, _, _ in C])))}")
     c = X[T[:, :4]].mean(1)
@@ -263,7 +289,7 @@ def drawer(h=3.5):
     F = max(q.max() for q in f_)
     row("bolts", f"shear, {F:.0f} N on one, cargo spread evenly, {lab(int(np.argmax(np.maximum(*f_))))}", F / (math.pi * 9), 503.0 * .577)
     lock(F, max(np.linalg.norm(v[:3]) for v, _, _ in C), {n: q.Volume() * RHO[r] for n, q, r in ((n, lt[n], r) for n, r in (("latch", "pa12"), ("latch_shaft", "al"), ("latch_crank", "ss"), ("latch_bolt0", "al7075"), ("latch_bolt1", "al7075")))})
-    u = np.einsum("ndk,kw->ndw", S_.U[wall["front"]], W)
+    u = np.einsum("ndk,kw->ndw", S_.U[front], W)
     print(f"   front wall moves by up to {abs(u[:, 0]).max():.1f} mm")
     return S_, W
 
@@ -285,13 +311,12 @@ def lock(F, a, m):
     row("lock", f"one hand: force at the end of the 34 mm wide knob, two fingers; then pull {.2 * (CARGO + .49) * G + 1.2:.0f} N", (6.0 * 12.0 + .3 * 6.0 * 3) / 17.0, 15.0, "N", 1.5)
 
 
-def mast(hist, P, mp):
+def mast(P, mp):
     """The lowered mast in a landing: rubber stops and teeth along the rods, rods in their bushings across."""
     q = [mp[n] for n in P if P[n].body == "mast"]
     q = combine(q)
     m, c = q["mass"], np.array(q["com_mm"])
-    v = hist.at("mast", c, 50, 1e4, L.BOLTED)
-    v = np.concatenate([v, v * (-1, -1, 1)])
+    v = at_worst("mast", q, 50, L.BOLTED)
     up, down = max(v[:, 2].max(), 0), max(-v[:, 2].min(), 0)
     print(f"\nMast, lowered: {m:.2f} kg, its centre at z {c[2]:.0f}; {up:.0f} g off its stops, {down:.0f} g onto them")
     Fl, tooth, Fs = m * G + 9.0 + .4 * m * G, 11.5 * 1.5 * .30, 30.0 * 98.07 / B.R_PIN        # weight and friction; width, module, form of 17 teeth; servo at 30 kg cm
@@ -316,7 +341,8 @@ def tone(S_, W, m, k, g=45.0):
     return math.sqrt(g * G * 1e3 / abs((m[:, None] * u).sum(0) / m.sum()).max()) / 2 / math.pi
 
 
-def battery(h=7.0):
+@functools.cache
+def pack_model(h):
     pc, held, th, lg = pack()
     S_ = Solid(pc, held, h)
     X, y0, cells = S_.X, B.YO, [n for n in pc if n[:4] == "cell"]
@@ -342,6 +368,12 @@ def battery(h=7.0):
         w[i] = 1
         pads.append(S_.add(w, (0, 1, 0)))
     S_.solve()
+    return S_, M, pads, th, lg, cells
+
+
+def battery(h=7.0):
+    S_, M, pads, th, lg, cells = pack_model(h)
+    X, y0 = S_.X, B.YO
     W = np.zeros((len(S_.F), 6))
     for i in range(6):
         W[i // 2, i] = 45.0 * (-1) ** i
@@ -406,37 +438,37 @@ R_FOOT, PRE_POST, C_MU = 4.5, 4000.0, .15                           # mm, core o
 
 # ------------------------------------------------------------------------------------------------ everything above 50 g that hangs on screws, tape or glue
 NONE = "none stated"
-# name: parts that hang there; the screws that hold them; frequencies looked at (Hz, from ... to: nobody knows it, so the worst of a range); damping; the vendor's own shock rating
+# name: parts that hang there; the screws that hold them; lowest frequency looked at (Hz; nobody knows it, so the worst from there up to rigid); damping; the vendor's own shock rating
 HUNG = {
-    "drive L": (r"drive_L", r"(ring_screw|act)_L.*", (100, 1e4), L.BOLTED, "RS04: " + NONE),
-    "drive R": (r"drive_R", r"(ring_screw|act)_R.*", (100, 1e4), L.BOLTED, "RS04: " + NONE),
-    "arm F with its drive": (r"arm_act_F|arm_ring_F|@armF|@tipF", r"arm_act_screw_F.*", (50, 1e4), L.BOLTED, "RS04: " + NONE),
-    "arm R with its drive": (r"arm_act_R|arm_ring_R|@armR|@tipR", r"arm_act_screw_R.*", (50, 1e4), L.BOLTED, "RS04: " + NONE),
-    "LiDAR": (r"lidar|lidar_plug|lidar_cable", r"lidar_screw.*", (80, 1e4), L.BOLTED, "Livox Mid-360: " + NONE + "; manual: do not drop"),
-    "head of the mast": (r"lidar.*|mast_cap", r"rod_screw.*", (60, 1e4), L.BOLTED, ""),
-    "guide of the mast": (r"guide_block|servo|servo_clip|pinion|rod_pad.*|pad_spring.*|bushing.*", r"guide_screw.*", (80, 1e4), L.BOLTED, "servo: " + NONE),
-    "computer in its tray": (r"comp_tray|comp_cover|carrier|j401|orin_nx|heat_block|router|comp_fan|can_if.*|reg5.*|amp.*|coil_drv.*|plugs.*|cam_[FR]|ant_.*|usb.*|eth_lead|dc_lead|patch|can_lead.*", r"comp_(screw|bolt).*", (60, 1e4), L.BOLTED,
+    "drive L": (r"drive_L", r"(ring_screw|act)_L.*", 100, L.BOLTED, "RS04: " + NONE),
+    "drive R": (r"drive_R", r"(ring_screw|act)_R.*", 100, L.BOLTED, "RS04: " + NONE),
+    "arm F with its drive": (r"arm_act_F|arm_ring_F|@armF|@tipF", r"arm_act_screw_F.*", 50, L.BOLTED, "RS04: " + NONE),
+    "arm R with its drive": (r"arm_act_R|arm_ring_R|@armR|@tipR", r"arm_act_screw_R.*", 50, L.BOLTED, "RS04: " + NONE),
+    "LiDAR": (r"lidar|lidar_plug|lidar_cable", r"lidar_screw.*", 80, L.BOLTED, "Livox Mid-360: " + NONE + "; manual: do not drop"),
+    "head of the mast": (r"lidar.*|mast_cap", r"rod_screw.*", 60, L.BOLTED, ""),
+    "guide of the mast": (r"guide_block|servo|servo_clip|pinion|rod_pad.*|pad_spring.*|bushing.*", r"guide_screw.*", 80, L.BOLTED, "servo: " + NONE),
+    "computer in its tray": (r"comp_tray|comp_cover|carrier|j401|orin_nx|heat_block|router|comp_fan|can_if.*|reg5.*|amp.*|coil_drv.*|plugs.*|cam_[FR]|ant_.*|usb.*|eth_lead|dc_lead|patch|can_lead.*", r"comp_(screw|bolt).*", 60, L.BOLTED,
                              "Orin NX: no figure found (data sheet DS-10712-001 not reachable); RUT241: tested after IEC 60068-2-27, level not published"),
-    "computer board": (r"j401|orin_nx|plugs", r"j401_screw.*", (60, 1e4), L.BOLTED, "as above"),
-    "carrier with router": (r"carrier|router|can_if.*|reg5.*|amp.*|coil_drv.*|comp_fan|plugs_top|ant_.*", r"carrier_screw.*", (60, 1e4), L.BOLTED, "as above"),
-    "contactor": (r"contactor|contactor_studs", r"contactor_screw.*", (80, 1e4), L.BOLTED, ""),
-    "tray with the contactor": (r"tray_main_L|contactor.*|guard_L|.*fuse.*(?<!pack)_L", r"guard_screw_L.*", (60, 1e4), L.BOLTED, ""),
-    "tray R": (r"tray_main_R|guard_R", r"guard_screw_R.*", (60, 1e4), L.BOLTED, ""),
-    "belt panel F": (r"belt_panel_F|camera_F|cam_plug_F|speaker_F|power_button.*|light_.*_F.*|led_.*F", r"panel_screw_F.*", (50, 1e4), L.BOLTED, "camera, speaker: " + NONE),
-    "belt panel R": (r"belt_panel_R|camera_R|cam_plug_R|speaker_R|charge_socket|light_.*_R.*|led_.*R", r"panel_screw_R.*", (50, 1e4), L.BOLTED, "camera, speaker: " + NONE),
-    "camera F": (r"camera_F|cam_plug_F", r"camera_screw_F.*", (80, 1e4), L.BOLTED, "RealSense D435i: none in the data sheet of March 2026"),
-    "camera R": (r"camera_R|cam_plug_R", r"camera_screw_R.*", (80, 1e4), L.BOLTED, "as above"),
-    "face of drawer F": (r"drawer_face_F", r"face_screw_F.*", (80, 1e4), L.BOLTED, ""),
-    "face of drawer R": (r"drawer_face_R", r"face_screw_R.*", (80, 1e4), L.BOLTED, ""),
-    "arch on the rim L": (r"rim_arch_L", r"arch_screw_L.*", (80, 1e4), L.BOLTED, ""),
-    "arch on the rim R": (r"rim_arch_R", r"arch_screw_R.*", (80, 1e4), L.BOLTED, ""),
-    "front bay with what is in it": (r"bay_F|console_lid|out_.*|estop.*|harness_bay|servo_if.*", r"bay_screw_F.*", (50, 1e4), L.BOLTED, "emergency stop, sockets: " + NONE),
-    "rear bay with 2 kg": (r"bay_R|bay_lid|CARGO", r"bay_screw_R.*", (50, 1e4), L.BOLTED, ""),
-    "lid of the console": (r"console_lid|out_.*|estop.*", r"console_screw.*", (60, 1e4), L.BOLTED, ""),
-    "battery plug L": (r"sbs_body_L|sbs_pack_L|cradle_L", r"cradle_screw_L.*", (50, 1e4), L.BOLTED, ""),
-    "battery plug R": (r"sbs_body_R|sbs_pack_R|cradle_R", r"cradle_screw_R.*", (50, 1e4), L.BOLTED, ""),
-    "resistor for charging the capacitors": (r"precharge|tail_res.*", r"precharge_screw.*", (80, 1e4), L.BOLTED, ""),
-    "resistor for braking": (r"brake_res", r"brake_res_screw.*", (80, 1e4), L.BOLTED, ""),
+    "computer board": (r"j401|orin_nx|plugs", r"j401_screw.*", 60, L.BOLTED, "as above"),
+    "carrier with router": (r"carrier|router|can_if.*|reg5.*|amp.*|coil_drv.*|comp_fan|plugs_top|ant_.*", r"carrier_screw.*", 60, L.BOLTED, "as above"),
+    "contactor": (r"contactor|contactor_studs", r"contactor_screw.*", 80, L.BOLTED, ""),
+    "tray with the contactor": (r"tray_main_L|contactor.*|guard_L|.*fuse.*(?<!pack)_L", r"guard_screw_L.*", 60, L.BOLTED, ""),
+    "tray R": (r"tray_main_R|guard_R", r"guard_screw_R.*", 60, L.BOLTED, ""),
+    "belt panel F": (r"belt_panel_F|camera_F|cam_plug_F|speaker_F|power_button.*|light_.*_F.*|led_.*F", r"panel_screw_F.*", 50, L.BOLTED, "camera, speaker: " + NONE),
+    "belt panel R": (r"belt_panel_R|camera_R|cam_plug_R|speaker_R|charge_socket|light_.*_R.*|led_.*R", r"panel_screw_R.*", 50, L.BOLTED, "camera, speaker: " + NONE),
+    "camera F": (r"camera_F|cam_plug_F", r"camera_screw_F.*", 80, L.BOLTED, "RealSense D435i: none in the data sheet of March 2026"),
+    "camera R": (r"camera_R|cam_plug_R", r"camera_screw_R.*", 80, L.BOLTED, "as above"),
+    "face of drawer F": (r"drawer_face_F", r"face_screw_F.*", 80, L.BOLTED, ""),
+    "face of drawer R": (r"drawer_face_R", r"face_screw_R.*", 80, L.BOLTED, ""),
+    "arch on the rim L": (r"rim_arch_L", r"arch_screw_L.*", 80, L.BOLTED, ""),
+    "arch on the rim R": (r"rim_arch_R", r"arch_screw_R.*", 80, L.BOLTED, ""),
+    "front bay with what is in it": (r"bay_F|console_lid|out_.*|estop.*|harness_bay|servo_if.*", r"bay_screw_F.*", 50, L.BOLTED, "emergency stop, sockets: " + NONE),
+    "rear bay with 2 kg": (r"bay_R|bay_lid|CARGO", r"bay_screw_R.*", 50, L.BOLTED, ""),
+    "lid of the console": (r"console_lid|out_.*|estop.*", r"console_screw.*", 60, L.BOLTED, ""),
+    "battery plug L": (r"sbs_body_L|sbs_pack_L|cradle_L", r"cradle_screw_L.*", 50, L.BOLTED, ""),
+    "battery plug R": (r"sbs_body_R|sbs_pack_R|cradle_R", r"cradle_screw_R.*", 50, L.BOLTED, ""),
+    "resistor for charging the capacitors": (r"precharge|tail_res.*", r"precharge_screw.*", 80, L.BOLTED, ""),
+    "resistor for braking": (r"brake_res", r"brake_res_screw.*", 80, L.BOLTED, ""),
 }
 FRAME = r"plate_[LR]|deck|belly_pan|mast_box|drive_ring|ring_shim|lug_pad.*"               # calc_drop.py, calc_landing.py
 PACK = r"cells_.*|cell_ends_.*|bms_.*|holder_.*|strips_.*|pack_(?!m4|top).*"               # battery()
@@ -474,34 +506,6 @@ def screw_can(j, P):
     return min(pull), min(side)
 
 
-class Histories:
-    """All landings of the empty robot, and of the one with 2 kg in the rear bay: what a part at a place feels."""
-    def __init__(self, cargo=None):
-        self.b, self.o = None, []
-        for st in L.STATES:
-            b = L.Landing(DATA, st, L.B_MODS(cargo), .22 if cargo is None else .20)
-            for a in L.PITCH:
-                self.o.append(np.stack([q[2] for q in b.run(a)]))
-                self.b, self.dt = b, 1e-4
-
-    def at(self, lump, p, f0, f1, zeta):
-        """Loads (g), as vectors: the hardest of every landing"""
-        j = 6 * self.b.names.index(lump)
-        a = np.stack([o[:, j:j + 3] + np.cross(o[:, j + 3:j + 6], np.array(p) - self.b.at[j // 6]) for o in self.o]) / G / 1e3
-        out = [-a] if f1 > 1e3 else []
-        F = np.array([f for f in (50, 58, 67, 77, 88, 102, 117, 135, 155, 178, 205, 236, 271, 312) if f0 <= f <= f1])
-        w, z = 2 * math.pi * F[:, None, None], zeta
-        x, v, c, r = *np.zeros((3, len(F), len(a), 3)), []
-        den, dt = 1 + z * w * self.dt + (w * self.dt) ** 2 / 4, self.dt
-        for i in range(a.shape[1]):
-            q, u = x + dt * v + dt * dt / 4 * c, v + dt / 2 * c
-            n = (-a[:, i] - 2 * z * w * u - w * w * q) / den
-            x, v, c = q + dt * dt / 4 * n, u + dt / 2 * n, n
-            r.append(w * w * x)
-        r = np.stack(r)
-        return np.concatenate([o.reshape(-1, 3) for o in out] + [r.reshape(-1, 3)])
-
-
 def lump_of(p, c):
     """The piece of the frame that carries a part (as calc_drop.inertia)"""
     if p.body.startswith(("arm", "tip")) or p.name.startswith(("arm_act", "arm_ring")):
@@ -509,27 +513,29 @@ def lump_of(p, c):
     return "plate_R" if c.y < -40 else "plate_L" if c.y > 40 else D.hung(p, c)
 
 
-def table():
-    """Every group of HUNG as a rigid body on its screws; every part above 50 g must be in one of them or in one of the other calculations."""
+@functools.cache
+def robot():
     import assemble
     P, J, _ = assemble.build(verbose=False)
     P = {p.name: p for p in P}
-    mp = {n: mass_props(p) for n, p in P.items()}
-    hist, turned = {c: Histories(c) for c in (None, "bay")}, np.diag([-1.0, -1.0, 1.0])
-    lines, seen = [], {}
-    mast(hist[None], P, mp)
+    return P, J, {n: mass_props(p) for n, p in P.items()}
+
+
+def table():
+    """Every group of HUNG as a rigid body on its screws; every part above 50 g must be in one of them or in one of the other calculations."""
+    (P, J, mp), seen = robot(), {}
+    mast(P, mp)
     print("\nHung parts: mass, screws; hardest landing; the weakest screw with its wall and thread, no friction counted; needs 1.15")
-    for name, (parts, screws, (f0, f1), zeta, shock) in HUNG.items():
+    for name, (parts, screws, f0, zeta, shock) in HUNG.items():
         is_ = lambda n: re.fullmatch(parts, n) or f"@{P[n].body}" in parts.split("|")
         on, by = [n for n in P if is_(n) and P[n].kind != "fastener"], [j for j in J if re.fullmatch(screws, j.name)]
         assert on and by, (name, on, len(by))
         seen |= {n: name for n in on}
-        q = combine([mp[n] for n in on] + ([D.point(B.CARGO["bay"], (-100.0, 0, 90.0))] if "CARGO" in parts else []))
+        own = combine([mp[n] for n in on])
+        q = combine([own, D.point(B.CARGO["bay"], (-100.0, 0, 90.0))]) if "CARGO" in parts else own
         m, c = q["mass"], np.array(q["com_mm"])
         k = max(on, key=lambda n: mp[n]["mass"])
-        lump, h = lump_of(P[k], P[k].shape.Center()), hist["bay" if "CARGO" in parts else None]
-        V = [h.at(lump, c, f0, f1, zeta), h.at({"plate_L": "plate_R", "plate_R": "plate_L"}.get(lump, lump), turned @ c, f0, f1, zeta) @ turned]      # the other wheel lands: half a turn
-        V = np.concatenate(V)
+        V = at_worst(lump_of(P[k], P[k].shape.Center()), q, f0, zeta, "CARGO" in parts, own if "CARGO" in parts else None)
         r, n = np.array([j.seat for j in by]) - c, np.array([unit(j.n).toTuple() for j in by])
         K, X = [np.outer(a, a) + .4 * (np.eye(3) - np.outer(a, a)) for a in n], [L.skew(p) for p in r]      # stiff along the screw, softer across
         S_ = sum(np.block([[k_, k_ @ x], [x.T @ k_, x.T @ k_ @ x]]) for k_, x in zip(K, X)) + np.diag([0.0] * 3 + [1e-3] * 3)
@@ -541,7 +547,7 @@ def table():
         can = np.array([screw_can(j, P) for j in by])
         use = pull / can[:, :1] + side / can[:, 1:]
         i, v = np.unravel_index(use.argmax(), use.shape)
-        lines.append((name, m, len(by), by[i], V[v], pull[i, v], side[i, v], can[i], 1 / use[i, v], shock))
+        ROWS.append((name, "its screws", 1 / use[i, v], 1.15))
         BAD.extend([name] * int(use[i, v] > 1 / 1.15))
         print(f"   {name:36s}{m:6.3f} kg, {len(by):2d} x M{by[i].d:g} {by[i].end:6s} {np.hypot(V[v][0], V[v][2]):4.0f} g and {abs(V[v][1]):3.0f} g sideways: {pull[i, v]:5.0f} N of {can[i][0]:.0f} pull, {side[i, v]:5.0f} N of {can[i][1]:.0f} across ({by[i].name})   "
               f"SF {1 / use[i, v]:.2f}{'' if use[i, v] < 1 / 1.15 else '   LOW'}{'   | ' + shock if shock else ''}", flush=True)
@@ -556,7 +562,22 @@ def table():
 if __name__ == "__main__":
     todo = [q for q in sys.argv[1:] if not q[0].isdigit()] or ["battery", "drawer", "table"]
     size = [float(q) for q in sys.argv[1:] if q[0].isdigit()]
-    for q in todo:
-        globals()[q](*(size if q != "table" else ()))
-    print("\n" + (f"MODULES HOLD, lowest in its row: {min(ROWS, key=lambda r: r[2] / r[3])[:3]}" if not BAD else f"{len(BAD)} BELOW: " + ", ".join(BAD)))
+    sf, name = {}, lambda q: (q[0], re.split(r"[:,(\[]| at |\d", q[1])[0].strip())
+    for r in (L.JUDGED, *L.OTHERS):
+        L.rebound(r)
+        NOW[0], low = r, list(BAD)
+        with contextlib.nullcontext() if r == L.JUDGED else contextlib.redirect_stdout(io.StringIO()):
+            for q in todo:
+                globals()[q](*(size if q != "table" else ()))
+        for q in ROWS:
+            k = sf.setdefault(name(q), {}) | {"need": q[3]}
+            sf[name(q)] = k | {r: min(k.get(r, 1e9), q[2])}
+        ROWS.clear()
+        BAD[:] = BAD if r == L.JUDGED else low
+        if r == L.JUDGED:
+            print("\n" + ("MODULES HOLD" if not BAD else f"{len(BAD)} BELOW: " + ", ".join(BAD)), flush=True)
+    print(f"\nLowest factor by what the tread gives back of a blow's energy: judged is {100 * L.JUDGED:.0f} %\n{'':74s}needs" + "".join(f"{f'{100 * r:.0f} %':>8s}" for r in (L.JUDGED, *L.OTHERS)))
+    for (part, what), k in sf.items():
+        v = [k[r] for r in (L.JUDGED, *L.OTHERS)]
+        print(f"   {part[:36]:37s}{what[:34]:35s}{k['need']:4.2f}" + "".join(f"{min(q, 999):8.2f}" for q in v) + ("   LOW" if v[0] < k["need"] else "   LOW ONLY WITHOUT LOSS" if v[1] < k["need"] else "   LOW ONLY AT 64 %" if v[2] < k["need"] else ""))
     sys.exit(1 if BAD else 0)

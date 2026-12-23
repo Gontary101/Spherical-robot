@@ -204,6 +204,27 @@ def lamp():
     return _norm(bl.gltf("street_lamp_01")["street_lamp_01"], (0, 1), (0, 0, 0))
 
 
+def _coated(m):
+    """The steel of the bench: dark powder coat, whole on the faces, rubbed and chipped only along the edges where the scan is worn most; dust above, rain."""
+    im = {k: n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image for k in ("diff", "nor_gl") if "_" + k in n.image.name}
+    n = bl.Nodes(m)
+    uv = n.uv(1.0)
+    tex = lambda k: n.new("ShaderNodeTexImage", {"Vector": uv}, image=im[k]).outputs[0]                      # noqa: E731
+    g = n.new("ShaderNodeRGBToBW", {0: tex("diff")}).outputs[0]
+    p = n.objpos()
+    worn = n.math("MULTIPLY", n.ramp(g, 0.115, 0.19), n.ramp(n.noise(34, p, 6, 0.7), 0.56, 0.66))
+    q = n.noise(3.5, p, 6, 0.65)
+    c = n.mix((0.0165, 0.0175, 0.0190), (0.0260, 0.0265, 0.0270), n.ramp(q, 0.35, 0.65))
+    dust = n.math("MULTIPLY", n.ramp(n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2], 0.3, 0.9), n.ramp(n.noise(11, p, 6, 0.7), 0.35, 0.75, 0.05, 0.40))
+    c = n.mix(c, (0.17, 0.155, 0.13), dust)
+    c = n.mix(c, n.mix((0.075, 0.074, 0.072), (0.11, 0.048, 0.022), n.ramp(n.noise(60, p, 3), 0.45, 0.6)), worn)
+    r = n.math("ADD", n.ramp(n.noise(18, p, 5), 0.3, 0.7, 0.36, 0.50), n.math("MULTIPLY", n.math("MAXIMUM", dust, worn), 0.35))
+    nn = n.new("ShaderNodeNormalMap", {"Strength": 0.8, "Color": tex("nor_gl")}, uv_map="UVMap").outputs[0]
+    nn = n.bump(n.noise(900, p, 2), 0.0001, 0.5, nn)          # orange peel
+    c, r, nn, sp = n.rain(c, r, nn, porous=0.0, spec=0.5)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+
+
 def bench():
     p = bl.gltf("modular_street_seating")
     parts = [p[k] for k in ("seat", "seat_back", "crossbar", "back_support_l", "back_support_r", "legs_single", "arm_rest_01")]
@@ -244,7 +265,11 @@ def bench():
         v[v[:, 2] < v[:, 2].min() + 0.004, 2] -= 0.0995
         o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
         o.data.update()
-    return _norm(bl.join(parts, "bench"), (0, -1))
+    o = bl.join(parts, "bench")
+    for m in o.data.materials:
+        if "timber" not in m.name:
+            _coated(m)
+    return _norm(o, (0, -1))
 
 
 def carton(w=0.34, d=0.47, h=0.34, name="carton", worn=False, seed=1):
