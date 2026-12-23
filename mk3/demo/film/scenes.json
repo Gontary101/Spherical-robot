@@ -1,8 +1,12 @@
 {
  "campus": {
-  "name": "town J6, packed",
+  "name": "town J7, packed",
   "sha1": [
-   "ce800897e80c4f71414fbb81e2e5800b00904d91"
+   "633e73a12f1c0dca49629495ea3da5762291a80c"
+  ],
+  "solids": [
+   "c4d776f242a5",
+   "034d62609b4b"
   ]
  },
  "studio": {

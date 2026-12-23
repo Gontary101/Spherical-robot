@@ -72,6 +72,11 @@ def frozen():
     return None if want and want == have else f"robot.glb here is not the one of the frozen commit {z['commit']}"
 
 
+def solids(G):
+    """Checksum of the shapes a recording was made among; the same as autonomy/quarterworld.fingerprint (which needs scipy). scenes.json, "solids": those of the town in the picture: campus.geoms() for takes.py, geometry(fine) for play.py --full."""
+    return hashlib.sha1((repr([(g["name"], g["type"], np.round(g["pos"], 4).tolist(), np.round(g["size"], 4).tolist()) for g in G]) + json.dumps(json.load(open(os.path.join(HERE, "..", "world", "quarter.json")))["heightfield"])).encode()).hexdigest()[:12]
+
+
 def posed(s): return s.get("explode") is not None or bool({"until", "bench", "layout"} & set(s.get("show") or ()))
 
 
@@ -81,6 +86,8 @@ def fit(s):
     why = why or frozen(); r = rec(s["rec"])
     if why: return why
     if posed(s): return None                                     # stands still or is moved by hand: the parts are what it shows, no controller and no motion
+    W = json.load(open(SCENES))["campus"]
+    if s["scene"] == "campus" and W.get("solids") and (k := solids(r["geoms"])) not in W["solids"]: return f"made in another town than the picture shows ({W['name']}): solids {k}, not {' or '.join(W['solids'])}"
     c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
     if not f: return f"controller {c} is not released yet ({os.path.relpath(home, MK3)})"
     now = _released(home, tuple((p, os.path.getmtime(p)) for p in f))
@@ -150,6 +157,7 @@ def claims(s, r):
 
 
 LEAVES = os.path.join(HERE, "leaves.json")
+APART = os.path.join(HERE, "tools", "film_inside.json")            # the exploded view: two pictures for the owner, no shot of the film
 
 
 def leaves(s, key=None):

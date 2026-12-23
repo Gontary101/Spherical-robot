@@ -674,7 +674,8 @@ def strained(pl, res):
     return int(bad)
 
 
-TOUCH = (("arm", 520.0), ("", 10.0))     # N allowed on what stands behind the rim: wheels of the folded arm for a short time (calc_arm.py), everything else
+TOUCH = (("arm", 520.0), ("belt_panel", 50.0), ("drawer", 50.0), ("", 10.0))          # N allowed on what stands behind the rim: wheels of the folded arm for a short time (calc_arm.py); printed walls of 1.6 mm (estimate); everything else
+LIP = 15.0                               # N: the thin lip over the seam folds down to the step behind it (body.edge_lip); not seen as a rigid part here
 
 
 def behind(pl, res, sol):
@@ -682,6 +683,7 @@ def behind(pl, res, sol):
     name, S, *_ = sol
     ang, S_ = np.array([s[2] for s in pl.st]), pl.ring.S
     ok = np.array([not n.startswith((*ON_RING, "plate_", "rim_", "arch_")) and n != ARMS for n in name])[S[:, 0].astype(int)] & (S[:, 3] < 60.2) & (S[:, 2] > calc_ring.R_PLATE)
+    ok &= ~(np.array([n.startswith(("belt_panel", "drawer")) for n in name])[S[:, 0].astype(int)] & (S[:, 2] > pl.D.B.R_BACK) & (S[:, 3] > .1 - pl.D.B.Y_BACK))
     Q, near = S[ok], {}
     for i, (p, q, a, h) in enumerate(pl.st):
         m = (Q[:, 2] > p - 1) & (Q[:, 2] < q + 1) & (abs((Q[:, 1] - math.degrees(a) + 180) % 360 - 180) <= math.degrees(h) + 1.5)
@@ -694,7 +696,7 @@ def behind(pl, res, sol):
         for r in res:
             M = np.block([[r["H"].G, -S_[:, b]], [-S_[b], S_[np.ix_(b, b)] + 1e-4 * np.eye(len(b))]])
             x = calc_ring.lcp(M, np.r_[r["free"], np.array([g[i] for i in b]) - r["bend"][b] + S_[b] @ r["N"]])
-            worst = max(worst, (float(x[len(ang):].sum()), round(r["turn"]), r["y"]), key=lambda v: v[0])
+            worst = max(worst, (float(x[len(ang):].sum()) + LIP * (allow == 50), round(r["turn"]), r["y"]), key=lambda v: v[0])
         bad += worst[0] > allow
         print(f"  {n:28s}{min(g.values()):6.2f} mm, " + (f"{worst[0]:.0f} N of {allow:.0f} at pitch {worst[1]} on |y| {worst[2]:.0f}" if worst[0] > 0 else "not touched") + ("   LOW" if worst[0] > allow else ""), flush=True)
         ROWS.append(("landing on the rim, every pitch", n, "force of the bent rim on it", worst[0], allow, "N", allow / max(worst[0], 1e-3), 1.0))

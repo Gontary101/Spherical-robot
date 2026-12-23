@@ -235,6 +235,16 @@ def compose(I, J):
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
 
+def fit(I, J):
+    """The picture as it is, 4.36 x 2.46 m; if the CAD has more parts than fit, up to 8 % larger, same proportions (robot_cut.py opens the lens by as much; the workshop is free 0.35 m further on all sides)."""
+    global WIDTH, HEIGHT
+    w, h = WIDTH, HEIGHT
+    for k in np.arange(1, 1.081, .01):
+        WIDTH, HEIGHT = k * w, None; free = compose(I, J)[0].h
+        if free <= k * h: HEIGHT = k * h; return compose(I, J)
+    raise SystemExit(f"the parts need {free:.2f} m of height, there are {k * h:.2f}: compose() needs a rule for the new ones")
+
+
 def draw(B, I, G, J, path, s=800):
     from PIL import Image, ImageDraw
     im = Image.new("RGB", (int(B.w * s) + 80, int(B.h * s) + 80), (176, 176, 174)); d = ImageDraw.Draw(im); X, Y = im.width / 2, im.height / 2; own = lambda n: RGB.get(J["parts"][n.split("#")[0]][4], (150, 150, 150))
@@ -297,7 +307,7 @@ def main():
     else:
         C = os.path.join(FILM, "out", "items.pkl"); k = [FS.sha(os.path.join(FS.ROBOT, n)) for n in ("robot.glb", "parts.json")] + [FS.sha(os.path.abspath(__file__))]; have = pickle.load(open(C, "rb")) if os.path.exists(C) else (None, None)      # 1 minute saved when only a rule of the place changes
         if have[0] != k: have = k, items(); os.makedirs(os.path.dirname(C), exist_ok=True); pickle.dump(have, open(C, "wb"))
-        I, G, J = have[1]; B, D = compose(I, J); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J)
+        I, G, J = have[1]; B, D = fit(I, J); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J)
         if "draw" in sys.argv: draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
     bad = check(o, G, J); print(*bad[:40], f"{len(bad)} faults", sep="\n"); RB.record("layout", dict(key=RB.key("layout"), faults=bad)); sys.exit(1 if bad else 0)
 

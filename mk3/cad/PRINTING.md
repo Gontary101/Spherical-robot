@@ -154,16 +154,19 @@ After a fall from higher up, or tumbled or switched off from more than 0.06 m, o
 
 1. Drives without power: turn each wheel by hand once round, slowly. It must run evenly. If it catches or grinds, change the inner bearings; they are the first to give.
 2. Take the cap and the foam plug off and look along the ten pairs of straps. A strap that is bent, or a crack at its root: change disc or star.
-3. Measure the seam between wheel and side plate in eight places, then turn the wheel by half and measure again: 3 mm between rubber strip and plate. More than 0.5 mm of difference: hub, snout
-   or side plate is bent.
+3. Measure the seam between wheel and printed rim in eight places, without leaning on the rim (10 N already bend it by 3 mm), then turn the wheel by half and measure again: 3 mm between rubber strip and rim.
+   More than 0.5 mm of difference: hub, snout or side plate is bent, or a segment of the rim (then only over its own length).
 4. All ten rubber strips sit tight, each with its three studs, and are not cut.
 5. Shell: no crack along the seams and at the inner fillets. Pads: every stud in its place.
 6. While the cap is off: the screws of hub and snout still hold their torque.
 7. If the arms were out: move both once through their whole range by hand.
 8. If the robot had tumbled: look along the printed rims of both side plates, between the wheels, also at the root of the thin web. White line, crack, or a lip that stands out or in by more than 1 mm: change that
-   segment (wheel off, its own five to seven screws).
+   segment (below).
 9. If a tip of an arm took a side blow (the robot fell over onto an arm that was out): the bearing in the side plate at that arm's pivot (61902) and the one inside the arm's motor may have small dents.
    Motor without power, take the tip and swing the arm slowly from stop to stop, twice. A click or a rough spot always at the same angle: change the 61902; if it stays, the motor. Then push the tip
    sideways by hand, both ways: more play than at the other arm means the same.
 
-To replace a segment, saw it out along its seams, clean the laps, bond a new one in.
+**A segment of the shell:** saw it out along its seams, clean the laps, bond a new one in.
+
+**A segment of the printed rim:** wheel off, plug of the light line apart in the bowl, light line and carbon strip out of the groove together. Then the segment's own screws. The belt panel stays on. New mounting
+tape under the strip afterwards.

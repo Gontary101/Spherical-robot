@@ -1,16 +1,16 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
-Changed 23 December, 09:55 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
+Changed 23 December, 11:15 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo). Drop without yield 0.22 m empty, 0.20 m with 4 kg.
-- **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. On today's stiff frame that gives 0.94 kN on the rim; pan and deck do not bear it.
-- **Way out, chosen and accepted:** a printed rim of its own (PA12, five segments a side) that bends aside; the metal ends at r 246. Body is drawing it (`body.rims()`), not in the repository's `body.py` yet.
-  First result on the drawn solids, fast model of the landing, full solid elements of the ring: 58 N instead of 940. Accepted limit 170 N. **Not proven on the full mesh of the frame yet.**
+- **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. A metal rim takes 0.94 kN there; pan and deck do not bear it.
+- **Way out, chosen and accepted:** a printed rim of its own (PA12, five segments a side) that bends aside; the metal ends at r 246. Draft in the body's working copy, not in the repository's `body.py` yet.
+  On that draft, full solid elements of the ring, held by its nuts: 44 N at 23 C, 61 N at -10 C with bad tolerances (limit 170 N), strain 2.1 of 2.5 %. The frame in that run is the fast model: **not proven on its full mesh.**
 - **Ways that are out:** cut-back rim, shims at the ends of pan and deck (factor 0.35 and 0.78), slots in the metal rim (435 N; only reserve). Reasons below.
-- **Running:** strain of the ring as it is really held (nuts, holes for the belt panel's lugs).
-- **Next:** put the ring into `calc_room.py` (its frame has no printed rim yet), then run it on the body's final solids. 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the body (`body.md`): drawing of the ring, strip of carbon as a part, belt panel behind the ring.
-- **To go on:** `python3 mk3/cad/calc_ring.py` (ring alone, some minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py` (25 minutes, 10 GB). Last line of both: `0 below their minimum`.
+- **Running:** first trial of `calc_room.py` with the ring in it, coarse frame.
+- **Next:** `calc_ring.py` and `calc_room.py` on the body's final solids. Both 0 below their minimum: write "wheel frozen" here.
+- **Blocked by:** the body (`body.md`): its falls on the new shape, then its files in the repository.
+- **To go on:** `python3 mk3/cad/calc_ring.py` (ring alone, some 10 minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py` (half an hour, 14 GB). Last line of both: `0 below their minimum`.
 
 ## What the next owner must know
 **Files:** `wheel.py` (parts), `calc_wheel.py` (strength, drop, life), `wheel_fe.py` (shell, finite elements), `wheel_crown.py` (crown pad on ground and nosing), `tyre.py` (load against compression, for

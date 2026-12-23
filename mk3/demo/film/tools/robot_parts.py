@@ -7,6 +7,7 @@ In robot.glb all screws of a group are one mesh. parts.json says which is which:
   joints  name -> {n: axis the screw goes in along, members: parts it holds, d, L, head, step}
   links   [part, part, how]
   cables  name -> [middle line at home (m), one point every 2 mm, thickness (m)]
+  locks   of the drawers: turns: parts that turn about x through `at` by `turn` deg when it is opened, slides: bolts and how far they are drawn in (m)
 tools/robot_layout.py reads it."""
 import json
 import os
@@ -46,7 +47,8 @@ def main(out):
         P[p.name] = [f"fasteners_{p.spec.get('sub')}_{p.body}_{p.render}" if small else p.name, p.body, p.spec.get("sub"), p.kind, p.render, [round(x / 1e3, 5) for x in (b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax)], round(m, 5), [round(x / 1e3, 5) for x in (c.x, c.y, c.z)], str(p.spec.get("part_of", ""))]
     num = lambda v: v if isinstance(v, (int, float, str)) else str(v)
     J = {j.name: dict(n=[round(float(x), 5) for x in unit(j.n).toTuple()], seat=[round(float(x) / 1e3, 5) for x in unit.__globals__["Vector"](*j.seat).toTuple()], members=list(j.info["members"]), sub=j.sub, step=j.step, **{k: num(j.info[k]) for k in ("d", "L", "head", "grip") if k in j.info}, end=j.end) for j in joints}
-    json.dump(dict(parts=P, joints=J, links=[[str(x) for x in l] for l in links], cables=C), open(os.path.join(out, "parts.json"), "w"), separators=(",", ":"))
+    locks = {t: dict(at=[0, s * body.Y_KNOB / 1e3, body.Z_KNOB / 1e3], turn=s * 90, turns=[f"latch_{t}", f"latch_shaft_{t}", f"latch_crank_{t}", *(n for n in P if n.startswith(f"knob_screw_{t}"))], slides={f"latch_bolt{i}_{t}": [0, -s * m * body.R_CRANK / 1e3, 0] for i, m in ((0, 1), (1, -1))}) for t, s in (("F", 1), ("R", -1)) if f"latch_{t}" in P}      # as unlatch() in cad/sequence.py
+    json.dump(dict(parts=P, joints=J, links=[[str(x) for x in l] for l in links], cables=C, locks=locks), open(os.path.join(out, "parts.json"), "w"), separators=(",", ":"))
     print(f"{len(P)} parts, {len(J)} joints, {len(links)} links, {len(C)} cables in parts.json")
 
 

@@ -23,6 +23,7 @@ from base import *
 
 G = 9.81
 E_PA, E_COLD, E_CFK, NU = 1700.0, 2400.0, 130e3, .35               # MPa; at -10 C: more than the 130 % at -50 C
+E_HOT = 900.0                                                       # at 54 C (40 C outside, light line on): estimate, PA12 softens around 50 C
 RHO_PA, RHO_CFK = 1.01e-9, 1.6e-9                                   # t/mm3
 ALLOW, RUB = 2.5, 1.0                                               # %, half of what the bars of the data sheet are bent to; friction of rubber on the ring (assumed, high)
 R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
@@ -378,7 +379,7 @@ def main(P=None, J=None):
     R = Ring(segments(), screws=screws(J))
     f, m = R.modes()
     print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, held by {len(screws(J))} screws, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz", flush=True)
-    bad = line("moves in driving over edges (5 g, taken twice)", 2 * 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2, 3.0, "mm")
+    bad = line("moves in driving over edges (5 g, taken twice), at 54 C", 2 * 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2 * E_PA / E_HOT, 3.0, "mm")
     wheel, name, soft, near = beside(R, P)
     print(f"   opposite the lip: {name} at |y| {wheel:.1f}, {'rubber' if soft else 'NOT RUBBER'}; behind the ring at rest, mm: " + ", ".join(f"{n} {d:.1f}" for n, d in near.items()))
     bad += (not soft) + line("free behind it at rest", min(near.values(), default=9.0), 1.0, "mm", low=False)
@@ -387,6 +388,7 @@ def main(P=None, J=None):
     print("   pulled at the lip, it meets the wheel at: " + ", ".join(f"{a} deg {F:.0f} N ({s:.1f} %; {w:.0f} mm at {PULL:.0f} N)" for a, F, _, s, _, w in q))
     bad += line("strain when it touches the turning wheel", max(v[3] for v in q), ALLOW, "%")
     N = PULL - min(v[1] for v in q)
+    print(f"   at 54 C it meets the wheel at some {min(v[1] for v in q) * E_HOT / E_PA:.0f} to {max(v[1] for v in q) * E_HOT / E_PA:.0f} N, bent the same")
     print(f"   {PULL:.0f} N press it on the wheel with at most {N:.0f} N: rubbing {RUB * N:.0f} N, {RUB * N * SPEED:.0f} W at {SPEED:g} m/s, {RUB * N * .28:.0f} N m on the drive; "
           f"with {RUBBING[0]:g} N m the drive gives {RUBBING[1]:g} and nothing else happens")
     print(f"   something hard jammed between lip and wheel: the drive presses with {JAMMED[0]:g} to {JAMMED[1]:g} N m, that is {JAMMED[1] / .28:.0f} N at the edge, and holds {JAMMED[2]:g} N m standing: switch off first (guide)")
