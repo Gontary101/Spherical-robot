@@ -17,6 +17,7 @@ State 23 Dec, 15:10 UTC. Two controllers are released and frozen; nobody works o
   does not keep this rule: it may reverse over a seen edge of up to 30 mm (`autonomy.md`).
 - Hands away while it climbs or goes down a kerb: there c7's jam detection is silent, because the push of the kerb's edge looks like a jam.
 - Somebody leaning with 50 N on the TOP of a wheel's rim tips it over sideways, 4 of 4.
+- It takes about 2 s to notice somebody who holds it by the rim with 50 N, and goes up to 2.0 m meanwhile (at 1.0 m/s). A light rub (3 N m) goes unnoticed in half of the runs.
 - After a fall wheels, tyres and bearings have to be looked at: a wheel gets up to 6,099 N in the bounces (its page allows 2,180 once).
 - Down the flanks of the cable bridge (17 deg) and ramps of 7 to 11 deg it gets faster than told: up to 1.03 m/s where 0.5 is asked.
 - No kerbs: up 100 mm fails in half of the tries, down 150 mm passes "never" on a wheel.
@@ -79,7 +80,8 @@ Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.2
   that sticks, 61 of 61 foldings, 0 contacts). Table and hulls are made from the CAD by `clearance.py` (needs python-fcl and mk3/out/robot.glb).
 
 ## c7, the numbers of its release
-The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"). The robot never fell, body and arms touched nothing, no false jam, no false "held".
+The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"). The robot never fell, body and arms touched nothing, no jam was reported where none was.
+"Held" and "rubs" were read once by mistake: set down on an edge of 20 mm and told to stand (seed 717); it stood anyway.
 | block | runs | arrived | inside | 15 Hz: along N | side N | edge N | flat N | 100 Hz: share of "never" |
 |---|---|---|---|---|---|---|---|---|
 | slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 43 | 508 | 62 | 696 | 1549 | 1.06 |
@@ -108,7 +110,7 @@ What is worse than c6, or different:
 - JAM (`control/jam.py`, no extra sensor). Two balances of what the motors do beyond what is explained: of the body about the axle (tilt, its acceleration, the tips' forces) and of the
   wheels on the ground (the push the accelerometer feels). What rubs between wheel and frame shows in both with the same size, a kerb or a push in one only. The smaller one counts.
   More than 6 N m for 0.25 s: that wheel gets no torque any more, the other one stops the robot, it stands on its arms, `ll.blocked` "left / right wheel jammed", `ll.jammed` 0 / 1, until
-  `reset()` by a person. About 3 N m for 3 s: `ll.note` "wheel rubs", 0.2 m/s. A push that does not end (more than 12 N m, mean of 3 s: slabs read up to 10.3, a leaning person 13.5 to 15.2): `ll.note` "held", it stands 3 s and tries again.
+  `reset()` by a person. About 3 N m for 3 s: `ll.note` "wheel rubs", 0.2 m/s. A push that does not end (more than 12 N m, mean of 3 s: slabs read up to 10.9, a leaning person 15.5 to 16.9): `ll.note` "held", it stands 3 s and tries again.
   Counted with `bench/tools/jams.py 7 out.json` (64 runs; left and right, 0 and 4 kg, standing / 0.3 / 1.0 m/s; the force is the one at the gap, radius 0.31 m):
   | what | runs | lets go and stands | force in the first 0.5 s, most | after 0.5 s, most | at the end | stands after | way |
   |---|---|---|---|---|---|---|---|
@@ -119,9 +121,9 @@ What is worse than c6, or different:
   | rigid (90 N m), 0.3 m/s | 4 | 4 | 152 N | 134 N | 0 | 0.4 s | 0.08 m |
   | rigid (90 N m), starting from standing | 4 | 4 | 15 N | 146 N | 0 | | 0.06 m |
   A hand: 140 N lasting, 280 N in the first half second. These are ISO/TS 15066's figures as quoted in secondary sources, not checked against the standard itself. Lasting is held but for one
-  run (146 N, the one starting from standing); 280 N is passed by 3 % at 1.0 m/s, which it only drives on a floor known to be smooth. A rub of 3 N m is at the threshold: reported in 8 of 12 runs.
-  A person's 50 N on the rim in front, at the axle's height: "held" in 12 of 12. Driving, it stands after 1.9 to 2.2 s, from
-  1.0 m/s after 1.6 m; starting from standing it gets 0.4 m far, stands 5 s, tries again.
+  run (146 N, the one starting from standing); 280 N is passed by 3 % at 1.0 m/s, which it only drives on a floor known to be smooth. A rub of 3 N m is at the threshold: the final version reports it in 6 of 12 runs, the others drive on and say nothing.
+  A person's 50 N on the rim in front, at the axle's height (final version, `jams.py 7 out.json 1700 soft`): "held" in 12 of 12. Driving, it stands after 2.2 to 2.5 s, from 0.3 m/s after 0.6 m, from
+  1.0 m/s after 1.9 to 2.0 m; told to start, it pushes for 2.8 to 3.0 s before it notices, stands 3 s and tries again (0.8 to 0.9 m in the whole run).
   KNOWN LIMIT: 50 N on the TOP of the rim tip it over sideways (30 N m against the 32 its weight holds), 4 of 4. No controller cures that.
 - GETTING UP (`release.py 7 lying 1900 out.json 12`): put down on its side at rest, 39 to 87 deg, any heading, grip 0.3 to 0.9. 12 without load and 12 with 4 kg: 24 of 24 stand after 5.3
   to 7.9 s, no contact of moving groups, nothing above "never", it leans again at most 14 deg (15 asked). Wheel at most 1,285 N empty (1,440 asked), up to 1,691 N with 4 kg: above

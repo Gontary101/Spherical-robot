@@ -11,6 +11,7 @@
 | `mapper.py`, `MAP.md` | the map in pieces for autonomy/, and the agreed interface |
 | `odom.py`, `score.py` | run it over a recording; score it. score.py is the only file that opens the truth |
 | `cast.py`, `drives.py`, `alike.py` | scans with glass, mixed points and wheel angles; other routes; streets of equal houses |
+| `together.py`, `joint.sh` | this folder and autonomy/ at work together in the town; not yet seen to the end with version 3 |
 | `test_slam.py` | quick checks, about a minute |
 
 ## Ready-made parts and their licences
@@ -90,6 +91,8 @@ What is new:
 - Carried and noticed: towns 41 to 46 and, with 3 things, once more 51 to 56 with the final rule (189 loops, 0 false; one of the six was sure only after 250 m).
 - Wrong guess: carried 4, 12 or 24 m while IMU and wheels say that it stood still. **All 11 joinings were wrong, by 30 m: the next street.** All 11 stayed "provisional" for the 100 to 150 m driven on. So the firm mark, never "sure" at a wrong place, holds in 215 tries; but
   a provisional place in a street of equal houses is worth nothing.
+  How far that carries: only these 11 joinings put the rule to the test (and the 4 below, on which it was made), each for 100 to 150 m. 0 of 11 still allows up to about 1 in 4.
+  The number of tries was cut down for time (20, 10 and 5 a town for 0, 1 and 3 things; carried and noticed only with 3 things and 0.3 %) after a part of town 51 had been seen; the rule was not touched.
 - On the tuning town 33 the same tries, a start every 14 m: with 3 things 220 tries, 44 joined, 0 wrong; without things 112 tries, 7 joined, 4 wrong by 30 m. These 4, driven on to the end (378 to 552 m): sure after 35 to 70 m before the rule of `_lone`, provisional to the end with it.
 - What the rule changes for ordinary streets (two tuning drives, 8 wrong guesses, both rules side by side): all 8 became sure with both, 7 at the same metre, 1 after 55 instead of 50 m. From provisional to sure 20 to 45 m of driving; provisional after 10 to 125 m, because new ground says nothing.
 - What it cannot change: 6 of the 72 runs above were done again with the final rule. All 6 are the same to the last bit up to "provisional", 5 to the very end; the sixth was sure after 230 instead of 165 m. So the table of the towns 41 to 46 stands.
@@ -115,7 +118,7 @@ So one false cut in 30 minutes of ordinary driving (version 2: one in 72); the o
 **Taken up, carried, let fall** (new drives 261, 262, 263; 12 events; LiDAR open, and the same with the LiDAR covered while in the hands):
 - Noticed every time, after 0.1 to 0.8 s, the pose at most 0.04 m off until then. 0 false loops of 84. While it says that it knows its place it is at most 0.76 m off.
 - **Found its place again in only 2 of 12, open and covered alike (after 25 and 45 m); in the others it says until the next event or the end (0 to 75 m of way) that it does not know.** With the LiDAR open that is a step back: version 2 found it in 8 of 12 (other drives), because one loop was enough for it.
-  That one loop is what goes wrong between equal houses. 263 ended early, stuck beside a tree; one of its events is followed by no more way at all.
+  That one loop is what goes wrong between equal houses. In 263 the robot ended against a tree after the event at 220 s, lay there for about 8 minutes trying to get up, and fell again when it came free at 760 s: the track was cut four more times (230, 762, 781, 785 s), the pose slipped by up to 97 mm, and it never knew its place again.
 - So after a fall or after being carried the robot stands until a person drives it on: neither slam/ nor autonomy/ has a drive that searches by itself.
 
 
