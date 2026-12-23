@@ -4,13 +4,13 @@ Read this first if you take over, whoever or whatever you are (a person, or an a
 no special tool: a clone of this repository, Python and a shell are enough. Sections 1 to 8 are written by hand at every milestone. Section 9 is put
 together from the notes in `mk3/handoff/` each time the work is saved (about every 8 minutes while somebody works); where 5 and 9 disagree, 9 is newer.
 
-**Hand-written part last checked: 23 December 2026, 14:54 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
+**Hand-written part last checked: 23 December 2026, 14:56 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
 
 ## 1. What this is
 GYRA Mk3, a delivery robot that is a ball of 629 mm when folded: two treaded half-spheres are the wheels, a slim body between them carries battery,
 computer, cameras and a LiDAR on a mast, and two arms of 400 mm swing out fore and aft and stand on the ground. It drives, climbs kerbs and stairs,
 gets up after a fall, finds its way through a town and carries up to 4 kg. Everything is in `mk3/`. `cad/ sim/ rl/ render/ docs/01-12` belong to the
-older Mk1 and Mk2: keep them, they are the comparison.
+older Mk1 and Mk2: keep them.
 
 The robot exists as CAD, calculations and physics simulation. **Nothing has been built or measured on real parts.** Every text must say so.
 
@@ -35,8 +35,7 @@ Order: (1) a new, realistic and buildable design, far better than Mk2; (2) prove
 - Stairs: two cures, the same 400 climbs once, then one proof on new seeds; proven with 0 falls and at least 95 % to the end; the climb in the film lies inside every limit.
 - Town: J8 is the last pass. Film: no sound at all (owner), any length from 80 to 130 s, one draft and one correction per shot, several cards at once for the final.
 
-**Honesty rule.** "100 times better" was the wish; never claim it as a whole. The final scorecard gives the measured ratio of every front, also where Mk3
-is worse (top speed about 5.8 against 8.5 m/s on smooth floor; outdoors, by its own map, 0.5 m/s, because an unseen edge must stay inside the wheel's limits at every angle; Mk2 was never checked for such loads). Tuning runs are not proofs: a proof uses frozen code and seeds nobody has looked at. Failures are reported.
+**Honesty rule.** "100 times better" was the wish; never claim it as a whole. Mk3 is described by its own measured numbers and its limits (top speed about 5.8 m/s on smooth floor; outdoors, by its own map, 0.5 m/s, because an unseen edge must stay inside the wheel's limits at every angle); no comparison with Mk2 (owner, 23 December). Tuning runs are not proofs: a proof uses frozen code and seeds nobody has looked at. Failures are reported.
 
 ## 3. Setting up on a new machine
 ```bash
@@ -114,13 +113,13 @@ Quick checks that the clone works. The first call of each is slower, because num
    Kerbs of 100 to 150 mm come with c7 (arm up early, the touch of the tyres gives the edge's place); only the film's kerb shot and a part of the benchmark need them.
    The first count (seeds from 700) is judged in section 5: edge down, one fall with 4 kg and the slabs' speed were missed. Edges and bridge are counted again after the cure, seeds from 800.
 3. **Proof runs with frozen code and fresh seeds,** seeds and commit written down before the start: stairs; drop-offs, 30 for each height; 100 slab runs; kerbs, 300
-   starts; falls from 0.22 / 0.20 m; the benchmark (`autonomy/bench.py`, seed block 7000, never used so far) for Mk3 and Mk2 on the same seeds.
+   starts; falls from 0.22 / 0.20 m.
 4. **Missions in full physics:** daily round first, recorded for the film (`play.py --full --rec`), then the other six.
 5. **Localisation and recognition** to the points in section 5. They may finish after the film; the film must then not claim them.
 6. **Film.** A shot is rendered only when it has: a recording made with the released controller (c6; the kerb shot c7), tyre law and masses, inside every load limit; the leaf check; the step check
    (`film/steps.py`: every body moves exactly as its speeds say, no jumps); `verify.py` without a violation on the frozen robot and town J6; a draft somebody has looked at. `render.py` refuses
    anything else. How: `handoff/film.md`. Stairs only with the proof done, otherwise the ramp; without c7 the lowered kerb (`kerb_low`) instead of the kerb; the caption says so.
-7. **Finish:** `docs/13` with the honest scorecard of every front, written by `python3 mk3/bench/scorecard.py` from `mk3/out/score_*.json` (control writes score_lowlevel and score_righting, stairs score_stairs, autonomy score_nav, the freeze run the build numbers; the old score_lowlevel with 200 mm of kerb was void and is deleted; do not run it for publication before all are there), `README.md` with Mk3 on top, final push, report to the owner.
+7. **Finish:** `README.md` with Mk3 on top and its own measured numbers and limits, final push, report to the owner. **No comparison Mk2 against Mk3 (owner, 23 December, 15:00 UTC: delete it):** the table's program is deleted, nothing is measured only for it.
 
 ## 7. Numbers and decisions that hold
 - Loads on a main wheel: edge 600 N in every climb, 820 N once; flat 1,440 N repeated, 2,180 N once. Front tip: 383 N on one wheel in every climb, 515 N for a moment; rear tip 383 N. Sideways 80 N
