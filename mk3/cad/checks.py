@@ -5,6 +5,8 @@ Verification from the finished geometry.   python mk3/cad/checks.py [module ...]
  3. floating parts: every body hangs together over contacts and declared links
  4. envelope: stationary parts between the plates (R_BODY, belly line) or inside the bowls (iface.pod_envelope), wheels clear of the bowls
     by BOWL_GAP; nothing in another module's keep-out
+ 5. meshes: every made part of the body can be filled with solid elements of the size that calc_drop.py uses, and side plates, pan and deck have no
+    edge shorter and no face narrower than mesher.SHORT
 Exits non-zero on any problem. Moving-part clearance is in sweep.py.
 
 The wheels repeat about the axle and left equals right turned over, so many pairs are the same pair in another place. Such copies are
@@ -16,7 +18,10 @@ and one point of it tells.
 --full uses neither shortcut: every pair of parts with touching boxes is solved exactly.
 """
 import json
+import multiprocessing
+import re
 import sys
+import tempfile
 import time
 
 import fcl
@@ -26,6 +31,7 @@ from OCP.gp import gp_Pnt
 from OCP.TopAbs import TopAbs_OUT
 
 import iface as I
+import mesher
 from assemble import MODULES, build
 from base import *
 from stamp import commit
@@ -203,6 +209,35 @@ def envelope(parts):
     return out
 
 
+SHEETS = re.compile(r"plate_[LR]|belly_pan|deck").fullmatch
+SOFT = re.compile(r"foam|led|tpu|rubber|rope|silicone|plate_rim").search         # carry no load: cables, light, pads; the printed rim has its own mesh in calc_ring.py
+
+
+def meshes(parts):
+    out, seen, jobs = [], set(), []
+    for p in parts:
+        if SHEETS(p.name):
+            out += [(p.name, f"{what} of {w} mm at {at}") for what, w, at in mesher.slivers(p.shape)]
+    with tempfile.TemporaryDirectory(prefix="mesh_") as tmp:
+        for p in parts:
+            c = p.shape.Center()
+            k = (round(p.shape.Volume(), 1), round(p.shape.Area(), 1), round(abs(c.x), 1), round(abs(c.y), 1), round(abs(c.z), 1))      # left and right, once
+            if p.body not in ("base", "mast") or p.kind in ("cots", "fastener", "consumable") or SOFT(f"{p.rho} {p.render} {p.name}") or k in seen:
+                continue
+            seen.add(k)
+            f = os.path.join(tmp, p.name + ".brep")
+            p.shape.exportBrep(f)
+            jobs.append((p.name, f))
+        with multiprocessing.get_context("spawn").Pool(2) as pool:
+            for name, way, said, n in pool.imap_unordered(mesher.alone, jobs):
+                if way is None or way and SHEETS(name):               # the plates at once: with the rest of the frame round them the other ways soon run out as well
+                    out.append((name, "no solid mesh: " + "; ".join(q.strip() for q in said)))
+                elif way:
+                    print(f"   {name}: meshed at the {way + 1}. try", flush=True)
+    print(f"   {len(jobs)} parts meshed alone", flush=True)
+    return out
+
+
 def main(mods, full=False):
     t = time.time()
     parts, joints, links = build(mods, verbose=False)
@@ -214,7 +249,7 @@ def main(mods, full=False):
         held = ok | {frozenset(q) for q in zip(edge, edge[1:])}
     n, m, out = 0, Apart(), {}
     for name, f in (("interference", lambda: interference(parts, ok, full=full, apart=m)), ("joints", lambda: joint_problems(joints)),
-                    ("floating", lambda: floating(parts, held, mesh=m)), ("envelope", lambda: envelope(parts))):
+                    ("floating", lambda: floating(parts, held, mesh=m)), ("envelope", lambda: envelope(parts)), ("meshes", lambda: meshes(parts))):
         r = f()
         out[name] = r
         n += len(r)

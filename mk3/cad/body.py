@@ -19,6 +19,7 @@ import re
 from base import *
 import iface as I
 import shapely
+import shapely.affinity
 
 YP, YO = I.PL_IN, I.PL_OUT
 T = 2.0                                # bent cross members
@@ -27,7 +28,9 @@ ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges o
 ZD = (-88.5, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
 X_END = {"pan": 157.5, "deck": 161.5}   # beyond it the arms pass, down to -93 deg when they run into their stops (sweep.py)
-R_RIM = (252.0, 276.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
+R_RIM = (252.0, 279.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
+R_FLANGE, T_WEB = (228.0, 238.0), 1.5     # printed rim: its flange lies under the end of the plate and under the arch; thickness of flange and web
+R_PLATE = 246.0                        # the side plates end here, 2 mm outside their arch; the rim is a part of its own, which gives way when the wheel's edge lands on it
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
@@ -36,11 +39,8 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
-    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 3 mm", price=29.0),
-    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut, bevel 1.5 x 45 where it ends on the sheet; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="filed flush with the pan towards the plate after bonding, then both edges broken 0.5 mm", price=2.0),
-    "end_shim": dict(material="stainless foil 1.4310, 0.05 to 0.5 mm, assortment", process="cut with shears", finish="none", price=0.6,
-                     fit="chosen at assembly with a feeler gauge, both halves screwed: gap left between shim and sheet 0 to 0.05 mm; it goes in by hand, never pushes the plate away"),
+    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet; mill the seat of the printed rim (3.4 mm stay, its end rounded 1.5 mm) and the pockets on the inner face, two grooves for the leads of the light line on the outer one; countersink M4 and M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
+    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="6061-T4 sheet 3 mm, aged to T6 when finished", process="laser cut, deburr, bend while T4 (inner radius 3 mm), press PEM nuts, then age: 8 h at 175 C (yield 240 MPa at least)", price=60.0),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
 
@@ -134,38 +134,86 @@ def along(pts, a, r0, r1):
     return rot_y(extrude_xz(pts, r0, r1).rotate(Vector(0, 0, 0), Vector(1, 1, 1), -120), -a)
 
 
-def rim():
-    """Rim of the side plate. In a hard tilted drop the edge of the wheel (rubber strip on its aluminium ring r 259-275, and the edge of the tread) lands on its outer face, 3 mm further in than it
-    runs: at the front and the rear with the body pitched, up to 12 mm nearer to the axle than in driving. So the face is wide and closed there, edges the strip slides over are broken by 1 mm,
-    and below the horizontal it falls back by 2.6 mm: with the body level the wheel leans in at the bottom, 4 to 6 mm at the ends of the rim. The light line lies in a groove behind the lip,
-    open towards the belt."""
-    a, b, c, d = R_RIM
-    h, lo = 1.5, -46.0
-    face = [(d - h + h * math.cos(math.radians(t)), YO - h + h * math.sin(math.radians(t))) for t in range(0, 91, 15)]
-    ring = lambda r0, groove: revolve_y([(r0, YP)] + ([(c, YP), (c, YO - T_LIP), (d, YO - T_LIP)] if groove else [(d, YP)]) + face + [(r0 + 1, YO), (r0, YO - 1)])
-    part = lambda q, a0, a1: q.intersect(sector(200.0, 300.0, a0, a1, YP - 1, YO + 1, 24))
-    end = part(ring(a, False), lo, A_LINE).intersect(box(0, 300, 0, 100, S.BELLY_Z, 0)).fuse(part(ring(a, True), A_LINE, A_WIDE))
-    end = end.cut(along([(-1, YO), (0, YO - 1), (3, YO - 1), (3, YO + 1), (-1, YO + 1)], A_WIDE, a - 5, b + .5))
-    return end.fuse(end.mirror("YZ"), part(ring(b, True), A_WIDE - 1, 181 - A_WIDE))
+def rim_face(a):
+    """mm by which the outer face of the rim falls back at the polar angle a: with the body level the wheel leans in at the bottom."""
+    t = min(1.0, max(0.0, (A_LINE - (a if a < 90 else 180 - a)) / (A_LINE - A_RAMP)))
+    return 2.6 * t * t * (3 - 2 * t)
 
 
-def ramps():
-    """Cutters at the lower ends of the rim: its face falls back by 2.6 mm over 10 deg and stays there."""
-    n, R = math.radians(A_LINE - A_RAMP) * 280.0, 150.0             # its start is rounded with R: most of the force is there
-    t = R * math.tan(math.atan(2.6 / n) / 2)
-    s = along([(t, YO), (t, YO + 1), (-n - 60, YO + 1), (-n - 60, YO - 2.6), (-n, YO - 2.6)] + [(q, YO - (t - q) ** 2 / 2 / R) for q in (-t, -t / 2, 0, t / 2)], A_LINE, 236.0, 300.0)
-    return [s, s.mirror("YZ")]
+def rim_section(d, groove):
+    """(r, y) of the printed rim: flange and thin web in the plane of the plate's inner face, which the wheel's edge bends aside, and the lip in front of the light line."""
+    _, b, c, e = R_RIM
+    w, y = YP + T_WEB, YO - d
+    f = min(2.0, (y - w) / 2.2)
+    h = min(1.5, .8 * (y - w - f))
+    q = lambda r, a, b_, x, z: [(x + r * math.cos(math.radians(t)), z + r * math.sin(math.radians(t))) for t in np.linspace(a, b_, 6)]
+    out = [(R_FLANGE[0], w)] + q(f, -90, 0, b - f, w + f) + q(h, 180, 90, b + h, y - h) + q(h, 90, 0, e - h, y - h)
+    return out + ([(e, YO - T_LIP), (c, YO - T_LIP), (c, YP)] if groove else [(e, YP)]) + [(R_FLANGE[0], YP)]
+
+
+A_RIM, RIM_CUTS, G_CUT = -39.0, (25.0, 66.0, 114.0, 155.0), 1.2     # ends (and mirrored) and joints of the pieces, polar; mm between them
+RIM_AT_ARCH = (22.6, 27.6, 35.5, 43.5, 53.5, 63.5, 68.5, 77.5, 86.0, 94.0, 102.5, 111.5, 116.5, 126.5, 136.5, 143.5, 152.6, 157.4)      # its screws through the arch
+RIM_AT_PLATE, R_SCREW = (-36.5, -28.5, -19.5, -6.5, 0.0, 6.5, 200.0, 208.5, 216.5), 234.0        # and through the plate's end: none beside the arm's actuator, where the lugs of the belt panel hold it, nor where its detent balls pass by
+RIM_OFF = (22.0, 45.5, 90.0, 134.5, 158.0)                          # polar direction in which each piece slides off, past plate, spokes and its neighbours
+PANEL_AT, R_BUSH = ((194.0, 238.0, 158.0), (165.0, 235.0, 158.0), (150.0, 235.0, 134.5)), 3.7    # there bushes of the belt panel's screws pass through the flange to the metal, in slots along that way: a rim is changed without opening the body
+RIM_BOSS, H_NUT = (5.0, 1.3), 1.8                                   # round the nuts behind the plate's end: radius, height above the flange
+STRIP, STRIP_A = (281.0, 283.0), (-11.0, 191.0)                     # groove for the strip of carbon that joins the pieces, under the light line and as wide: radii; its ends. The line is glued on the strip, both come out together towards the wheel's gap
+LEAD, LED_PLUG = {"L": -24.0, "R": 197.0}, {"L": (-26.0, 218.0), "R": (201.0, 204.5)}          # where the leads of the light lines leave the rims, both holes in every rim; their plugs in the bowls: polar, inner radius
+
+
+def nut_at(a, r, y, o=0.0):
+    """Thin nut M3, its inner face at y; o wider: its pocket."""
+    x, z = pxz(r, a)
+    return extrude_xz([(x + (3.175 + o) * math.cos(math.radians(60 * k)), z + (3.175 + o) * math.sin(math.radians(60 * k))) for k in range(6)], y - (1 if o else 0), y + H_NUT)
+
+
+def at_polar(a, r, rad, y0, y1):
+    x, z = pxz(r, a)
+    return cyl(rad, (x, y0, z), (x, y1, z))
+
+
+def no_hand(a, r=262.0, deep=.3):
+    """Mark for "no hand here" on the inner face of the web, where one looks when reaching in from above: engraved, painted white."""
+    L = lambda x0, z0, x1, z1, w: shapely.LineString([(x0, z0), (x1, z1)]).buffer(w)
+    hand = shapely.unary_union([shapely.box(-2.6, -5.0, 2.6, 0.4).buffer(.6), *[L(x, 0, x * 1.25, z, .62) for x, z in ((-2.4, 3.9), (-.8, 5.2), (.8, 5.0), (2.4, 3.8))], L(-2.6, -3.0, -5.0, .2, .7)])
+    bar = L(-5.9, 5.9, 5.9, -5.9, .7)
+    g = shapely.unary_union([shapely.Point(0, 0).buffer(9.0).difference(shapely.Point(0, 0).buffer(7.7)), bar, hand.difference(bar.buffer(.6))])
+    g = shapely.affinity.translate(shapely.affinity.rotate(g, a - 90, origin=(0, 0)), *pxz(r, a))
+    return fuse(*[flat(p.simplify(.03), YP - 1, YP + deep) for p in g.geoms])
+
+
+def strip(da=0.0, dr=.1, y=YP):
+    """Strip of carbon; with its default play, or its groove."""
+    q = YO - T_LIP - dr
+    return revolve_y([(STRIP[0] + dr, y), (STRIP[1], y), (STRIP[1], q), (STRIP[0] + dr, q)]).intersect(sector(200, 300, STRIP_A[0] - da, STRIP_A[1] + da, y - 1, q + 1, 90))
+
+
+def rims():
+    """Printed rim of the left plate, five pieces: the wheel's edge, which comes 9 mm inward in a hard tilted landing, bends its web aside instead of the plate."""
+    y0, y1, (f0, f1) = YP - 9, YO + 1, R_FLANGE
+    end = [cq.Wire.makePolygon([Vector(r * math.cos(math.radians(a)), y, r * math.sin(math.radians(a))) for r, y in rim_section(rim_face(a), False)], close=True) for a in np.linspace(A_LINE, A_RIM, 11)]
+    q = cq.Solid.makeLoft(end, True)
+    q = q.fuse(q.mirror("YZ"), revolve_y(rim_section(0, True)).intersect(sector(200, 300, A_LINE, 180 - A_LINE, y0, y1, 90)),
+               revolve_y([(f0 + 1, YP), (f0 + 1, YO), (f1, YO)] + [(f1 + 1.5 + 1.5 * math.cos(math.radians(t)), YP + T_WEB + 1.5 + 1.5 * math.sin(math.radians(t))) for t in (180, 210, 240, 270)] + [(f1 + 1.5, YP)]).intersect(sector(200, 300, 20.4, 159.6, y0, y1, 60)))
+    q = q.fuse(*[at_polar(a, R_SCREW, RIM_BOSS[0], YP - RIM_BOSS[1], YP + T_WEB) for a in RIM_AT_PLATE])
+    q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
+    slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
+    o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
+    q = q.cut(slot(90.0, -8.5, 4.5), slot(RIM_OFF[1], o - 7.6, o + 7.6), slot(RIM_OFF[3], -o - 7.6, 7.6 - o), strip(.3, 0.0, YP - 1), *[no_hand(a) for a in (75.0, 105.0)], *[at_polar(a, sum(STRIP) / 2, 1.0, YP - 1, YO - T_LIP) for a in (STRIP_A[0] - .3, STRIP_A[1] + .3)], box(-8.5, 8.5, y0, y1, 200, 231.0), cyl(60.3, (-S.PIVOT_X, y0, 0), (-S.PIVOT_X, y1, 0)),
+              *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_ARCH, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - RIM_BOSS[1], .1) for a in RIM_AT_PLATE])
+    w = math.degrees(G_CUT / 2 / 285)
+    e = (-60.0, *RIM_CUTS, 240.0)
+    return [solid(max(q.intersect(sector(200, 300, a + w, b - w, y0, y1, 40)).Solids(), key=lambda v: v.Volume()).clean()) for a, b in zip(e, e[1:])]
 
 
 D_POCKET = 3.0
 POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
-           [(86, -39), (97, -41), (122, -31), (122, -40), (112, -44), (88, -43)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
+           [(86, -39), (97, -41), (122, -31), (122, -40), (112, -44), (88, -43)]]
 
 
 def pockets():
-    """Cutters behind the wide parts of the rim: 2 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
-    s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + D_POCKET, 24)
-    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS] + [
+    """Cutters on the inner face: 2 mm of 5 are enough there."""
+    return [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS] + [
         tube(21.0, 30.0, (S.PIVOT_X, YP - 1, 0), (S.PIVOT_X, YP + D_POCKET, 0))]
 
 
@@ -177,9 +225,14 @@ def spoke(p, q, w, w1=None):
     return cq.Solid.makeLoft([f(p, w / 2), f(q, (w1 or w) / 2)], True)
 
 
-R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 236.5, 15.0, 10.0, (13.0, 28.0, 68.0, 112.0, 152.0, 167.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
+R_ARCH, W_ARCH, A_ARCH = 236.5, 15.0, 10.0          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
 T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((12.0, 10.0), (9.0, 8.0))
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
+SPOKE_A = 48.5                        # where it passes under the arch
+SPEC["plate_rim"] = dict(material="PA12, sintered (MJF or SLS), black", process="five pieces a side, each printed flat on its inner face; thin nuts M3 pressed into their pockets with a drop of glue", finish="as printed, dyed black", price=20.0,
+                         qty_note="pieces 0 and 4 are mirror images, as 1 and 3")
+SPEC["panel_bush"] = dict(material="aluminium tube 7.4 x 4.3 (turned), 1.7 and 5.1 mm long", process="turn, deburr", finish="plain", price=1.5)
+SPEC["rim_nut"] = dict(pn="hexagon thin nut ISO 4035 M3, steel 04, zinc plated", supplier="fastener dealer", price=0.05)
 SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1", process="roll to a radius of 236.5 mm (middle), filled with sand; saw to 160 deg, drill 9", finish="anodise black", price=24.0,
                         fit="bonded to the plate with structural acrylic, one M3 at each of the nine places")
 
@@ -191,9 +244,10 @@ def arch():
 
 
 def arch_points():
+    """Where the arch is screwed to its plate; at 166 deg the belt panel's screw does it."""
     (x0, z0), (x1, z1) = SPOKE(1)
     u = shapely.LineString([(x0, z0), (x1, z1)]).intersection(shapely.Point(0, 0).buffer(R_ARCH, 256).exterior)
-    return [pxz(R_ARCH, a) for a in (*ARCH_TABS, 90.0)] + [(m * u.x, u.y) for m in (1, -1)]
+    return [pxz(R_ARCH, a) for a in (14.0, 90.0)] + [(m * u.x, u.y) for m in (1, -1)]
 
 
 def side_plate():
@@ -202,36 +256,37 @@ def side_plate():
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
     s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-100, 100, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
     for m in (1, -1):
-        end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 14, 20) + [(200, 60), (150, 40)]
+        end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 20, 22) + [(204, 74), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
         s = s.fuse(spoke(*SPOKE(m), *W_SPOKE[0]))
-    s = s.fuse(rim(), spoke((0, 70), (0, 279), *W_SPOKE[1]), *[spoke(pxz(R_ARCH - 8, a), pxz(279, a), 13) for a in ARCH_TABS])
-    s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
-    w = ramps() + pockets()
+    s = s.fuse(spoke((0, 70), (0, 279), *W_SPOKE[1]))
+    s = s.fuse(extrude_xz(hull2d(arc(13.6, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
+    w = pockets()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -159), (76, -92), (108, -92), (160, -148), (160, -159)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
-    w += [win([(173, -77.2), (241, -63), (236, -80), (218, -118), (190, -118), (167, -101)], (16, 9, 9, 9, 9, 14)), win([(-170, -97), (-179, -86), (-189, -78.6), (-240, -66), (-236, -80), (-229, -97)], 6)]      # 8 mm beside the deck's ends, on which the plate leans
+    w += [win([(-170, -97), (-179, -86), (-189, -78.6), (-214.4, -69.8), (-210.4, -81.0), (-204, -96.0)], 6)]      # 8 mm beside the deck's ends, on which the plate leans; it ends 2 mm before the seat of the printed rim. None in front: the strip outside it yielded when the wheel's edge pushed on the rim
     w += [win([(109, -69), (109, -55), (128, -55), (137, -69)], 6)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
-    w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
+    w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (120, 240)]                                           # none towards the rim, whose flange needs the whole end of the plate
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
     w += [post_insert(sg, 0) for sg in (1, -1)]                                                               # M6 of the posts of the pack
     w += [cyl(3.5, (m * X_BOLT, YP - 1, Z_KNOB), (m * X_BOLT, YO + 1, Z_KNOB)) for m in (1, -1)]              # bolts of the drawers
-    return solid(s.cut(*w).clean())
+    w.append(cyl(300, (0, YP - 1, 0), (0, YP + T_WEB + .1, 0)).cut(cyl(R_FLANGE[0] - .2, (0, YP - 2, 0), (0, YO, 0)), cyl(60.0, (-S.PIVOT_X, YP - 2, 0), (-S.PIVOT_X, YO, 0))))      # seat of the printed rim, not where the ring of the arm stands
+    w += [rot_y(box(LED_PLUG[t][1] + 7.4, 250, YO - 1.5, YO + 1, -1.7, 1.7), -a) for t, a in LEAD.items()]                      # leads of the light lines
+    h = 1.5                                                         # the web of the rim bends about this edge
+    e = [(R_PLATE - h + h * math.sin(math.radians(t)), YP + T_WEB + .1 + h - h * math.cos(math.radians(t))) for t in range(0, 91, 15)]
+    return solid(s.cut(*w).intersect(rot_y(revolve_y([(0, YP), (R_PLATE - h, YP)] + e + [(R_PLATE, YO), (0, YO)]), 90)).clean())      # turned: its seam falls where the plate is cut off, a face over the seam cannot be meshed
 
 
-PAN_X = (-136.0, -116.0, -70.0, 0.0, 70.0, 116.0, 136.0)          # the last two share what the leaning plate pulls at the end of the flange
-DECK_X = (-134.0, -116.0, -70.0, 0.0, 70.0, 116.0, 134.0)
+PAN_X = (-140.0, -120.0, -70.0, 0.0, 70.0, 120.0, 140.0)          # the last two share what the leaning plate pulls at the end of the flange
+DECK_X = (-138.0, -120.0, -70.0, 0.0, 70.0, 120.0, 138.0)
 
 
-FLANGE = {"pan": 146.0, "deck": 146.0}   # |x| of its ends: the plates lean on them in a landing, further out with less force (calc_drop.py)
-BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
-RELIEF = {"pan": 2.0, "deck": 3.0}       # radius
-# Ends of pan and deck beyond their flanges: a bearing, not a gap that happens. When the wheel's edge lands on the rim, only the sheet in its own plane can take the push of the plate; on the flange it is a lever
-# that opens the bend (calc_drop.py). Cut OFF short of the plate; a shim chosen at assembly and bonded to the plate fills that up to FIT, smallest and largest gap in the calculation. Assembly asks for half of it.
-OFF, FIT = 0.3, (0.0, 0.10)
-BROKEN = {"pan": 0.5, "deck": 0.5}       # edges of these ends, both sides: so the force enters near the middle of the thickness
-EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards; radius of the inner corner
+FLANGE = {"pan": 150.0, "deck": 150.0}   # |x| of its ends: the plates lean on them in a landing, further out with less force (calc_drop.py)
+BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 3.0, ZD[0])}          # thickness, inner radius, underside
+RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
+OFF = 1.5                              # mm between the plates and the sheets beyond their flanges. In a hard landing the plates lean over: on these ends they pushed with 1 kN and bent the last band of sheet beside the bend (calc_drop.py)
+EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates; radius of the inner corner
 
 
 def relief(n, more=0.0):
@@ -268,45 +323,6 @@ def _ends(n):
 def deck():
     s = bent("deck", -72.0)                 # the windows leave 28 mm at the ends
     return solid(s.cut(*[extrude_xz(rrect((a + b) / 2, 0, b - a, 76, 6.0), 70, 99).rotate(Vector(0, 0, 0), Vector(1, 0, 0), -90) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
-
-
-STRIP, STRIP_R = (124.0, 2.0, 32.0), 7.0                        # x, thickness, |y| from; radius of its corners on the sheet
-
-
-def end_strips():
-    """Bonded under the ends of the pan: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with 1 kN (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a
-    wedge and peel. Round and bevelled where they end on the sheet: a square step there collects stress in sheet and glue. Filed flush with the pan towards the
-    plate: both bear on it, 3.5 mm thick. The deck, 3 mm thick, needs none."""
-    (a, t, y), b, z, end, r = STRIP, X_END["pan"], BEND["pan"][2], FLANGE["pan"], STRIP_R
-    y1 = YP - sum(BEND["pan"][:2]) - 2
-    s = fuse(box(a + r, b, y, y1, z - t, z), box(a, b, y + r, y1 - r, z - t, z), *[cyl(r, (a + r, v, z - t), (a + r, v, z)) for v in (y + r, y1 - r)])
-    s = solid(s.clean())
-    e = [q for q in s.Edges() if q.BoundingBox().zmax < z - t + .01 and q.BoundingBox().xmin < b - 1]
-    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + RELIEF["pan"], b, y1 - 3, YP - OFF, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
-    s = solid(s.clean())
-    r = s.mirror("XZ")
-    return s, c2(s), r, c2(r)
-
-
-def shim_at(n):
-    """|x| of a shim's ends: beside the relief and 2 mm before the free corner of the sheet, which would be crushed."""
-    return FLANGE[n] + 2 * RELIEF[n] + .5, X_END[n] - 2.0
-
-
-def edge(n):
-    """z of the edge that bears: at the pan sheet and strip, filed flush."""
-    t, z = BEND[n][0], BEND[n][2]
-    return z - (STRIP[1] if n == "pan" else 0.0), z + t
-
-
-def end_shims():
-    """{name: shape} between the plates and the ends of pan and deck, on the plates."""
-    out = {}
-    for n in ("pan", "deck"):
-        a, z = edge(n)
-        s = box(*shim_at(n), YP - OFF, YP, a - .8, z + .8)
-        out |= {f"{n}_{q}": f for q, f in zip(("FL", "RR", "FR", "RL"), (s, c2(s), s.mirror("XZ"), c2(s.mirror("XZ"))))}
-    return out
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -378,17 +394,21 @@ def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
-    for t, q in zip(("FL", "RR", "FR", "RL"), end_strips()):
-        k.add(f"pan_strip_{t}", q, key="sheet_strip", rho="al")
-        k.link(f"pan_strip_{t}", "belly_pan", "structural acrylic")
-    for t, q in end_shims().items():
-        k.add(f"end_shim_{t}", q, key="end_shim", render="steel", rho="steel")
-        k.link(f"end_shim_{t}", "plate_" + t[-1], "bonded, one drop of structural acrylic")
-        k.link(f"end_shim_{t}", "belly_pan" if t[0] == "p" else "deck", "bears on it: a feeler gauge of 0.05 mm must not go in")
     k.both("rim_arch", arch(), "LR", rho="al")
     k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
+    for i, q in enumerate(rims()):
+        for t, f, m in (("L", q, 1), ("R", c2(q), -1)):
+            k.add(f"plate_rim_{t}{i}", f, key="plate_rim", render="nylon", rho="pa12", way=(m * pxz(1, RIM_OFF[i])[0], 0.0, pxz(1, RIM_OFF[i])[1]))
+    kw = dict(tags="LR", tool_len=60, step="B11 rims")                                                    # held by thin nuts in the print, reached from outside with the wheel off
+    for i, a in enumerate((*RIM_AT_ARCH, *RIM_AT_PLATE)):
+        top, p = i < len(RIM_AT_ARCH), sum(a > c for c in RIM_CUTS)
+        r = R_ARCH if top else R_SCREW
+        x, z = pxz(r, a)
+        k.both(f"rim_nut{i}", nut_at(a, r, YP - (0 if top else RIM_BOSS[1])), "LR", key="rim_nut", render="steel", rho="steel", kind="fastener")
+        k.link2(f"rim_nut{i}_{{s}}", f"plate_rim_{{s}}{p}", "pressed into its pocket, a drop of glue", "LR")
+        k.screw2(f"rim_screw_{{s}}{i}", 3, (x, YO + (H_ARCH if top else 0), z), (0, -1, 0), ["rim_arch_{s}" if top else "plate_{s}", f"plate_rim_{{s}}{p}", f"rim_nut{i}_{{s}}"], head="BHCS" if top else "FHCS", L=20 if top else 6, max_engage=H_NUT, T=.3, **kw)      # 0.3 N m: 28 MPa on the print under a nut
     for i, (x, z) in enumerate(arch_points()):
-        k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + H_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=20, tool_len=60, step="B1 frame")
+        k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + H_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=18, max_engage=3.4, T=.6, tool_len=60, step="B1 frame")
     kw = dict(end="pem", head="FHCS", grade="8.8", step="B1 frame", tool_len=60)
     f = lambda n, x, z, m, y=1: k.screw2(n, 4, (x, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", m], tags="LR", **kw)
     for i, x in enumerate(PAN_X):
@@ -1186,6 +1206,9 @@ SPEC["pad"] = dict(pn="gap pad 1 mm, 3 W/mK (sheet)", supplier="Mouser", price=2
 # ------------------------------------------------------------------------------------------------ light seams on the rims
 T_LIP = 2.0
 SPEC.update({
+    "rim_strip": dict(pn="pultruded carbon flat 3 x 2 mm, 1 m", supplier="model shops", price=4.0, verified=False, source="usual size of the class"),
+    "led_lead": dict(pn="silicone wire AWG 26, two, 0.3 m, with a wirewound resistor 6.8 ohm 3 W at the driver", supplier="electronics dealers", price=1.0, verified=False, source="outer diameter 1.3 mm of the class", note="the resistor keeps the line at 40 % of its light whatever the software asks for: the printed rim leads its heat away badly"),
+    "led_plug": dict(pn="JST SM 2-pin, plug and socket", supplier="electronics dealers", price=0.6, verified=False, source="7 x 7.4 x 28 mated, assumed; comes apart when a rim is changed"),
     "led_line": dict(pn="FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.15 m), covered with milky silicone", supplier="superlightingled.com p-4022", price=9.0, verified=True,
                      url="https://www.superlightingled.com/narrowest-3mm-cob-led-white-light-strip-12v-384chipsm-cri90-p-4022.html",
                      source="vendor page: 3 mm wide, 12 V, 8 W/m, cut every 20.83 mm; thickness not given, 2 mm with the silicone assumed"),
@@ -1193,10 +1216,22 @@ SPEC.update({
 
 
 def seams(k):
-    """Glued to the floor of the rim's groove: the aluminium takes the heat, the lip keeps the tread off. It ends 2 mm below the lip's top."""
+    """In the groove of the printed rim, on the strip of carbon that joins its pieces; the lip keeps the tread off. It ends 2 mm below the lip's top."""
     b = R_RIM[2]
     k.both("led_line", revolve_y([(b, YP), (b + 2.0, YP), (b + 2.0, YO - T_LIP), (b, YO - T_LIP)]).intersect(sector(200.0, 300.0, A_LINE + .3, 180.0 - A_LINE - .3, YP - 1, YO + 1, 24)), "LR", render="led", mass=0.016, kind="consumable")
-    k.link2("led_line_{s}", "plate_{s}", "adhesive tape and silicone in the groove", "LR")
+    for i in range(5):
+        if i in (0, 4):
+            k.link2("led_line_{s}", f"plate_rim_{{s}}{i}", "its own tape, removable", "LR")
+        k.link2("rim_strip_{s}", f"plate_rim_{{s}}{i}", "mounting tape 0.1 mm in the groove, removable", "LR")
+    k.both("rim_strip", solid(strip()), "LR", render="carbon", mass=0.009, kind="consumable")
+    k.link2("led_line_{s}", "rim_strip_{s}", "its own tape and silicone: one piece", "LR")
+    for t, a in LEAD.items():
+        y, (b, r), f = YP + T_WEB + .05, LED_PLUG[t], (lambda q: q) if t == "L" else c2
+        q = rot_y(box(246.2, 282.95, y, y + 1.3, -1.3, 1.3).fuse(box(246.2, 247.5, y, YO - .1, -1.3, 1.3), box(r + 7.6, 247.5, YO - 1.4, YO - .1, -1.3, 1.3)), -a)
+        k.add(f"led_lead_{t}", solid(f(q).clean()), key="led_lead", render="rubber", mass=0.002, kind="consumable")
+        k.add(f"led_plug_{t}", f(rot_y(box(r, r + 7.0, TF + .1, TF + 7.5, -14, 14), -b)), key="led_plug", render="nylon", mass=0.002, kind="cots")
+        k.link(f"led_lead_{t}", f"led_line_{t}", "soldered to its pads")
+        k.link(f"led_plug_{t}", f"led_lead_{t}", "crimped; lies in the bowl, held by a clip pad")
 
 
 # ------------------------------------------------------------------------------------------------ belly drawers (front coordinates)
@@ -1205,7 +1240,7 @@ DY = 56.0
 RUNNER = (-164.5, -159.0)              # z of the strips on which the drawers slide along the flanges of the pan: above its press nuts, which stand 1 mm into their way
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
-Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the arm open; 6 mm to the plate, whose rim gives up to 5 mm there when the wheel lands on it
+Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the arm open; 6 mm to the plate, farther out more: behind_rim()
 X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, Y_TIP = 144.0, -10.0, -113.0, 8.5, 63.3        # two bolts across the drawer go 3.3 mm into the side plates; a quarter turn of the knob draws them in by R_CRANK, clear of the walls: so the lock goes in from above
 X_LATCH = 232.0                        # floor of the recess with the knob
 SPEC.update({
@@ -1261,8 +1296,10 @@ def drawer_face():
     s = s.fuse(box(X_LATCH - 2.4, X_LATCH, y0, y1, -168, -92).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     s = s.fuse(cyl(20.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))), cyl(6.0, (X_LATCH - 10, Y_KNOB, Z_KNOB), (X_LATCH, Y_KNOB, Z_KNOB)), cyl(3.5, (X_LATCH - 7, Y_KNOB + 12, Z_KNOB), (X_LATCH, Y_KNOB + 12, Z_KNOB)))
     s = s.cut(cyl(18.5, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(3.1, (X_LATCH - 11, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(2.0, (X_LATCH - 6, Y_KNOB + 12, Z_KNOB), (X_LATCH + 1, Y_KNOB + 12, Z_KNOB)))
+    s = s.fuse(extrude_xz(p, y0, Y_BACK + 1.6).intersect(tube(R_BACK - 1.6, 285.5, (0, -70, 0), (0, 70, 0))))
+    s = s.cut(behind_rim()).fuse(edge_lip(a0 + .3, a1 - .3))
     s = s.cut(box(DX[1] - 1, DX[1] + 1.2, -60, 0.4 - DY + 10, -200, 0))         # tab at the corner of the drawer
-    room = box(0, 400, y0, y1, -181, 0)
+    room = box(0, 400, y0 - 6, y1, -181, 0)                         # with the lip
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
         s = s.fuse(box(DX[1] + 1, DX[1] + 12, *((-58, y + 5.5) if y < 0 else (y - 5.5, 32)), z0, z1))
@@ -1642,13 +1679,14 @@ def bays(k):
 
 # ------------------------------------------------------------------------------------------------ belt panels: front and rear face of the ball, with camera, lights, speaker
 A_PAN = (-17.6, 34.0)                  # polar; below it follows the face of the drawer
-Y_PAN = (-59.5, 33.0)
-PAN_SCREWS, R_PS = (-12.0, 8.0, 32.4), 269.0        # polar; radius: through the rim of the right plate, heads flush with the face on which the wheel's edge can land
+Y_PAN = (-55.6, 33.0)                 # 4.4 mm to the plate: there the printed rim goes when the wheel's edge pushes it aside
+PAN_SCREWS = ((-14.0, 238.0, ()), (15.0, 235.0, ("rim_arch_{R}", "plate_{R}")), (30.0, 235.0, ("rim_arch_{R}",)))      # polar, radius, through what: beside the arm's actuator, where the plate has metal, or through its arch
 CAM_G, CAM_TILT = (268.9, -25.0), 20.0  # middle of the camera's glass (x, z; y 0), degrees below the horizontal. It stands upright, colour lens at the bottom: 58 deg wide, 87 deg high.
                                        # From there it sees the ground 60 mm in front of the belt, 283 mm away (it measures from 280 on), and 2 mm stay to the arm actuator
 CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.sin(math.radians(CAM_TILT)) - 25.05, 0.0)      # polar angle of its axis, back (along the axis), y
 H_CAM = CAM_G[0] * math.sin(math.radians(CAM_TILT)) + CAM_G[1] * math.cos(math.radians(CAM_TILT))      # its middle beside that ray
 CAM_WIN, Y_WIN = (-16.6, 4.0), 15.0    # clear opening in the belt: polar, half width; the view leaves it between -16.3 and 1.7 deg
+R_WIN = 285.9                          # ledge under the window: 1.0 mm to the camera's glass, the skin gives way there when the robot tumbles on it
 DATA = 1.9e-6                          # kg/mm3 of a data cable: USB 3 with 4.5 mm has 30 g/m
 HOLE_ANT = (208.0, 84.0)               # leads of the antennas through the side wall (x, z)
 BAR_Y, BAR_A = (-21.0, 21.0), (8.5, 28.5)
@@ -1658,7 +1696,7 @@ SPEC.update({
     "belt_panel": dict(PRINT, price=92.0, qty_note="front and rear equal; skin, trough for the stowed tip wheels and camera pocket in one print"),
     "camera": dict(pn="Intel RealSense D435i", supplier="RealSense / Mouser", price=334.0, verified=True, source="data sheet: 90 x 25 x 25.05 mm, 75 g, 2 x M3 on 45 mm in the back, 3 mm deep, USB-C"),
     "camera_front": dict(pn="(front glass of the camera, same product)", price=0.0, supplier="-"),
-    "cam_window": dict(material="clear polycarbonate 1.5 mm, hard coated, formed to the belt's radius", process="routed, bent warm", finish="foam ring around the projector against reflections", price=6.0),
+    "cam_window": dict(material="clear polycarbonate 1.0 mm, hard coated, formed to the belt's radius", process="routed, bent warm", finish="foam ring around the projector against reflections", price=6.0),
     "cam_plug": dict(pn="USB-C 3.1 angled plug of the camera's cable", supplier="cable dealers", price=9.0, verified=False, source="usual size"),
     "lte_ant": dict(pn="flexible LTE antenna 80 x 15, SMA lead", supplier="Mouser", price=8.0, verified=False, source="usual size of the class"),
     "wifi_ant": dict(pn="Molex 146153 flex antenna, U.FL", supplier="Mouser", price=3.5, verified=False, source="usual size"),
@@ -1720,22 +1758,35 @@ def cam_view(o=0.0):
     return shapely.Polygon([q(r + 24.5, H_CAM - 45.25), q(r + 24.5, H_CAM + 45.25), *[pxz(q_, CAM_WIN[i]) for i, q_ in ((1, S.BELT_R), (1, 300), (0, 300), (0, S.BELT_R))]]).buffer(o, join_style="mitre")
 
 
+R_BACK, Y_BACK = 250.0, -48.7         # from this radius on belt panels and drawer faces end there: in the worst landing the printed rim comes in to |y| 54.3 at r 257 and 50.3 at r 284 (wheel module, calc_room.py), and 1.5 stay free there
+
+def behind_rim(o=0.0):
+    return tube(R_BACK - o, 300, (0, -70, 0), (0, Y_BACK + o, 0))
+
+
+def edge_lip(a0, a1):
+    """Printed on the edge of a panel, 0.6 mm thick and at 45 deg: closes the seam to the eye and to dust. The rim folds it down to the step when it comes in, with some 10 N and 2 % of strain."""
+    (r, y), e, t = (285.6, Y_BACK), Y_BACK + 58.2, .6 * math.sqrt(2)
+    return revolve_y([(r, y + .5), (r, y), (r - e, y - e), (r - e - t, y - e), (r - t, y), (r - t, y + .5)]).intersect(sector(200, 300, a0, a1, -70, 0, 24))
+
+
 def belt_panel():
     y0, y1 = Y_PAN
     t = 1.6
-    s = slab(panel_room(), y0, y1).cut(slab(panel_room(t), y0 + t, y1 - t))
+    s = slab(panel_room(), y0, y1).cut(behind_rim(), slab(panel_room(t), y0 + t, y1 - t).cut(behind_rim(t)))
+
     s = s.cut(box(0, BAY[1] + 6, y0 - 1, y1 + 1, -200, 100), box(0, S.PIVOT_X + 48, y0 + t, y1 - t, -200, 66 + t + 2), cyl(66.0, (S.PIVOT_X, y0 + t, 0), (S.PIVOT_X, y1 - t, 0)))       # open toward the actuator
     a, r, y = CAM                                                   # the camera goes in from outside, through the opening of its window; two bridges behind it, open between them
     lo = lambda r0, r1, h0, h1: rot_y(box(r0, r1, -40, 40, H_CAM + h0, H_CAM + h1), -a)
     pocket = cam_box(2.2).cut(cam_box(.25, r, 300), lo(200, r + 1, -18, 18), lo(200, r + .3, 30, 60), lo(200, r + .3, -60, -30), rot_y(box(r - 8, r + 22, -8, 8, H_CAM - 60, H_CAM - 44), -a))
-    s = s.cut(sector(285.4, 300, CAM_WIN[0] - .37, CAM_WIN[1] + .37, -Y_WIN - 1.7, Y_WIN + 1.7, 12))
-    s = s.fuse(pocket.intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), -Y_WIN - 1.6, Y_WIN + 1.6).intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))))
+    s = s.cut(sector(R_WIN, 300, CAM_WIN[0] - .37, CAM_WIN[1] + .37, -Y_WIN - 1.7, Y_WIN + 1.7, 12))
+    s = s.fuse(pocket.intersect(cyl(R_WIN, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), -Y_WIN - 1.6, Y_WIN + 1.6).intersect(cyl(R_WIN, (0, -70, 0), (0, 70, 0))))
     s = s.cut(flat(cam_view(), -Y_WIN, Y_WIN), cam_box(.25, r, r + 25), cyl(62.6, (S.PIVOT_X, -40, 0), (S.PIVOT_X, 34, 0)))
     x, z = HOLE_ANT
     s = s.cut(cyl(3.3, (x, y0 - 1, z), (x, y0 + 3, z)))
-    for d in PAN_SCREWS:
-        x, z = pxz(R_PS, d)
-        s = s.fuse(cyl(6.2, (x, y0, z), (x, y0 + 10.5, z)).fuse(rot_y(box(R_PS, 285, y0, y0 + 10.5, -6.2, 6.2), -d)).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
+    for d, r, _ in PAN_SCREWS:
+        x, z = pxz(r, d)
+        s = s.fuse(cyl(6.2, (x, -YP + .1, z), (x, y0 + 6.5, z)).fuse(rot_y(box(r, 280, y0, Y_BACK + 6.0, -1.0, 1.0), -d).cut(behind_rim())).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     m = sum(BAR_A) / 2
     L = math.radians(BAR_A[1] - BAR_A[0]) * 283
     for yb in BAR_Y:
@@ -1746,22 +1797,25 @@ def belt_panel():
     x, z = S.PIVOT_X + SPK[0], SPK[1]
     s = s.fuse(cyl(27.5, (x, y1 - 4.5, z), (x, y1, z)).intersect(slab(panel_room(), y0, y1)))
     s = s.cut(cyl(25.3, (x, y1 - 1.6, z), (x, y1 + 1, z)), cyl(23.0, (x, y1 - 10, z), (x, y1 + 1, z)))
+    s = s.fuse(edge_lip(A_PAN[0] + .3, A_PAN[1] - .3))
     return solid(max(s.clean().Solids(), key=lambda q: q.Volume()))
 
 
 def belts(k):
     k.both("belt_panel", belt_panel(), render="nylon", rho="pa12")
     a, r, y = CAM
-    for i, d in enumerate(PAN_SCREWS):
-        x, z = pxz(R_PS, d)
-        k.screw2(f"panel_screw_{{s}}{i}", 4, (x, -YO, z), (0, 1, 0), ["plate_{R}", "belt_panel_{s}"], end="insert", head="FHCS", grade="8.8", step="B10 belt panels", tool_len=60)
+    for i, (d, rs, through) in enumerate(PAN_SCREWS):
+        x, z = pxz(rs, d)
+        k.both(f"panel_bush{i}", cyl(R_BUSH, (x, -(YO if d > 20 else YP + T_WEB + .1), z), (x, -YP + .1, z)), key="panel_bush", render="alu", rho="al")
+        k.link2(f"panel_bush{i}_{{s}}", "rim_arch_{R}" if d > 20 else "plate_{R}", "bonded with a drop of acrylic, so that it stays when the panel leaves")
+        k.screw2(f"panel_screw_{{s}}{i}", 4, (x, -YO - (H_ARCH if through else 0), z), (0, 1, 0), [*(through or ("plate_{R}",)), f"panel_bush{i}_{{s}}", "belt_panel_{s}"], end="insert", head="BHCS" if through else "FHCS", grade="8.8", step="B10 belt panels", tool_len=60)
     k.both("camera", cam_box(0, r, r + 24.0), render="alu", mass=0.074, kind="cots")
     k.both("camera_front", cam_box(0, r + 24.0, r + 25.05), render="glass", mass=0.001, kind="consumable")
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
     for i, h in enumerate((H_CAM + 22.5, H_CAM - 22.5)):
         rr = r - 2.2
         k.screw2(f"camera_screw_{{s}}{i}", 3, (rr * ca - h * sa, y, rr * sa + h * ca), (ca, 0, sa), ["belt_panel_{s}", "camera_{s}"], head="FHCS", max_engage=3.0, L=5, step="N belt panel on the bench", tool_len=60)
-    k.both("cam_window", sector(285.45, S.BELT_R, CAM_WIN[0] - .33, CAM_WIN[1] + .33, -Y_WIN - 1.6, Y_WIN + 1.6, 12), render="polycarb", rho="pc")
+    k.both("cam_window", sector(R_WIN + .05, S.BELT_R, CAM_WIN[0] - .33, CAM_WIN[1] + .33, -Y_WIN - 1.6, Y_WIN + 1.6, 12), render="polycarb", rho="pc")
     k.link2("cam_window_{s}", "belt_panel_{s}", "bonded with neutral silicone, cut out to change the camera")
     k.both("cam_plug", rot_y(box(r + 5, r + 20, -4, 4, H_CAM - 55, H_CAM - 45.05), -a), key="cam_plug", render="nylon", mass=0.004, kind="cots")
     k.link2("cam_plug_{s}", "camera_{s}", "USB-C, plugged")
@@ -1782,8 +1836,8 @@ def belts(k):
     k.add("charge_socket", c2(solid(d_plate().fuse(cyl(11.7, ray(257), ray(286))).cut(cyl(9.0, ray(275), ray(290))))), render="nylon", mass=0.032, kind="cots")
     k.add("power_button", solid(d_plate().fuse(cyl(9.0, ray(258), ray(283)), cyl(9.0, ray(284), ray(286.5)))), render="alu", mass=0.03, kind="cots")
     # antennas on the inside of the rear skin, next to the computer's bowl: they never move
-    for n, key, a0, a1, y0, y1, m in (("lte_ant", "lte_ant", -14.0, 2.0, -52.0, -37.0, .003), ("wifi_ant0", "wifi_ant", -14.0, -7.0, -33.0, -21.0, .001), ("wifi_ant1", "wifi_ant", -4.0, 3.0, -33.0, -21.0, .001)):
-        k.add(n, c2(sector(284.8, 285.4, a0, a1, y0, y1, 8)), key=key, render="brass", mass=m, kind="cots")
+    for n, key, a0, a1, y0, y1, m in (("lte_ant", "lte_ant", -14.0, 2.0, -46.0, -31.0, .003), ("wifi_ant0", "wifi_ant", -14.0, -7.0, -30.0, -18.0, .001), ("wifi_ant1", "wifi_ant", -4.0, 3.0, -30.0, -18.0, .001)):
+        k.add(n, c2(sector(284.7, 285.3, a0, a1, y0, y1, 8)), key=key, render="brass", mass=m, kind="cots")
         k.link(n, "belt_panel_R", "self-adhesive")
     k.link("charge_socket", "belt_panel_R", "two thread-forming screws of the socket")
     k.link("power_button", "belt_panel_F", "two thread-forming screws of the plate")
@@ -1969,4 +2023,10 @@ def _panel(t):
     return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"cam_window_{t}", f"cam_plug_{t}", f"speaker_{t}", *(("charge_socket", "lte_ant", "wifi_ant0", "wifi_ant1") if t == "R" else ("power_button",))) or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
 
 
-UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), *[(f"lock {t}", re.compile(rf"latch_(shaft|crank|case|cover|bolt\d)_{t}").fullmatch) for t in "FR"], ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]
+def _rim(t, i):
+    """A piece of the printed rim with its nuts."""
+    n = {f"plate_rim_{t}{i}"} | {f"rim_nut{j}_{t}" for j, a in enumerate((*RIM_AT_ARCH, *RIM_AT_PLATE)) if sum(a > c for c in RIM_CUTS) == i}
+    return lambda q: q in n
+
+
+UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), *[(f"lock {t}", re.compile(rf"latch_(shaft|crank|case|cover|bolt\d)_{t}").fullmatch) for t in "FR"], ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R")), *[(f"rim piece {t}{i}", _rim(t, i)) for t in "LR" for i in range(5)]]

@@ -357,7 +357,10 @@ def main(mods):
         "<b>Not in the proof:</b> cables, tapes and other flexible parts. The cables are listed at the end." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)
     text_page(c, "What the calculations rest on: use and care", [
-        f"<b>Do not lift, push or pull the robot by the rim of a wheel.</b> A hand's 50 N there leave 0.4 mm between the wheel and the printed rim beside it, at about 60 N they rub. Lift it with two hands under the belly.",
+        f"<b>Do not lift, push or pull the robot by the rim of a wheel or by the printed rim of a side plate</b> (it carries the sign of the crossed-out hand): both give way. A hand's 50 N leave 0.4 mm between them, at about 60 N they rub. "
+        "<b>Lifting takes two people and the two slings from the charger's box,</b> 35.7 kg. Robot switched off, emergency stop pressed, arms down in front and behind so that the top is open. At each side plate pull a sling through itself round the "
+        "upright spoke in the middle, close under the square tube. One person stands in front, one behind, each with one hand in both slings; lift straight up, not outwards over the wheels. The wheels turn freely then: hands off them. "
+        "Take the slings off before the robot is switched on, the arms sweep there. Calculated for 1.5 times the weight with 60 % of it on one sling.",
         "<b>Do not hold on to the rim beside a turning wheel, nor lean on it:</b> it gives way, the gap opens and the rim gets hot. Children keep their hands off while the robot drives. "
         "At rest the gap is 3 mm wide; a hand's 50 N open it to as much as 14 mm, and the rim presses a finger in it with at most 47 N (calculated, not measured).",
         "<b>Something in the gap between wheel and frame</b> (a strap, a branch, a sleeve): switch the robot off before you pull it out. While it stands, the wheel can still press with some 60 N at its edge, driving with more than twice as much. "

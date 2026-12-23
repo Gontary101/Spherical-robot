@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
+SY = dict(al5052=193.0, al=276.0, al_aged=240.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -248,6 +248,9 @@ def power():
     hold = 2 * copper(60) + 2 * copper(40) + 2 * 40 * .5 + 33
     pk = 2 * copper(120) + 2 * copper(80) + 2 * 120 * 1.0 + idle
     print(f"stairs: average {hold + idle:.0f} W, one floor of 18 steps in 80 s: {(hold + idle) * 80 / 3600:.0f} Wh, {use / ((hold + idle) * 80 / 3600):.0f} floors; peak {pk:.0f} W (2 x 120 N m, 2 x 80 N m)")
+    for vf in (8.55, 8.1):                                         # three diodes in a row and their resistor, 8 W per m at 12 V
+        i = (12.4 - vf) / ((12 - vf) / (8.0 * 1.15 / 12) + 6.8)
+        row("software asks for all the light", "light line, 1.15 m behind 6.8 ohm", f"heat into the printed rim, diodes of {vf / 3:.2f} V", i * (12.4 - 6.8 * i) / 1.15, 3.4, "W/m", need=1.0)
     Rp = 13 * .022 / 3 + .035                                      # cells 22 mOhm, strips, BMS, fuse, leads
     U0 = 13 * 3.6
     Ibat = (U0 - math.sqrt(U0 ** 2 - 4 * pk * Rp / 2)) / Rp

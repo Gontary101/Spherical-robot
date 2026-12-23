@@ -13,7 +13,9 @@ module that draws it says how far it is engaged: "snaps over 3 mm" in the text o
 other one is; it is listed in the output as not proven here: that it can bend so far is the matter of its owner's calculation.
 
 Pieces: single parts, or pre-assembled units: `UNITS` in a module (list of (name, function(part name) -> bool)) may group parts that are
-built on the bench; each unit is itself proven by the same procedure.
+built on the bench; each unit is itself proven by the same procedure. What is glued, riveted or pressed to a part, and every press nut and
+insert in it, moves with it: the piece "x with glued parts" is a unit of its own. Only where the whole does not come out is the joint made in place
+(listed in the output), and where the text of the link says "in place".
 
     python mk3/cad/sequence.py [module ...]
 """
@@ -38,6 +40,9 @@ SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in c
 FITS = (SHRINK, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)                     # mm: overlaps of parts that hold each other, in their seat
 STEP = 1.0             # mm
 BOND = re.compile(r"\bbond|epoxy|acrylic|weld|solder|moulded|silicone|glued|one piece|potted", re.I)     # declared links that are made once and never undone
+PRESS = re.compile(r"press fit|pressed in|riveted", re.I)
+IN_PLACE = re.compile(r"\bin place\b", re.I)
+GLUED = " with glued parts"
 UNDO = re.compile(r"removable|cut out", re.I)                                                         # ... but for these, which say how
 ARMS = (S.STOW_DEG - 120.0,) * 2       # deg: the robot is put together with the arms swung out, clear of the mast and the console (120 deg: the hub's
                                        # dowels and screws come round on themselves); sweep.py proves the way from there to stowed
@@ -86,14 +91,17 @@ class World:
         self.links = {frozenset(l[:2]) for l in links}
         self.text = {frozenset(l[:2]): l[2] for l in links if len(l) > 2}
         self.bond = {q for q, t in self.text.items() if BOND.search(t) and not UNDO.search(t)}
+        self.firm = {q for q, t in self.text.items() if (q in self.bond or PRESS.search(t)) and not IN_PLACE.search(t)}      # one piece from then on
         self.snap = {q: min(float(SNAP.search(t)[1]), 8.0) for q, t in self.text.items() if SNAP.search(t)}
         self.J = {j.name: j for j in joints}
         self.block = {}
-        self.hold, self.own = {}, {}                              # part -> fasteners that hold it; fastener -> joint
+        self.hold, self.own, self.sits = {}, {}, {}               # part -> fasteners that hold it; fastener -> joint; press nut or insert -> part it is pressed into
         for j in joints:
             for x in ("", "_washer", "_nut", "_nwasher", "_insert", "_pem"):
                 if j.name + x in self.P:
                     self.own[j.name + x] = j.name
+                    if x in ("_insert", "_pem"):
+                        self.sits[j.name + x] = j.info["members"][-1]
             for m in set(j.info["members"]):
                 self.hold.setdefault(m, set()).add(j.name)
 
@@ -321,7 +329,7 @@ AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 
 # Three units are built on the bench: the axle (both drives with the ring between them, on it the mast box with mast and bays) and two halves, each a side plate with the arm that is bolted to it.
 # The axle and the frame go on the right half, then the left one closes it. A unit may hold other units.
-_half = lambda s, t, n: re.compile(rf"plate_{s}|rim_arch_{s}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
+_half = lambda s, t, n: re.compile(rf"plate_{s}|rim_arch_{s}|panel_bush\d_{t}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
 
 
 def _spine(n):
@@ -333,29 +341,30 @@ HALVES = [("right half", _half("R", "F", "R")), ("left half", _half("L", "R", "F
           ("front bay", re.compile(r"bay_F|eth_switch(_p\d)?|servo_if(_p\d)?").fullmatch),
           *[(f"hub core {s}", re.compile(rf"(snout|hub|bearing\d|shim\d|circlip|vring)_{s}").fullmatch) for s in "LR"]]
 STAGES = [r"right half", r"axle with mast and bays", r"belly_pan|deck", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",
-          r"belt panel \w|led_line_\w|seam\w+|console|bay_lid|.*drawer.*", r"plug_\w", r"cap_\w|white_ring\w+"]                          # order of building; None: all the rest
+          r"belt panel \w|led_\w+_[LR]|rim_strip_\w|seam\w+|console|bay_lid|.*drawer.*", r"plug_\w", r"cap_\w|white_ring\w+"]                          # order of building; None: all the rest
 
 
 def stage(n):
+    n = n.removesuffix(GLUED)
     return next((k for k, r in enumerate(STAGES) if r and re.fullmatch(r, n)), STAGES.index(None))
 
 
 def half_stage(n):
     """On the bench: the plate or the largest part first, small parts last."""
-    return next((k for k, r in enumerate((r"plate_\w|drive_ring", r"arm_(ring|act)_\w|drive_\w")) if re.fullmatch(r, n)), 2)
+    return next((k for k, r in enumerate((r"plate_\w|drive_ring", r"arm_(ring|act)_\w|drive_\w")) if re.fullmatch(r, n.removesuffix(GLUED))), 2)
 
 
 def closed(W, f):
-    """Parts chosen by f, and every fastener that joins only those."""
+    """Parts chosen by f, every fastener that joins only those, and every press nut and insert that sits in one of them."""
     S_ = {n for n in W.P if f(n)}
-    return S_ | {n for n, j in W.own.items() if set(W.J[j].info["members"]) <= S_}
+    return S_ | {n for n, j in W.own.items() if set(W.J[j].info["members"]) <= S_ or W.sits.get(n) in S_}
 
 
-def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
+def take_apart(W, names, units=(), rank=lambda n: 0, glue=False, made=None, late=None):
     """Disassembly of the set `names`; units: [(name, set of parts)] that move as one piece; pieces of the highest rank go first. A screw is
-    undone only when its piece is next. Bonded parts stay together; glue=True: the bonds are not made yet, this is the first assembly read backwards.
-    Returns (moves, {what is stuck: why})."""
-    left, order, why, tried = set(names), [], {}, {}
+    undone only when its piece is next. Bonded parts stay together; glue=True: the first assembly read backwards, a bond is made on the bench if
+    the whole comes out, else in place. Returns (moves, {what is stuck: why}); writes {piece made of glued parts: its parts} into `made`, the bonds made in place into `late`."""
+    left, order, why, tried, made, late, split = set(names), [], {}, {}, {} if made is None else made, set() if late is None else late, False
     home = {n: u for u, S_ in units for n in S_ if n in left}
     G = {}
     for n in left:
@@ -365,6 +374,20 @@ def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
         a, b = (next((g for g, S_ in G.items() if n in S_), None) for n in q)
         if a and b and a != b:
             G[a] |= G.pop(b)
+
+    def clusters(whole):
+        """{piece: its groups}: what is firmly joined goes as one piece, called after its first and largest part."""
+        C = {g: {g} for g in G}
+        for q in sorted(map(sorted, W.firm)) if glue and whole else ():
+            a, b = (next((c for c, H in C.items() if any(n in G[g] for g in H)), None) for n in q)
+            if a and b and a != b:
+                a, b = sorted((a, b), key=lambda g: (rank(g), -max(float(np.prod(W.bb[n][1] - W.bb[n][0])) for n in G[g]), g))
+                C[a] |= C.pop(b)
+        return C
+
+    def parts_of(H):
+        S_ = set().union(*(G[g] for g in H))
+        return S_ if len(H) == 1 else S_ | {n for n in left if n in W.own and set(W.J[W.own[n]].info["members"]) <= S_}
 
     def screw(j, L, mv, asked=()):
         """Undoes screw j, and first the screws that are in its way."""
@@ -382,8 +405,17 @@ def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
                 return f"{j}: {w}: {o}"
         return None
 
-    def piece(g, bend=False):
-        L, mv, S_ = set(left), [], set(G[g])
+    def piece(g, H, bend=False):
+        L, mv, S_ = set(left), [], parts_of(H)
+
+        def goes(L, moves, **how):
+            name = g if len(H) == 1 else g + GLUED
+            made.update({name: S_} if len(H) > 1 else {})
+            late.update(tuple(sorted(q)) for q in W.firm if split and len(q & S_) == 1 and q <= left)
+            left.intersection_update(L - S_)
+            order.extend([*moves, dict(what=name, how="slide", **how, parts=sorted(S_))])
+            for h in H:
+                del G[h]
         for j in sorted(h for n in S_ for h in W.hold.get(n, ()) if h in L and h not in S_):
             w = screw(j, L, mv)
             if w:
@@ -401,44 +433,47 @@ def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
             while True:
                 ok, o = W.free(sorted(S_), L1, d)
                 if ok:
-                    left.intersection_update(L1 - S_)
-                    order.extend([*m1, dict(what=g, how="slide", dir=[round(float(x), 3) + 0.0 for x in d], parts=sorted(S_))])
+                    goes(L1, m1, dir=[round(float(x), 3) + 0.0 for x in d])
                     return None
                 if W.own.get(o) not in L1 or W.own[o] in S_ or screw(W.own[o], L1, m1):
                     break                                         # a screw in the way may go first, anything else has to wait
         w = W.bent(sorted(S_), L, dirs) if bend else None
         if w:
-            left.intersection_update(L - S_)
-            order.extend([*mv, dict(what=g, how="slide", dir=[round(float(x), 3) + 0.0 for x in w[2]], first=[[round(float(x), 3) + 0.0 for x in w[0]], round(w[1], 1)], parts=sorted(S_))])
+            goes(L, mv, dir=[round(float(x), 3) + 0.0 for x in w[2]], first=[[round(float(x), 3) + 0.0 for x in w[0]], round(w[1], 1)])
             return None
         return f"blocked by {o}"
 
-    side = {g: int(np.sign(round(np.mean([W.bb[n][0][1] + W.bb[n][1][1] for n in S_])))) for g, S_ in G.items()}
-    far = {g: max(float(np.abs(W.bb[n][1]).max()) for n in S_) for g, S_ in G.items()}
+    side = lambda H: int(np.sign(round(np.mean([W.bb[n][0][1] + W.bb[n][1][1] for g in H for n in G[g]]))))
+    far = lambda H: max(float(np.abs(W.bb[n][1]).max()) for g in H for n in G[g])
     last = 1
-    base = lambda: {g for g in G if rank(g) == 0} if any(map(rank, G)) else set()          # what the others are fixed to: it stays until nothing else can go
-    while G:
-        gone, wait = False, base()
-        for r, _, s in sorted({(rank(g), side[g] == last, side[g]) for g in set(G) - wait}, reverse=True):
-            for g in sorted((g for g in G if rank(g) == r and side[g] == s), key=lambda g: (-far[g], g)):
-                why[g] = piece(g)
-                if why[g] is None:
-                    del G[g]
-                    gone = True
+
+    def turn(whole):
+        """The next piece leaves, straight or, if none can, along two lines -> True"""
+        nonlocal last, split
+        C = clusters(whole)
+        if whole and len(C) in (1, len(G)):
+            return False                                          # nothing joined is left, or it is alone on the bench: the single parts are next
+        split = glue and not whole and 1 < len(clusters(True)) < len(G)
+        wait = {g for g in C if rank(g) == 0} if any(map(rank, C)) else set()              # what the others are fixed to: it stays until nothing else can go
+        about = {g: (rank(g), side(H), far(H)) for g, H in C.items()}
+        for r, _, s in sorted({(about[g][0], about[g][1] == last, about[g][1]) for g in set(C) - wait}, reverse=True):
+            gone = False
+            for g in sorted((g for g in C if about[g][:2] == (r, s)), key=lambda g: (-about[g][2], g)):
+                why[g] = piece(g, C[g])
+                gone |= why[g] is None
             if gone:
                 last = s                                          # back to the highest rank that is left, and stay on this side as long as something goes there
-                break
-        if not gone:
-            order_ = sorted(set(G) - wait, key=lambda g: (-rank(g), len(G[g]), g))
-            g = next((g for g in order_ if why[g].startswith("blocked") and piece(g, True) is None), None)
-            for h in sorted(wait) if g is None else ():
-                why[h] = piece(h, True)
-                g = g or (h if why[h] is None else None)
-                if g:
-                    break
-            if g is None:
-                break
-            del G[g]
+                return True
+        for g in sorted(set(C) - wait, key=lambda g: (-rank(g), len(parts_of(C[g])), g)):
+            if why[g].startswith("blocked") and (len(C[g]) > 1 or not whole) and piece(g, C[g], True) is None:
+                return True
+        for g in sorted(wait):
+            why[g] = piece(g, C[g], True)
+            if why[g] is None:
+                return True
+        return False
+    while G and (glue and turn(True) or turn(False)):
+        pass
     for j in sorted(j for j in left if j in W.J and j not in home):
         screw(j, left, order)
     for g in G:
@@ -500,16 +535,24 @@ def prove(mods, log=print, known=None):
     log(f"taken as delivered, not proven: {len(asis)} bought items of several parts", flush=True)
     if W.snap:
         log(f"not proven here, {len(W.snap)} pairs that snap in: " + "; ".join(sorted({re.sub(r"\d+", "#", " / ".join(sorted(q))) + f" over {g:g} mm" for q, g in W.snap.items()})), flush=True)
+    late = set()
+
+    def solve(u, S_, inner, rank):
+        made = {}
+        o, stuck = take_apart(W, S_, inner, rank, True, made, late)                        # a bond is made once, in the smallest unit with both parts
+        for v, T in made.items():                                                         # the glued piece: its own unit, before the one it goes into
+            solve(v, T, [q for q in inner if q[1] < T], half_stage)
+        out[u] = S_, inner + [(v, T) for v, T in made.items()], o, stuck
+        if stuck or u not in dict(small) and not u.endswith(GLUED):
+            log(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items()))), flush=True)
     for k, (u, S_) in enumerate([*units, ("robot", set(W.P))]):                           # bench units on their own, then what they make up
         if u in asis:
             out[u] = S_, [], [], {}
             continue
-        inner = [q for q in units[:k] if q[1] < S_ and not any(q[1] < r[1] < S_ for r in units)]
-        o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage, glue=True)  # a bond is made once, in the smallest unit with both parts
-        stuck |= {f"latch {i}": w for i, w in enumerate(turn)} if u == "robot" else {}
-        out[u] = S_, inner, o, stuck
-        if stuck or u not in dict(small):
-            log(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items()))), flush=True)
+        solve(u, S_, [q for q in units[:k] if q[1] < S_ and not any(q[1] < r[1] < S_ for r in units)], stage if u == "robot" else half_stage)
+    out["robot"][3].update({f"latch {i}": w for i, w in enumerate(turn)})
+    log(f"{sum(u.endswith(GLUED) for u in out)} pieces with glued, riveted or pressed parts, which move as one", flush=True)
+    log(f"glued or pressed in place, because the whole does not come out, {len(late)} joints: " + "; ".join(sorted({re.sub(r"\d+", "#", " / ".join(q)) for q in late})), flush=True)
     return W, out
 
 

@@ -45,6 +45,8 @@ W = [
     (V12, "LiDAR", 22, 1, 1.10, "M12-A 12 pin", 12, 0.7, 1.5, "PTC 2 A"),
     (V12, "mast servo, through its adapter in the front bay", 20, 1, 0.80, "5264-3", 12, 0.5, 2.5, "PTC 3 A"),
     (V12, "light seams, head and tail lights (2 MOSFETs)", 20, 1, 0.80, "JST SM", 12, 2.4, 2.8, "PTC 3 A"),
+    ("MOSFET of the light lines, bowl R", "light line R", 26, 1, 0.30, "JST SM, comes apart to change the rim", 12, 0.34, 0.36, "6.8 R 3 W at the driver"),
+    ("MOSFET of the light lines, bowl R", "light line L, through the front harness", 26, 1, 0.95, "JST SM, comes apart to change the rim", 12, 0.34, 0.36, "6.8 R 3 W at the driver"),
     (V12, "emergency stop loop and relay coils", 24, 1, 1.00, "M3 ferrule", 12, 0.6, 1.2, "PTC 2 A"),
     ("DC-DC 24 V", "console NL4MP 24 V, router (bowl L), Ethernet switch", 20, 1, 0.80, "Neutrik NL4FX / 2 x 4 pin", 24, 2, 4, "DC-DC 4 A"),
     ("reg 5 V (D24V25F5), on 12 V in the housing", "loudspeaker amplifier, radio receiver", 24, 1, 0.40, "solder", 5, 0.8, 1.5, "regulator 2.5 A"),

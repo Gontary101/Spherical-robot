@@ -243,21 +243,24 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
     measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
   - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
   - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
-- **Ends of pan and deck** (8 places) bear on their own plate. Beyond the flange, which ends in a round relief (radius 2 and 3 mm, down to the bend line), the flat sheet goes on for 7.5 mm (pan) and 9.5 mm (deck). When the
-  wheel's edge lands on the rim it takes the push of the plate in its own plane; without it the plate turns on the flange's end and opens the bend (calculated: 0.24 to 0.41 of 1.15).
-  - Fit: gap 0 to 0.05 mm when built; calculated with 0 and with 0.10 mm. The sheet is cut 0.3 mm short of the plate, the bend may be 0.2 mm off, and a shim (`end_shim`) chosen on the finished frame takes up what is left.
-  - Before bending break both edges of these ends with a file, 0.3 mm at the pan and 0.5 mm at the deck: then the force enters near the middle of the thickness and not at an edge.
-  - Shims last, on the frame with both halves screwed to their torque, axle in, drawers out, frame standing free on its lower edges. Feeler gauge from the open end between sheet and plate, pan from below, deck from the drawer's room:
-    find the thickest blade that goes in by hand, cut a shim 5 mm high of that thickness and as long as the end, put it in with one drop of structural acrylic on the plate's side.
-  - Check: a blade of 0.05 mm must not go in between shim and sheet, anywhere along the end. The shim must never have to be pushed in: too thick it bends the plate towards the wheel. Write the eight thicknesses down; look again
-    with the same blade after the drop test.
-  - The pan, 1.5 mm, has a 2 mm strip bonded under each end. It stays 2 mm clear of the bend, because over it the bond would end in a wedge and peel, and 0.5 mm clear of the plate: the pan bears, not the strip.
+- **Ends of pan and deck** (8 places) stand off the plates by 1.5 mm. The flanges go on to |x| 150, with screws at 140 and 120 (pan), 138 and 120 (deck); beyond a round relief the sheet is only there as an ear that carries
+  the side of the drawer's room. So in a landing the plate leans on flange and screws, never on the edge of a sheet. Letting the ends bear was tried, with shims chosen by feeler gauge: the plate comes in at an
+  angle, the last band of the sheet beside the bend took it all and yielded (deck 0.53, pan 0.24 of 1.15); no fit cures that. What made it possible to leave them off is the rim that gives way.
+- **Deck** of 6061, bent while soft (T4) and aged afterwards (T6): the ends of its flanges take some 190 MPa in a hard tilted landing, 5052 yields at 193, this at 240. How to order it: PRINTING.md.
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - The plate that carries an arm is judged on the whole frame, where pan and deck give, for both arms (calc_drop.py). calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside the
   deck's last screw too high; it prints those numbers, but does not judge them. The mesh there is as fine in both, and `calc_drop.py --finer` repeats the worst places with a finer one: at most 5 % more stress is allowed.
-- Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 276 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
-  rubber strip on it. Nothing may stand out of it; its lower ends fall back by 2.6 mm. Behind it, between the plates, 6 mm stay free: it gives.
+- **Rim** (`plate_rim_L0` ... `_L4`, `_R0` ... `_R4`): the plate ends at r 246, 2 mm outside its arch. What stands out to r 287 is printed: flange r 228 ... 238 under the end of the plate and under the arch, web 1.5 mm at
+  |y| 60 ... 61.5, lip r 279 ... 287. In a hard tilted landing the wheel's edge pushes the lip in to |y| 50.3; the web bends, the frame feels 0.17 kN at most. So behind it nothing may stand: belt panels and drawer faces end at |y| 55.6,
+  from r 250 on at 48.7, and a lip of 0.6 mm printed on their edge closes the seam to the eye but for 1.8 mm; it folds down when the rim comes. Lower ends at -39 and 219 deg, the outer face falls back by 2.6 mm from -26 to -36 deg.
+  - Pieces meet at 25, 66, 114 and 155 deg with 1.2 mm between them; a strip of carbon 3 x 2 mm under the light line takes the load across.
+  - Change a piece: wheel off, plug of the light line apart (in the bowl), line and strip out of the groove, the piece's own screws out (4 to 7 M3), slide it off outward. Belt panel, arm and body stay as they are: the panel's
+    three screws go through the flange in metal bushes that stand in open slots. Lay the line in again with new tape 0.1 mm.
+  - **No hand on it:** it gives way under 50 N and touches the wheel. It says so itself, a crossed-out hand, engraved and painted white, on the inner face at 75 and 105 deg, where one looks when reaching in from above.
+- **Light line**: 40 % of its light is the most it ever gets, 3.4 W per m: the printed rim leads its heat away badly and gets some 14 K warmer than the air. A resistor of 6.8 ohm, 3 W in the lead of each line sees to that, whatever
+  the software asks for.
+- **Lifting**: two climbing slings of 60 cm (EN 566, 22 kN), one at each side plate, pulled through themselves round the spoke at 90 deg just under the arch. They lie in the box of the charger, because on the robot the arms would catch them.
 - Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,
   lowest rows first: mean z about -193), bolted to the outer face of the plates inside `iface.pod_envelope()`. 1404 Wh together,
   each with its own BMS, fuse and connector, so one pack alone brings the robot home. Charged through a port on the belt.

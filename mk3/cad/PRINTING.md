@@ -147,6 +147,12 @@ extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 
 3. 200 times, about once a second. Then 10 times with a segment that was in the freezer over night, taken out at once.
 4. Passed: no white line and no crack at the web's root, at the nuts, at the lip; after 10 minutes the lip stands within 1 mm of where it was. Not passed: do not use the batch, ask for fresh powder or another service.
 
+## The deck: bend it soft, then age it
+
+The deck is the one sheet that is not 5052. For the order: "6061-T4, 3 mm, laser cut and deburred. Bend as delivered (T4), inner radius 3 mm; press in the PEM nuts; then age 8 h at 175 C to T6 (yield 240 MPa at least).
+Do not bend 6061-T6: it cracks." Afterwards lay it on a flat table: it may rock by 0.5 mm at most, else press it flat by hand. A workshop without an oven buys the ageing from a heat treater, it is a standard cycle.
+Anodise last.
+
 ## Service
 
 After a landing within the limit (0.22 m, 0.20 m with cargo): look at the shell where it landed, at the inner fillets beside the disc's flange. White lines or a crack: change the segment.
