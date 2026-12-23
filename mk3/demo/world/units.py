@@ -237,7 +237,7 @@ def car(k=0):
     bm.to_mesh(o.data)
     bm.free()
     b = MB(470 + k)
-    V, T, _ = drape.soft(b, f"cover{k}", f"tarp{k}", 0.0009, 1, half=0.8925)
+    V, T, _ = drape.soft(b, f"cover{k}", f"tarp{k}", 0.0009, 1, smooth=2, half=(0.8925, 2.188))
     n = np.zeros_like(V)
     for i in range(3):
         np.add.at(n, T[:, i], np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]))

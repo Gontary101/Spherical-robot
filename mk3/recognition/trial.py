@@ -575,6 +575,17 @@ def plain(mid, mode, light, seed):
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"]), said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 
 
+def _walls(n):
+    """The three nearest cells of the planner's obstacle map round the robot: (distance, direction seen from the robot in degrees)."""
+    V = n.view
+    if V is None:
+        return []
+    i, j = np.nonzero(V.D <= .01)
+    P = np.c_[(i + .5) * stack.CELL + V.c[0], (j + .5) * stack.CELL + V.c[1]] - n.pos[:2]
+    d = np.hypot(P[:, 0], P[:, 1])
+    return [(round(float(d[k]), 2), round(math.degrees(math.remainder(math.atan2(P[k, 1], P[k, 0]) - n.yaw, 2 * math.pi)))) for k in np.argsort(d)[:3]]
+
+
 def posts(mode, light, seed):
     """Along the row of twelve bollards and back (2 x 32 m, the row about 1 m to the side). mode posts: every bollard in sight is called a person in every picture, the worst that can happen at night."""
     r = np.random.default_rng([seed, 99])
@@ -596,6 +607,7 @@ def posts(mode, light, seed):
             log["s"], n, S = int(P.sim.t), P.nav, P.nav.seen
             x = n.pos[:2]
             print(int(P.sim.t), "at", x.round(1).tolist(), "v", round(P.sim.s["v"], 2), "limit", round(n.local.v_max, 2), n.why.get("state"), "|", n.why.get("why"), "| tracks", len(n.tracker.people(all=True)), "movers", sorted((round(math.dist(q[1:3], x), 1), S.name(q[0])) for q in getattr(S, "movers", []))[:4],
+                  "gate", n.stopped_by, n.walled, "cmd", [round(float(n.cmd.get(q, 0.0)), 2) for q in ("v", "w")], "yaw", round(math.degrees(n.yaw)), "walls", _walls(n),
                   "closed", len(getattr(S, "closed", [])), "near", sorted((round(math.dist(k["xy"], x), 1), k["cls"], "post" if k["cls"] == "person" and S._post(k) else "", round(float(np.hypot(*k["v"])), 1), k["track"]) for k in S.K.values())[:5], flush=True)
         if mode != "without":
             log["named"] = max(log["named"], sum(k["cls"] == "person" for k in P.nav.seen.K.values()))

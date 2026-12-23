@@ -56,7 +56,7 @@ OPEN = [
     # the other boards stay in their tray: the aerial's lead runs over them and through a closed hole in its rim, so in reality it has to be bent aside first
     (r"pack_window_.", lambda s: (0, .07 * s, 0)), (r"strips_out_.", lambda s: (0, .057 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .045 * s, 0)), (r"holder_out_.", lambda s: (0, .02 * s, 0)),
     (r"holder_in_.", lambda s: (0, -.02 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.035 * s, 0)), (r"strips_in_.", lambda s: (0, -.05 * s, 0)), (r"pack_floor_.", lambda s: (0, -.07 * s, 0)),
-    (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.05 * s, 0)), (r"stop_strip.*", lambda s: (0, .05 * s, 0)), (r"(star|web\d)_.*", lambda s: (0, .05 * s, 0)),
+    (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.05 * s, 0)), (r"(star|web\d)_.*", lambda s: (0, .05 * s, 0)),
 ]
 FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}
 
@@ -149,7 +149,11 @@ class Robot:
         c = self.parts[n]; near = [m for m in self.names if touch(c, self.parts[m])]; best = None; v = c.q - c.q.mean(0); ax = np.linalg.svd(v[::max(1, len(v) // 400)], full_matrices=False)[2][0] @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
         for own in [[]] + [[[*(k * L * ax).round(4).tolist(), *w]] for w in FIRST for k in (1, -1)]:
             for w in {json.dumps(self.W[m]): self.W[m] for m in sorted(near, key=lambda m: -max(np.abs(FS.along(self.W[m], 1.0))))}.values():
-                A = self.path(n, w + own); bad = [(self.pair(n, m, A, self.P[m], .003)[0], m) for m in self.names]; bad = [b for b in bad if b[0]]; k = (len(bad), sum(b[0] for b in bad), len(own))
+                A = self.path(n, w + own); bad = []
+                for m in near + [m for m in self.names if m not in near]:
+                    if (c := self.pair(n, m, A, self.P[m], .003)[0]): bad.append((c, m))
+                    if best and len(bad) > best[0][0]: break    # not better than the best so far
+                k = (len(bad), sum(b[0] for b in bad), len(own))
                 if best is None or k < best[0]: best = (k, w + own, bad)
                 if not bad: return best
         return best

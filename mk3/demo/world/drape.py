@@ -419,7 +419,7 @@ def load(name):
 
 def soft(b, name, mat, thick, levels=1, move=(0, 0, 0), smooth=0, half=None):
     """The thing of this name as a closed cloth in the mesh builder b, rounded once more than it was simulated. Returns its surface (corners, triangles, uv).
-    half: widest it may be to either side of x = 0 (its shape in the physics); what bulges further is pressed flat, in its order."""
+    half: widest it may be to either side of x = 0 and y = 0 (its shape in the physics); what bulges further is pressed flat, in its order."""
     import bl
     import stalls
     V, F, uv, _ = load(name)
@@ -445,10 +445,10 @@ def soft(b, name, mat, thick, levels=1, move=(0, 0, 0), smooth=0, half=None):
     U[li] = q.reshape(-1, 2)
     V = V.astype(float).copy()
     bpy.data.objects.remove(o)
-    if half:
-        c = half - 0.075
-        a_ = np.abs(V[:, 0])
-        V[:, 0] = np.sign(V[:, 0]) * np.where(a_ > c, c + (half - c) * np.tanh((a_ - c) / (half - c)), a_)
+    for k, h in enumerate(half or ()):
+        c = h - 0.075
+        a_ = np.abs(V[:, k])
+        V[:, k] = np.sign(V[:, k]) * np.where(a_ > c, c + (h - c) * np.tanh((a_ - c) / (h - c)), a_)
     if b is not None:
         stalls.skin(b, V, T.copy(), U, mat, thick)
     return V, T.copy(), U

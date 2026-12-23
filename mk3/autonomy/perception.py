@@ -329,6 +329,7 @@ class ElevationMap:
                 p = np.linalg.lstsq(A[w], z[w], rcond=None)[0]
                 q = np.abs(z - A @ p) < 0.08
                 w = q if q.sum() > 30 else w
+            w = np.flatnonzero(w)[::1 + int(w.sum()) // 800]
             u, v, z, A = u[w], v[w], z[w], A[w]
             D = 1.0 / ((i[:, None] - a.start - u) ** 2 + (j[:, None] - b.start - v) ** 2) ** 1.5
             z = np.c_[i - a.start, j - b.start, np.ones(len(i))] @ p + D @ (z - A @ p) / D.sum(1)
