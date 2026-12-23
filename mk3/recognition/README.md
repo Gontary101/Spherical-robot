@@ -195,8 +195,16 @@ and autonomy's last check before the wheels use, they never take one away.
 
 Seeds 2 and 3 were stopped before their end. Seed 1 with the truth shows that part of the failures is driving, not recognition. It could not be made to happen again with the same version (the drives differ by centimetres after 36 s), so its cause is unknown, and one drive per seed contains chance.
 What went wrong with names: strangers far away took a share from the guide, each new number of a stranger took another one, and a guide found again 5 to 6 m away was looked at but never approached. All three are repaired in the present version.
-Known and not repaired: when the guide passes close to a thing, their LiDAR track can stay on the thing (seeds 4 and 5, at the same corner). The robot notices after 2 to 5 s, stops and searches.
-Present version: one drive so far (seed 1, the one it was repaired on): arrived after 134 s, right 93 %, never behind somebody else, 0 touches. The table on one frozen copy, with names, without and with the truth, is still to come;
+Known and not repaired: when the guide passes close to a thing, their LiDAR track can stay on the thing (seeds 4 and 5, at the same corner). The robot notices after 2 to 6 s, stops and searches; the guide is round the corner by then, somebody else stands beside the robot, and it does not get near the guide within the 30 s of its search.
+**Present version**, three drives (not one copy: seed 1 before, seeds 4 and 5 after 23 December 05:10 UTC with autonomy 65b87257 and its new walkers):
+
+| seed | guide known from | right person | lost | longest behind somebody else | end | touches | smallest free distance |
+|---|---|---|---|---|---|---|---|
+| 1 | names | 93 % | 3 % | 0 s | arrived, 134 s | 0 | 0.54 m |
+| 4 | names | 72 % | 23 % | 0 s | lost the person at 107 s | 0 | 0.14 m (the person came nearer) |
+| 5 | names | 74 % | 25 % | 0 s | lost the person at 113 s | 0 | 0.13 m |
+
+So the repair did not help at the corner of seeds 4 and 5. The table on one frozen copy, twelve seeds (0 to 5, 20 to 25), with names, without and with the truth, is still to come;
 it only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
 
 ## The sensor model of the fast simulation
