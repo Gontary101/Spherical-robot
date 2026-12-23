@@ -15,6 +15,7 @@
 #   a former run left on the machine. 'speed' only gets jobs of a name synced there since 23 Dec 01:40 UTC, and none that name venv_cad.
 #   A new graphics machine: env/more/up.sh once, then sync again.
 #   env/lanes.speed holds the number of its lanes (0 on a T4 with its 2 threads, 3 beside an L4, 10 on the machine with 24 threads); more/up.sh writes it. No job goes there before up.sh has run on that very machine.
+# env/closed.<machine> (one line: why, and where to go instead): no new jobs there, running ones go on.
 # CPU_FIRST=1 (design of body and wheel only, set by itself for names body*, wheel*, wroom*, wcalc*, freeze*): waits in its own line, and nobody
 #   else gets one of the lanes 1 to 4 on that machine as long as one of these waits; lanes 5 and 6 stay for the others.
 # numba, numpy, scipy: exactly our versions (/content/same on 'sim', /content/same_any on 'cad' for jobs started with 'any'; used by itself). The machine's own: 'export PYTHONPATH=; ...'.
@@ -38,6 +39,7 @@ sync)
   printf 'import subprocess as s\nr=s.run("mkdir -p %s/%s && cd %s/%s && tar xzf /content/s_%s.tgz && rm /content/s_%s.tgz && ls && echo SYNCED",shell=True,capture_output=True,text=True)\nprint(r.stdout,r.stderr)\n' $W $name $W $name $name $name > $t/a.py
   ex $t/a.py | tail -8;;
 run)
+  [ $S = any ] || [ ! -e "$D/env/closed.$S" ] || { echo "$S takes no new jobs: $(cat "$D/env/closed.$S")"; exit 5; }      # a machine that is about to be given back
   n=$(( ($3 + 1) / 2 )); [ $n -ge 1 ] && [ $n -le 4 ] || { echo "cores: 2, 4, 6 or 8"; exit 2; }
   [[ "$name" =~ ^(body|wheel|wroom|wcalc|freeze) ]] && [ $S != any ] && CPU_FIRST=1
   need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 16
@@ -46,6 +48,7 @@ run)
   take() { local l="5 6 1 2 3 4"; if [ $S = speed ]; then l=$(seq -s " " $(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)); elif [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
   if [ $S = any ]; then                                       # never keeps part of the lanes; after 10 minutes it waits in the line of one machine
     M="sim cad"; [ -z "$CPU_FIRST" ] && [ -e "$D/env/on.speed.$name" ] && [[ "$4" != *venv_cad* ]] && [ "$(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)" -gt 0 ] && timeout 30 $C ls -s speed /content 2>/dev/null | grep -q same_any && timeout 30 $C ls -s speed $W/$name 2>/dev/null | grep -q mk3 && M="speed sim cad"
+    for m in $M; do [ -e "$D/env/closed.$m" ] && M=$(tr ' ' '\n' <<<"$M" | grep -vx $m | tr '\n' ' '); done; [ -n "${M// }" ] || { echo "no machine takes new jobs"; exit 5; }
     any=1; for try in $(seq 200); do for S in $M; do exec 6>"$D/env/$S.queue"; flock -n 6 && take && break 2; for i in $have; do eval "exec 1$i>&-"; done; got=0; have=""; exec 6>&-; done; sleep 3; done; [ -n "$have" ] || { S=$(printf '%s\n' $M | shuf -n 1); any=""; }; echo "[on $S]"; fi
   [ -n "$any" ] || { exec 6>"$D/env/$S.queue${CPU_FIRST:+1}"; [ -z "$CPU_FIRST" ] || { exec 7>"$D/env/$S.first"; flock -s 7; }; flock 6; while ! take; do sleep 3; done; }      # waiting line
   exec 6>&- 7>&-; echo $S > $last
