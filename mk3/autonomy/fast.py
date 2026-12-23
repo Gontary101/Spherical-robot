@@ -141,25 +141,30 @@ def through_floor(o, E, cx, cy, cell, h, hb, deep=0.08, tol=0.04):
 
 
 @njit(cache=True)
-def seen_through(o, E, cx, cy, cell, h, hb, votes, t_hole, t, deep=0.08, tol=0.04, last=3.0):
-    """The other way round: a return from below the floor has gone through the floor where it crossed its height, and over the first
-    decimetres of a hole a ray only sinks: nothing else speaks against the floor stored there. votes: rays through each cell, fading; a return from the floor itself
-    sets them back. Two, and the floor is out of the map: returns the cells. Only where floor was stored, or was until this found out (t_hole):
-    lower ground behind a kerb is no hole."""
+def seen_through(o, E, D, cx, cy, cell, h, hb, votes, S, t_hole, t, rays, deep=0.08, tol=0.04, last=3.0, sure=24.0):
+    """The other way round: a return from below the floor has gone through the floor where it crossed its height. Is the floor gone (a lid, a lift), or was
+    it a mirror (a puddle, polish) or dust? Over a hole ALL rays that should end on the floor go through; from a wet floor some come back from it, and
+    from still water most do not come back at all. S, for the 5 x 5 cells round each: 2 x (gone through) - 2 x (came back from the floor; the
+    cameras count too) - (expected there from the LiDAR's `rays` per scan), never below 0: it rises over a hole and falls as long as fewer than half go through.
+    From `sure` on the floor there is out of the map, and round it every cell that no ray came back from and that two went through or under.
+    Returns: the cells to take out; which returns came through floor that still counts as there: they must not get into the map as low ground."""
     n, m = h.shape
-    for r in range(len(E)):
-        i, j = int((E[r, 1] - cy) / cell), int((E[r, 0] - cx) / cell)
-        if 0 <= i < n and 0 <= j < m and abs(h[i, j] - E[r, 2]) < tol:
-            votes[i, j] = -1.0                                      # the floor is there
-    out = np.empty(4096, np.int64)
-    c = 0
+    came, went = np.zeros((n, m), np.float32), np.zeros((n, m), np.float32)
+    for Q in (E, D):
+        for r in range(len(Q)):
+            i, j = int((Q[r, 1] - cy) / cell), int((Q[r, 0] - cx) / cell)
+            if 0 <= i < n and 0 <= j < m and abs(h[i, j] - Q[r, 2]) < tol and not hb[i, j] & 0xFFFF:
+                votes[i, j] = -1.0                                  # the floor is there
+                came[i, j] += 1.0
+    at, F = np.full(len(E), -1), np.zeros(len(E))
+    lo_i, hi_i, lo_j, hi_j = n, 0, m, 0
     for r in range(len(E)):
         dx, dy, dz = E[r, 0] - o[0], E[r, 1] - o[1], E[r, 2] - o[2]
         L = (dx * dx + dy * dy) ** 0.5
         if dz > -0.2 or L < 0.1:
             continue
         s, f = L, np.nan
-        while s > 0.0 and s > L - 3.0:                              # back from the return to the floor it came over
+        while s > 0.0:                                              # back from the return to the floor it came over
             q = s / L
             i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
             s -= 0.5 * cell
@@ -170,21 +175,73 @@ def seen_through(o, E, cx, cy, cell, h, hb, votes, t_hole, t, deep=0.08, tol=0.0
                 break
         if f != f or E[r, 2] > f - deep:
             continue
-        s, a, b = (f - o[2]) / dz * L, -1, -1                         # from where it crosses that height, on below it
+        q = (f - o[2]) / dz                                         # there it crosses that height
+        i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
+        if i < 2 or j < 2 or i >= n - 2 or j >= m - 2:
+            continue
+        if not (abs(h[i, j] - f) < 0.05 and not hb[i, j] & 0xFFFF):
+            k = 0
+            if h[i, j] != h[i, j] and t_hole[i, j] <= t - last:     # a gap in the floor, or lower ground behind an edge?
+                for u in range(i - 2, i + 3):
+                    for v in range(j - 2, j + 3):
+                        k += abs(h[u, v] - f) < 0.05
+            if k < 13 and not (h[i, j] != h[i, j] and t_hole[i, j] > t - last):
+                continue
+        at[r], F[r] = i * m + j, f
+        went[i, j] += 1.0
+        lo_i, hi_i, lo_j, hi_j = min(lo_i, i), max(hi_i, i), min(lo_j, j), max(hi_j, j)
+    for i in range(2, n - 2):
+        for j in range(2, m - 2):
+            if S[i, j] > 0.0:
+                lo_i, hi_i, lo_j, hi_j = min(lo_i, i), max(hi_i, i), min(lo_j, j), max(hi_j, j)
+    A = np.zeros((n, m), np.bool_)
+    H = 0.0
+    for i in range(max(lo_i - 2, 2), min(hi_i + 3, n - 2)):
+        for j in range(max(lo_j - 2, 2), min(hi_j + 3, m - 2)):
+            a = b = 0.0
+            for u in range(i - 2, i + 3):
+                for v in range(j - 2, j + 3):
+                    a += came[u, v]
+                    b += went[u, v]
+            if a == 0.0 and b == 0.0 and S[i, j] == 0.0:
+                continue
+            H = o[2] - h[i, j] if h[i, j] == h[i, j] else (H if H > 0 else 0.7)
+            x, y = cx + (j + 0.5) * cell - o[0], cy + (i + 0.5) * cell - o[1]
+            d = max((x * x + y * y) ** 0.5, 0.1)
+            e = rays * 25 * cell * cell * H / (1.03 * 2 * np.pi * d * (d * d + H * H)) if d > 0.78 * H else 0.0
+            S[i, j] = min(max(S[i, j] + 2 * b - 2 * a - e, 0.0), 2 * sure)
+            A[i, j] = S[i, j] >= sure
+    out = np.empty(4096, np.int64)
+    c = 0
+    held = np.zeros(len(E), np.bool_)
+    for r in range(len(E)):
+        if at[r] < 0:
+            continue
+        i, j, f = at[r] // m, at[r] % m, F[r]
+        near = t_hole[i, j] > t - last
+        for u in range(max(i - 3, 0), min(i + 4, n)):
+            for v in range(max(j - 3, 0), min(j + 4, m)):
+                near |= A[u, v]
+        if not near:
+            held[r] = True
+            continue
+        dx, dy, dz = E[r, 0] - o[0], E[r, 1] - o[1], E[r, 2] - o[2]
+        L = (dx * dx + dy * dy) ** 0.5
+        s, a_, b_ = (f - o[2]) / dz * L, -1, -1                       # from where it crosses that height, on below it
         while s < L - 0.5 * cell:
             q = s / L
             i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
             s += 0.5 * cell
-            if i < 0 or j < 0 or i >= n or j >= m or (i == a and j == b):
+            if i < 0 or j < 0 or i >= n or j >= m or (i == a_ and j == b_):
                 continue
-            a, b = i, j
+            a_, b_ = i, j
             if (abs(h[i, j] - f) < 0.05 and not hb[i, j] & 0xFFFF or h[i, j] != h[i, j] and t_hole[i, j] > t - last) and votes[i, j] >= 0.0:
                 votes[i, j] += 1.0
                 if votes[i, j] >= 2.0 and c < 4096:
                     votes[i, j] = 2.0
                     out[c] = i * m + j
                     c += 1
-    return out[:c]
+    return out[:c], held
 
 
 @njit(cache=True)

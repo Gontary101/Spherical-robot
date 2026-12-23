@@ -25,6 +25,7 @@ import filmspec as FS  # noqa: E402
 
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), (.15, 1.0), .9                     # s: robot lifts off, arms swing out, the first part leaves
+OVER, NEXT = 2.0, .12                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
 PITCH = {2: .4, 2.5: .45, 3: .5, 4: .7, 5: .8, 6: 1.0, 8: 1.25}  # mm
 
@@ -307,7 +308,7 @@ ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
 
 def schedule(B, free=False):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions.
-    First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then all units come apart at once."""
+    First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other."""
     import time
     plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; now = time.time(); inside, stuckon, lines, seat, flat, stuck, late = {}, {}, {}, {}, {}, [], {}; talk = os.environ.get("TALK")
     for q, (h, _) in B.riders.items(): stuckon.setdefault(h, []).append(q); P[q]["on"] = h; B.soft.add(frozenset((q, h)))
@@ -341,7 +342,7 @@ def schedule(B, free=False):
     def fly(n, u, m, t, c=0):
         """One piece out of unit u from moment t on; c: which way round (0: the straight one)."""
         p = P[n]; p.update({"in": u}, t=round(t, 4))
-        if m["how"] == "lay": p.update(lay=1, T=round(.25 + .5 * B.J["cables"][n][1] * 0 + .5 * float(np.linalg.norm(np.diff(B.wire[n][0], axis=0), axis=1).sum()), 3)); return
+        if m["how"] == "lay": p.update(lay=1, T=round(.12 + .3 * float(np.linalg.norm(np.diff(B.wire[n][0], axis=0), axis=1).sum()), 3)); return
         R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h = 2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3]; on = "on" in p
         if n not in lines: lines.clear(); lines[n] = past(B.hull(n), [B.hull(p["on"])], d) if on else past(corners(n), [corners(q) for q in members(u) if q != n and at_[u][q] > at_[u][n]], d)
         L = lines[n] + (.012 if screw else .02) + .04 * c * on; p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3)), 4))
@@ -427,7 +428,7 @@ def schedule(B, free=False):
             if done % 50 == 0: print(f" {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
         return max(clock.values())
     T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
-    while k < len(sub): n, t = sub[k]; apart_(n, max(T1, t)); k += 1
+    while k < len(sub): n, t = sub[k]; apart_(n, max(T1 - OVER + k * NEXT, t)); k += 1
     plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b in stuck)); return plan
 
 

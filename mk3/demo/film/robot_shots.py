@@ -15,7 +15,8 @@ A shot of this kind has "show" in film.json:
            "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg). Joints stay inside spec.py and below SPEED (checked)
   clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
   layout   true             every part on the floor as tools/robot_layout.py puts it
-  build    keys (s)         the parts come together as tools/robot_build.py has planned and proven it: seconds before the end of the plan, from "end" (everything on the floor) to 0 (closed ball)
+  build    keys (s)         the parts come together as tools/robot_build.py has planned and proven it: seconds before the end of the plan, from "end" (everything on the floor) to 0 (closed ball, a few mm above the floor); below 0 the recording
+           of the shot goes on: the ball settles on its wheels
   section  {n: normal, d: keys (m)}    everything beyond the plane n * x = d is cut away, also from what turns; bought parts stay whole, as in a drawing (WHOLE)
 """
 import json
@@ -142,6 +143,7 @@ class Actors(BF.Actors):
         self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.led(0)
         if "build" in self.s["show"]:
             self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
+            self.drop_ = float(FS.shot_rec(self.s)["B"]["base"][0][2]) - self.plan["z0"]                # m: height over the floor at which the recording begins
             for o in self.parts.values(): o.rotation_mode = "QUATERNION"; self.dynamic.append(o)
             self.stood, self.floor, self.own, self.rest = {}, {}, {}, L["pieces"]; big = lambda o: float(np.ptp(corners(o.data), axis=0).max()); self.small = {k: max(big(self.parts[n]) for n in parts) < SMALL for k, parts in self.pieces.items()}; return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
         mid = Matrix.Translation(FS.STUDIO + np.array(self.s["show"].get("mid", [0, 0, 0]), float))
@@ -173,7 +175,8 @@ class Actors(BF.Actors):
         L_ = self.rest
         for piece, parts in self.pieces.items():
             kk, r = K[.25 if self.small[piece] else .5]          # small parts: shutter open half as long, so that they can still be read
-            p, q, V = RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = RB.qmul(np.tile(half, (3, 1)), q)
+            p, q, V = RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = RB.qmul(np.tile(half, (3, 1)), q); p[:, 2] += self.drop_ * (1 - RB.ease(r, *RB.RISE))
+            if r[-1] < 0: p, q = self.settle(self.plan["pieces"][piece]["body"], r, p, q)
             for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1
             stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands, round(float(V[1]), 5) if piece in self.line else 0)
             if self.stood.get(piece) == now: continue
@@ -182,6 +185,12 @@ class Actors(BF.Actors):
             for n in parts:
                 o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and bpy.data.actions.remove(a); o.location, o.rotation_quaternion = p[1], q[1]
                 if not stands: BF.key_pose(o, kk, p, q)
+
+    def settle(self, body, r, p, q):
+        """After the last moment of the plan (r < 0) the closed ball is let go: every body moves as in the recording of the shot, from its first moment on, at which it stands a few mm above the floor."""
+        R = FS.shot_rec(self.s); B = R["B"]["base" if body == "mast" else body]; a, u = FS.pose(B, R["hz"], 0.0); w = np.array([1, -1, -1, -1.0]); p, q = p.copy(), q.copy()
+        for i in np.flatnonzero(r < 0): b, v = FS.pose(B, R["hz"], -r[i]); d = RB.qmul(v, u * w); p[i], q[i] = b + RB.qrot(d, p[i] - a), RB.qmul(d, q[i])
+        return p, q
 
     def lay(self, o, piece, V, x):
         """A cable is laid along its way in the robot from one end to the other, already bent; the share V of its length still lies on the floor. o moves with the robot, its other bit stays."""

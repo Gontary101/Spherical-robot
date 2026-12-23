@@ -270,6 +270,9 @@ def rec(name):
     return _recs[name]
 
 
+def recorded(s): return os.path.exists(os.path.join(REC, s["rec"] + ".json"))
+
+
 STUDIO = np.array([60.0, 0.0, 0.0])                               # world/studio.py, S
 
 

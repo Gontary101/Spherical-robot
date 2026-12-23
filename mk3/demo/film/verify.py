@@ -1,8 +1,9 @@
 """
 Is the picture physically possible? Takes the very meshes Cycles renders (robot parts, people, clutter, environment; modifiers and
 motion evaluated, pads folded over what the wheel stands on) and measures penetration, foot slide, sinking and floating. Exit code 1 if anything fails.
-Every frame: robot and all loose things within 1 m of it against the ground, the fixed world and each other. Loose things that move also where the exposure begins and ends. Every Nth frame: people, and
-the robot's moving parts against each other. At the end the steps of everything that moves against its speed (steps.py).
+Every frame: robot and all loose things within 1 m of it against the ground, the fixed world and each other; people who are within reach against the robot. Loose things that move also where the exposure
+begins and ends. Every Nth frame: people, and the robot's moving parts against each other as they are rendered, bent rubber and all. At the end the steps of everything that moves against its speed (steps.py).
+Between the frames: the robot's parts against each other every 4 mm of motion (joints.py), robot against the world at every step of the physics (record.py "touch", held to 1 mm by filmspec.fit).
 
     $BPY verify.py -- [shot,shot|all] [--every 6] [--json out/verify.json]
     $BPY verify.py -- <shot> --sink .02 --frames 2 --json /tmp/x.json         known-answer test: robot and people 20 mm too low must be reported
@@ -31,7 +32,7 @@ import touch  # noqa: E402
 from touch import RUBBER, Mesh, behind, depth, evaluated, forget, rigid, surroundings, top  # noqa: E402
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
-NEAR = 1.0                                                        # m from the robot: loose things in this range are checked in every frame
+NEAR, REACH = 1.0, 1.0                                            # m from the robot: loose things in this range are checked in every frame; people whose hips are nearer than this to its box
 LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, laid=.002, hull=1e-4)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; rubber moved beyond what the pad's calculation says
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
 JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange"),
@@ -86,8 +87,8 @@ def check(F, s, every, log):
                 if c.type == "MESH" and not c.hide_render:
                     m = (evaluated if "dented" in c else rigid)(c, dg, o.name, "clutter")
                     if m and (m.lo < hi).all() and (lo < m.hi).all(): C.append(m)
-        if not crowd: return R, C, P
         for i, p in enumerate(act.people):
+            if not crowd and np.hypot(*(np.array(p["arm"].evaluated_get(dg).matrix_world.translation) - (lo + hi) / 2)[:2]) > (hi - lo)[:2].max() / 2 - NEAR + REACH: continue
             for o in p["meshes"]:
                 if o.name.startswith("M_"): m = evaluated(o, dg, f"person{i}", "person"); m.ob = o; P.append(m)
         return R, C, P
@@ -134,7 +135,10 @@ def check(F, s, every, log):
             if any((m.lo - .5 < b).all() and (b < m.hi + .5).all() for m in M): R2 = [m for n, o in act.parts.items() for m in [evaluated(o, dg, act.meta[n]["body"], "robot") if o.data.shape_keys else rigid(o, dg, act.meta[n]["body"], "robot")] if m]
             for m in M:
                 for e in near(m) + R2 + [x for x in C if x.group != m.group and x.group not in {y.group for y in M}]: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, f) if d else None
-        if not full: continue
+        if not full:                                              # nobody within reach: no mesh is made. Somebody is: exactly, in every frame
+            for m in P:
+                for b in R + C: d, at = depth(m, b) if b.group != m.group else (0, None); note(f"{m.group} / {b.name}", d, LIMIT["default"], at, k) if d else None
+            continue
         for i, a in enumerate(R):                                 # moving parts of the robot against each other
             for b in R[:i]:
                 if a.group == b.group or (a.lo > b.hi).any() or (b.lo > a.hi).any(): continue

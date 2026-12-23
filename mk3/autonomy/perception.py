@@ -36,6 +36,7 @@ class ElevationMap:
     N = 960                       # 48 m; recentred when the robot gets near the rim
     HALF = 120                    # cells: half window updated per scan (6 m)
     AZ = 72
+    RAYS = 6000                   # LiDAR rays per scan as they arrive here, those without a return too (simworld.N_LIDAR; the Mid-360 itself: 20,000)
 
     def __init__(self, xy):
         n = self.N
@@ -50,6 +51,7 @@ class ElevationMap:
         self.t_az = np.full(self.AZ, NEVER)                        # when each direction of the LiDAR (from its front, 5 deg each) last returned anything at all
         self.hb, self.ev = np.zeros((n, n), np.int64), f(0.0)       # heights at which something was hit there, and how much that weighs against rays that pass (fast.march)
         self.thru, self.t_thru = np.zeros((n, n), np.int64), 0.0   # heights at which rays went through (bits: fast.march) in these 2 s, and shifted by 16 in the 2 s before
+        self.gone = f(0.0)                                         # how surely the floor round each cell is there no longer (fast.seen_through: S)
         self.votes, self.t_hole = f(0.0), f(NEVER)                  # rays that went through the floor stored there (fast.seen_through); when that took it out of the map
         self.t = 0.0
         self.fine = FineMap()
@@ -102,7 +104,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.thru, 0), (self.hb, 0), (self.ev, 0.0), (self.votes, 0.0), (self.t_hole, NEVER)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.thru, 0), (self.hb, 0), (self.ev, 0.0), (self.votes, 0.0), (self.gone, 0.0), (self.t_hole, NEVER)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -133,7 +135,9 @@ class ElevationMap:
         if HAVE and len(L):
             L = L[~through_floor(o, L, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j])]
             V = np.maximum(self.votes[sl_i, sl_j], 0.0) * 0.7
-            c = seen_through(o, L, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j], V, self.t_hole[sl_i, sl_j], t)
+            G = self.gone[sl_i, sl_j].copy()
+            c, held = seen_through(o, L, D, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j], V, G, self.t_hole[sl_i, sl_j], t, self.RAYS)
+            L, self.gone[sl_i, sl_j] = L[~held], G
             self.votes[sl_i, sl_j] = V
             i, j = c // n + sl_i.start, c % n + sl_j.start
             self.h[i, j], self.var[i, j], self.ev[i, j], self.t_hole[i, j] = np.nan, 1.0, 0.0, t

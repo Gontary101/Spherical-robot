@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."; F=$PWD; M=$(cd ../.. && pwd); mkdir -p out; L=out/new_r
 say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; end() { say "STOPPED: $*"; exit 1; }
 far() { [ -z "${HERE:-}" ] && [ -x "$C" ]; }
 if [ "${1:-}" != ways ]; then say "1. robot.glb from mk3/cad"; tools/robot.sh ${HERE:+here} 2>&1 | tail -4 | tee -a $L || end "robot.sh"; fi
+w=$(python3 tools/cad_stamp.py) || end "$w (without \"ways\" it is made anew)"; say "   $w"
 old() { c=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['commit'].split('-')[0])" $M/out/sequence.json 2>/dev/null) && git -C $M cat-file -e "$c^{commit}" 2>/dev/null && git -C $M diff --quiet "$c" -- cad spec.py && return 1; return 0; }      # made from another CAD than the one that lies here
 if old; then
   say "2. sequence.json is of another CAD: cad/sequence.py again"
