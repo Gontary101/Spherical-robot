@@ -1,6 +1,7 @@
 # Tools for the shared machines
 
 Here: `slot.sh` renders, `work.sh` Blender without rendering, `big.sh` large calculations, `room.sh` waits for memory. Rented: `cpu.sh` processors, `gpu.sh` graphics card, one queue each. The first lines of every script say how it is called.
+`LANE=build gpu.sh run ...` goes into a second line beside the render queue: work of the processor on the rented machine (building the town, checks, textures) while the card renders for somebody else. `gpu.sh sync` overwrites everything in that name's folder with the state here, `dressing.json` too.
 
 ## A new graphics card, from empty to ready
 ```bash
