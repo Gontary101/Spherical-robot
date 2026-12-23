@@ -10,7 +10,7 @@ A shot of this kind has "show" in film.json:
   open     [[normal, d], ..]    parts that lie wholly beyond the plane normal * x = d (robot axes) are left out, but for "keep": [pattern, ..]
   until    name of a step of cad/sequence.py (unit "robot"): the robot as it stands on the bench when this step comes, before anything that is mounted later; parts the sequence does
            not list (cables, pads) are there with the part they are linked to. "way": keys (m): the step's own piece is that far out on its line; "bare": without that piece
-  led      0 .. 1 (1)       the light lines; dark where nothing feeds them
+  led      keys 0 .. 1      the light lines; dark where nothing feeds them (the 12 V converter hangs on the battery bus: one pack is enough, cad/wiring.py)
   bench    {wheelL, wheelR, armF, armR, mast: keys over the shot}    the mechanism is moved by its joints alone: rad for the wheels, deg from the stowed pose for the arms, m for the mast;
            "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg). Joints stay inside spec.py and below SPEED (checked)
   clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
@@ -116,7 +116,7 @@ def stage(until, bare=False):
 
 
 class Actors(BF.Actors):
-    slides = ()
+    slides, glow = (), ()
 
     def robot(self):
         if "layout" in self.s["show"] or "build" in self.s["show"]: return self.singles()
@@ -134,12 +134,12 @@ class Actors(BF.Actors):
             if show.get("only") and not any(re.fullmatch(p, n) for p in show["only"]): self.drop(n)
         self.fade = clear([o for n, o in self.parts.items() if re.fullmatch(show.get("shell", SHELL), n)]) if "clear" in show else None
         self.whole = {n: o.data for n, o in self.parts.items()} if "section" in show else None
-        if show.get("led", 1) != 1: self.led(show["led"])
+        self.glow = [(e, v, show["led"]) for e, v in self.led(1)] if "led" in show else []
         self.slide()
 
     def singles(self):
         """Every part an object of its own; it lies as robot_layout.json says."""
-        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.glow = self.led(0)
+        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.led(0)
         if "build" in self.s["show"]:
             self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
             for o in self.parts.values(): o.rotation_mode = "QUATERNION"; self.dynamic.append(o)
@@ -217,6 +217,7 @@ class Actors(BF.Actors):
         u = min(1, max(0, k / max(1, self.s["n"] - 1))); show = self.s["show"]
         if "build" in show: self.build(k)
         if self.fade: self.fade(float(FS.val(show["clear"], u)))
+        for e, v, x in self.glow: e.default_value = v * float(FS.val(x, u))
         super().goto(S, k)
         if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
 

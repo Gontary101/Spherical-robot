@@ -49,8 +49,10 @@ class Robot:
     def look(self, a, b, M, deep=False):
         """Pairs of parts of the groups a and b that are in each other when b stands at M (4 x 4, in the axes of a; both as in the CAD: the unit matrix): {(part, part): (m, place)}. deep: also those that are so at home, with their depth."""
         R, t = M[:3, :3], M[:3, 3]; X = fcl.Transform(R, t)
-        for s in self.G[b]: s.ob.setTransform(X)
-        self.m[b].update(); d = fcl.CollisionData(request=fcl.CollisionRequest(num_max_contacts=200000, enable_contact=True)); self.m[a].collide(self.m[b], d, fcl.defaultCollisionCallback); P, o = {}, {}
+        for g, Y in ((a, fcl.Transform()), (b, X)):                # a too: it may stand where an earlier pair of groups left it
+            for s in self.G[g]: s.ob.setTransform(Y)
+            self.m[g].update()
+        d = fcl.CollisionData(request=fcl.CollisionRequest(num_max_contacts=200000, enable_contact=True)); self.m[a].collide(self.m[b], d, fcl.defaultCollisionCallback); P, o = {}, {}
         for c in d.result.contacts:
             x, y, i, j = self.s[id(c.o1)], self.s[id(c.o2)], c.b1, c.b2
             if x in self.G[b]: x, y, i, j = y, x, j, i
