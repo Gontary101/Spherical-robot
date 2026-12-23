@@ -1,7 +1,7 @@
 # Localisation and mapping (`mk3/slam/`)
 ## Now
-(23 Dec, 06:15 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
-- TWO VERSIONS of the filter. Version 1 (commit d648a4a) is what the seven counted drives (111, 112, 114, 116, 213, 215, 217) say: drift over 100 m 0.18 to 0.29 %, end 0.11 to 0.72 m, with loops closed 0.02 to 0.12 m, false loops 0 of 785 in 28 runs.
+(23 Dec, 06:20 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
+- TWO VERSIONS of the filter. Version 1 (commit d648a4a) is what the seven counted drives (111, 112, 114, 116, 213, 215, 217) say: drift over 100 m 0.18 to 0.29 %, end 0.11 to 0.72 m, with loops closed 0.02 to 0.12 m, false loops 0 of 785 in 28 runs (counted 22 and 23 Dec).
   Version 2 = version 1 + the cut (`LIO.cut`) + two faces per cell (`faces.py`) + faster registration of loops + joining after a cut (`Slam._witness`). FROZEN 23 Dec 06:05: lio 8b6e6002, odom c0b1afe7, slam 8ceac4da, loops 0e8715e4, faces 062baa57 (md5).
   What COUNTS for version 2: 251 (bench), 252 (yard), 253 (blocks), 256. The seven drives and 113 run again with it, "drives known". Tuning drives: 151, 153, 154. Change nothing in these five files before the count is through.
 - Known fault of version 1: carried 15 m WITHOUT noticing gave 1 false loop in 6 drives (114 later: none). That is what the cut is for, see "Fields to stop on".

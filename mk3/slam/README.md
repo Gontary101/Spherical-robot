@@ -42,7 +42,18 @@ Both on the same three tuning drives with hands on the robot, only where nobody 
 | ms per scan, median / 99 % (one core of a loaded machine, both at the same time) | 82 / 233 -> 76 / 226 | 90 / 246 -> 89 / 242 | 99 / 303 -> 121 / 441 |
 
 (a) Let fall on a slope at 130 s, the robot toppled and rolled down it for 20 s, up to 100 deg over; all slips above 150 mm that are left are from there and from a later fall. Slips at the gate of 154 (122 mm) and at 54 s (107 mm) and at 436 s of 151 (99 mm)
-are gone with two faces; those at 86 s of 154 (116 mm, while it drove on just after hands had put it down), 230, 469 and 481 s of 154 and 408 s of 151 (51 to 63 mm) are not, and what causes them is not known.
+are gone with two faces. Those that are left, largest movement of the pose against the truth within 2 s:
+| | mm | place (m) | what the robot was doing |
+|---|---|---|---|
+| 154, 86 s | 116 | 37.8, 9.0 | had fallen after the hands let go: getting up from 70 deg, turning at up to 156 deg/s |
+| 154, 230 s | 52 | 24.8, -25.8 | driving at 0.9 m/s in a bend (20 deg in 2 s) |
+| 151, 408 s | 51 | 25.3, -26.3 | the same place in another drive: 0.5 m/s, bend (21 deg, at most 69 deg/s) |
+| 154, 469 s | 63 | 59.1, -37.5 | driving at 0.6 m/s, leaning 9 deg |
+| 154, 481 s | 51 | 58.4, -31.4 | driving at 0.3 m/s, leaning 9 deg, a turn of 68 deg/s |
+| 153, 142 to 153 s | 484, 297, 143 | 48, 0 | rolling down the slope after the fall, up to 190 deg/s |
+| 153, 162 to 202 s | 70 to 114 | 51, 3 | falling, getting up, or leaning 15 to 36 deg on the slope, nearly on the spot |
+
+The cause of the four slips of 51 to 63 mm is not known. Two of them lie at the same place in two drives, which points to the place; not looked into.
 
 ### Counted test drives (version 1)
 Seven drives with seeds never used for tuning, frozen code, once. Which ones start with half a turn on the spot was decided before any result. No map given beforehand, people and slabs on the way, stairs left out.
