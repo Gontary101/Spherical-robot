@@ -151,8 +151,9 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
 - Nothing is closed ahead of or behind a car: its middle is off by about 1.4 m (above), a guess about where it will go would block free road.
 - Moved things: the memory takes a thing to its new place when it is found more than 15 cm away from the old one.
 
-**Whom to follow** (`follow.py`): only somebody with the name of a person. If they are lost, the robot stands still and looks around (front and rear camera, all round in 12 s). It goes on only with a person who is where the
-lost one can have stayed or walked on to, if nobody else is there, and never with somebody it saw beside them before. After 25 s it says that it lost them. It never knows WHO somebody is. The name decides on the person, never on where it is safe to drive.
+**Whom to follow** (`follow.py`): only somebody with the name of a person. If they are lost, the robot stands still and looks around for 9 s, goes once to where it saw them last (at most 0.6 m/s and 15 m, only over ground it has seen, never into a road),
+looks all round there for 12 s, says that it lost them and waits. It goes on only with a person who is where the
+lost one can have stayed or walked on to, if nobody else is there, and never with somebody it saw beside them before. It never knows WHO somebody is. The name decides on the person, never on where it is safe to drive.
 
 ## The sensor model of the fast simulation
 

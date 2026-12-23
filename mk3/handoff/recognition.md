@@ -1,17 +1,20 @@
-# Object recognition (state 22 December, 20:51 UTC)
+# Object recognition (state 22 December, 23:55 UTC)
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
 ## Now
-- 22 December, 20:51 UTC.
-- Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures, 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
+- 22 December, 23:55 UTC.
+- Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
-- Works, tested (25 tests): what a name changes (`seen.py`), camera model of the fast simulation (`sensor.py`), whom to follow by name (`follow.py`). None of it is in autonomy/ yet.
-- Missions: NO valid result with names yet. Every run with names before 20:50 is void (trial.py counted 549 pieces of chairs and bicycles as things of their own; and four faults of the rules, all repaired).
-- Running, one job at a time (2 cores): bollards at night, then "follow me" on the tuning seeds 0 and 1, then no_stairs seed 1.
-- Next: 1. bollards: at most 1.3 times the time without names (70 s for seed 0). 2. freeze a copy; "follow me" on seeds 10 to 17, with names against autonomy's own new follow code (do not look at these seeds before).
-  3. "lost ball", 6 seeds. 4. README "Missions". 5. give autonomy the lines for stack.py, or keep the simpler way if recognition brings nothing.
-- Blocked by: free cores on the rented machines (controller c6 and the body go first), nothing else.
-- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 0-1 stops` (then the same with `without`; 4 to 17 minutes a seed and core).
+- Bollards at night, 64 m, ONE seed (0): 84.9 s without names, 110.3 s with (1.30 times). Seed 1 arrived neither with nor without names (cause in the planner, since changed; not measured again).
+- OPEN, before everything else: in the run dev_f4 (seed 1, with names) the robot touched a person at 94.8 s. Cause not known.
+- "Follow me" with names: NO valid figure. Until 23:30 on 22 December the robot NEVER TURNED while "looking around": stack.py ignored a new heading at the same place. That voids every follow run with names
+  (dev_f1, f3, f4: right 45 to 70 %, up to 31 s with a wrong person). Void as well: everything with names before 20:50 (chairs and bicycles counted in 549 pieces), and dev_f4 a second time (its tests did not all pass).
+- New, tested, not measured in full drives: lost = looks around 9 s, goes once to where the person was seen last (0.6 m/s, 15 m, seen ground only, no road), looks all round 12 s, says "lost", waits there.
+- New in every drive: `less` in the results = how often the planner lacked somebody it would know without names, or could drive faster. Compared at every planner call; must be 0.
+- Runs now: replay of the touch, old code, with and without names (who moved, speed asked and driven, what the planner was given).
+- Next: 1. explain the touch. 2. "follow me" on tuning seeds 0 and 1 with autonomy's repaired files; under 65 % right: stop there and write it down. 3. bollards seeds 0 and 1. 4. "lost ball", 6 seeds.
+- Counted once, only after a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 ## How to use it
 - Real robot: `detect.Detector(name, model.onnx)(picture)` -> `fuse.position(cls, box, depth, scan, pitch, ground, known=...)` -> `memory.take(m, pictures)` -> `p["objects"] = m.objects(t, z)`.
 - Fast simulation: `sensor.Eyes(light, seed).look(...)` instead of the first two; the same memory and the same `p["objects"]` after it. The class `Eyes` in trial.py shows how the truth of the simulation goes in.

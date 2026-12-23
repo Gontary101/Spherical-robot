@@ -43,6 +43,7 @@ class ElevationMap:
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
         self.side = f(0.0)                                         # bearing from which it was seen then: a wall has two faces
         self.mx, self.my, self.mn = f(0.0), f(0.0), f(0.0)         # mean position of its returns in its first second, and their number
+        self.hb, self.ev = np.zeros((n, n), np.int64), f(0.0)       # heights at which something was hit there, and how much that weighs against rays that pass (fast.march)
         self.thru, self.t_thru = np.zeros((n, n), np.int64), 0.0   # heights at which rays went through (bits: fast.march) in these 2 s, and shifted by 16 in the 2 s before
         self.t = 0.0
         self.fine = FineMap()
@@ -95,7 +96,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.thru, 0)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.thru, 0), (self.hb, 0), (self.ev, 0.0)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -126,8 +127,8 @@ class ElevationMap:
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
-        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.thru)
-        h, var, seen, hit, free, up, born, side, mx, my, mn, thru = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.thru, self.hb, self.ev)
+        h, var, seen, hit, free, up, born, side, mx, my, mn, thru, hb, ev = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -157,11 +158,11 @@ class ElevationMap:
             dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, thru0, hit, born, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
-        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn))
+        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn), hb, ev)
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
-            gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, thru, up, hit, t, 0.05, 6.0, 0.12)
-            born.ravel()[gone] = NEVER
+            gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, thru, up, hit, hb, ev, t, 0.05, 6.0, 0.12)
+            born.ravel()[gone], hb.ravel()[gone], ev.ravel()[gone] = NEVER, 0, 0.0
             h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
         elif fr is not None:
             f = fr[0]
@@ -190,7 +191,7 @@ class ElevationMap:
         # range noise seen in the height, and what 2 cm of ground shift does to it (attitude, neighbours in the cell)
         self.fine.update(t, F, (sr * d[:, 2] / r) ** 2 + 0.004 ** 2, pose[:2], pose[2] - AXLE, self)
 
-    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born, side, mean):
+    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born, side, mean, hb, ev):
         if len(c) == 0:
             return
         hh, vv, ss, tt, uu = [a.ravel() for a in (h, var, seen, hit, up)]
@@ -229,11 +230,19 @@ class ElevationMap:
         uu[cells[rise]] += np.minimum(m[rise], 1.0)                  # a second scan, that is, and no ray through it in between
         first = rise & ((uu[cells] >= 2) | (new & ~ob & ~deep[cells]))
         hh[cells[first]], vv[cells[first]], uu[cells[first]] = z[first], r2[first], 0.0
-        lower = ~new & (df <= -tol) & ~ob & (tt[cells] < t - 1.0)
+        lower = ~new & (df <= -tol) & ~ob
+        ee, bb = ev.ravel(), hb.ravel()
+        ee[cells[lower]] -= m[lower]
+        lower &= (tt[cells] < t - 1.0) & (ee[cells] <= 0)
+        bb[cells[lower]] = 0
         hh[cells[lower]], vv[cells[lower]] = z[lower], r2[lower]
         ss[cells] = t
         ob = cells[ob]
         tt[ob] = t
+        q = zr > 0.15
+        bb[ob] &= 0xFFFF                                             # (what has passed counts from the last hit on)
+        np.bitwise_or.at(bb, c[q], 1 << (np.floor(P[q, 2] * 10.0).astype(np.int64) & 15))
+        ee[ob] = np.minimum(np.maximum(ee[ob], 0.0) + 4.0 * np.minimum(np.bincount(c[zr > LOW], minlength=n)[ob], 3), 60.0)
         b = born.ravel()
         nb = ob[b[ob] < 0]
         b[nb] = t

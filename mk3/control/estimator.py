@@ -19,6 +19,7 @@ class Estimator:
     K_ODO, K_SIDE, K_NORMAL = 14.0, 6.0, 5.0      # 1/s: pull along the wheels' path, across it, off the ground
     SLIP = 0.10                                   # m/s of disagreement at which the odometry has lost half its weight
     K_FIX, KV_FIX, K_YAW = 0.25, 0.5, 0.2         # per localisation fix
+    JUMP = 0.08                                   # m
 
     def __init__(self):
         self.reset()
@@ -66,13 +67,13 @@ class Estimator:
             tf, pf, yf = z["fix"]
             old = min(self.hist, key=lambda h: abs(h[0] - tf))[1]
             e = pf - old
-            if np.abs(e).max() > 0.25:                     # lost: take it as it is
-                self.p += e
-            else:
-                self.p += self.K_FIX * e
-                self.v += self.KV_FIX * e * [1, 1, 1]
+            far = np.abs(e).max()
+            k = 1.0 if far > 0.25 else self.K_FIX          # lost: take it as it is
+            self.p += k * e
+            if far < self.JUMP:                            # (more is a new opinion about the place, not a speed)
+                self.v += self.KV_FIX * e
             for i, h in enumerate(self.hist):
-                self.hist[i] = (h[0], h[1] + self.K_FIX * e)
+                self.hist[i] = (h[0], h[1] + k * e)
             self.dyaw += self.K_YAW * math.atan2(math.sin(yf - yaw), math.cos(yf - yaw)) if abs(wz) < 0.5 else 0.0
         v = self.v
         return dict(lean=math.asin(max(-1.0, min(1.0, -R[2, 1]))), swing=math.atan2(-R[2, 0], R[2, 2]), pos=self.p.copy(), yaw=yaw,

@@ -570,6 +570,8 @@ class Drive:
     J_LAT, SHARE = 7.0, 0.6               # m/s^3: sideways acceleration builds up over half a period of roll on the tread (2.5 Hz), or it overshoots
     A_TURN = 3.0                          # m/s^2: braking in a turn (harder, the front tip gets more than 90 N sideways)
     STEEP, ACROSS = math.radians(14), math.radians(11)
+    JUMP, JUMP_YAW = 0.005, 0.003         # m, rad in one step that the speeds do not explain: the localisation changed its mind, the robot did not move
+    LEASH = 0.06                          # m: standing, it goes back by no more than that, whatever moved it or its map
 
     def __init__(self, wbc):
         self.c = wbc
@@ -580,7 +582,7 @@ class Drive:
         self.v = s["v"] if s else 0.0
         self.a = self.w = 0.0
         self.yaw = s["yaw"] if s else None
-        self.anchor, self.roll = None, 0.0
+        self.anchor, self.roll, self.last = None, 0.0, None
         self.slope = -s["pitch"] / 0.85 if s and min(s["qF"], s["qR"]) > 2.6 else 0.0
 
     def grip(self):
@@ -634,6 +636,15 @@ class Drive:
         """References for WBC.step. hold: stand still here."""
         if hold:
             v_cmd = w_cmd = 0.0
+        p, c, sn = np.array(s["pos"][:2]), math.cos(s["yaw"]), math.sin(s["yaw"])
+        if self.last is not None:                             # place and heading are held on the ground, not in the map
+            j = p - self.last[0] - dt * np.array([c * s["v"] - sn * s["vy"], sn * s["v"] + c * s["vy"]])
+            jy = math.remainder(s["yaw"] - self.last[1] - s["w"] * dt, 2 * math.pi)
+            if self.anchor is not None and np.abs(j).max() > self.JUMP:
+                self.anchor += j
+            if self.yaw is not None and abs(jy) > self.JUMP_YAW:
+                self.yaw += jy
+        self.last = p, s["yaw"]
         a = min(dt / 0.05, 1.0)
         self.roll += a * (s["roll"] + 0.25 * s["roll_rate"] - self.roll)
         # on a steep slope no turn that brings the robot further across it (it would tip over sideways)
@@ -674,10 +685,12 @@ class Drive:
         # hold: position error along the heading; while turning on the spot the other component comes round by itself
         if v_cmd == 0 and self.v == 0 and self.a == 0:
             if self.anchor is None and abs(s["v"]) < 0.05:
-                self.anchor = np.array(s["pos"][:2])
+                self.anchor = p.copy()
             if self.anchor is not None:
-                d = self.anchor - s["pos"][:2]
-                r.v += clamp(3.0 * (d[0] * math.cos(s["yaw"]) + d[1] * math.sin(s["yaw"])), -0.25, 0.25)
+                d = self.anchor - p
+                d *= min(1.0, self.LEASH / max(math.hypot(*d), 1e-6))
+                self.anchor = p + d
+                r.v += 3.0 * (d[0] * c + d[1] * sn)
         else:
             self.anchor = None
         return r

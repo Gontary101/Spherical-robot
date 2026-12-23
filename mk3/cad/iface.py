@@ -69,6 +69,10 @@ def keepouts():
     }
 
 
+# LC-M, every module in a landing: g along the radius with g sideways (one wheel, 0.22 m), g along the radius alone for 12 ms (level fall, both wheels); at every pitch of the body.
+# Factor 1.5 against yield for the battery, 1.15 for the rest: calc_modules.py
+LANDING_G = (31.0, 18.0, 37.0)
+
 # load cases every structural part is sized for (safety factor on yield >= 1.5, bolts by VDI-style slip/proof checks)
 M_ROBOT, CARGO = 35.7, 4.0                 # kg; LC1, LC3, LC7 with cargo: that is the normal state. Drops: calc_wheel.py (0.22 m, with cargo 0.20 m)
 LOADS = {

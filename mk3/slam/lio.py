@@ -107,7 +107,7 @@ class LIO:
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
         self.pulls, self.air, self.up_ = [], False, False
-        self.felt, self.rise = np.zeros((0, 3)), []
+        self.felt, self.rise, self.pull = np.zeros((0, 3)), [], np.zeros(2)
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
@@ -187,8 +187,12 @@ class LIO:
         why = "falls" if falls else "goes up or down without driving" if abs(z) - 0.35 * h > 0.12 else None
         if why:
             self.rise, self.felt = [], np.zeros((0, 3))
-            if self.key is not None and not (self.anew and self.t - self.anew[-1][0] < 0.5):
+            if self.key is not None and self._calm():
                 self.cut(why)
+
+    def _calm(self):
+        """Its speed is not known at first, neither after switching on nor after a cut: for a second the signs of a jump mean nothing."""
+        return self.t - max([self.t0] + [q[0] for q in self.anew[-1:]]) > 1.0
 
     def hands(self, up):
         """To be told by the low level with every scan: have the wheels carried nothing for 0.3 s or more? The way in the air belongs to no map, and the wheels say nothing about it."""
@@ -231,10 +235,12 @@ class LIO:
             self.bad = 0 if ok else self.bad + 1
             T1 = self._T() @ self._turn
             self.pulls = [q for q in self.pulls if q[0] > self.t - 1.0]
+            self.pull = np.linalg.norm(sum((np.array(q[1:]) for q in self.pulls), np.zeros((2, 3))), axis=1)
             if self.bad >= 10:                                     # it does not come back to the old map: driven on without sight, or carried with its eyes shut
                 self.cut("no scan fits")
-            elif self.pulls and (np.linalg.norm(sum(q[1] for q in self.pulls)) > 0.5 or np.linalg.norm(sum(q[2] for q in self.pulls)) > math.radians(10)):
+            elif self._calm() and (self.pull[0] > 0.5 or self.pull[1] > math.radians(10)):
                 self.cut("scans pull it away")
+            self._lifted(I, p0)
             ok |= self.key is None                                 # a new map from here, where IMU and wheels say it is
         if ok and (self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0):
             self._insert(c, T1)

@@ -59,9 +59,11 @@ def sweep(V, F, B, R, arc, DX, DY, maxit, tol):
 
 
 @njit(cache=True)
-def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, t, step, rmax, gap):
+def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, hb, ev, t, step, rmax, gap):
     """Walk the rays o -> E over the grid. Marks cells crossed at body height (free = t; thru: at which heights, one bit
-    per 0.1 m, over again every 1.6 m), clears pending rises (up) and returns the cells whose stored height stands in the way of a ray although nothing was hit there for 0.45 s."""
+    per 0.1 m, over again every 1.6 m), clears pending rises (up) and returns the cells whose stored height stands in the way of a ray although nothing
+    was hit there for 0.45 s. The leg of a chair fills a third of its cell, and beneath a table there is air: a tall thing is gone only when more
+    rays have passed than its returns weigh (ev), at every height at which it was hit (hb: these heights, and from bit 16 on those passed since)."""
     out = np.empty(4096, np.int64)
     k = 0
     for r in range(len(E)):
@@ -86,6 +88,12 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, t, step, rmax,
                 thru[i, j] |= 1 << (int(np.floor(z * 10.0)) & 15)
             if h[i, j] - z > 0.05:                                    # false for unknown cells (nan)
                 up[i, j] = 0.0
+                was = hb[i, j] & 0xFFFF
+                if was and h[i, j] - g[i // tile, j // tile] > 0.30:
+                    hb[i, j] |= 1 << (16 + (int(np.floor(z * 10.0)) & 15))
+                    ev[i, j] -= 1.0
+                    if ev[i, j] > 0 or was & ~(hb[i, j] >> 16) and ev[i, j] > -40:
+                        continue
                 if hit[i, j] < t - 0.45 and k < 4096:
                     out[k] = i * n + j
                     k += 1

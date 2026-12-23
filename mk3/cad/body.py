@@ -69,6 +69,9 @@ def pxz(r, deg):
     return r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg))
 
 
+RHO["peek"] = 1.32e-6
+
+
 class Kit:
     """Collects the module. `both` adds a part and its C2 copy, `screw2` a joint and its copy (member names: {s} is F/R or L/R)."""
     def __init__(self):
@@ -455,7 +458,7 @@ def packs(k):
     k.both("bms", box(-61.5, 61.5, 70, 135, *Z_BMS), "LR", render="alu", mass=0.19, kind="cots")
     k.both("pack_fuse", box(62.6, 74.4, 75, 116, -144, -136.2), "LR", render="polycarb", mass=0.012, kind="cots")
     for a, b, how in (("holder_in", "cells", "press fit pockets"), ("holder_out", "cells", "press fit pockets"), ("strips_in", "cell_ends", "spot welded"), ("strips_out", "cell_ends", "spot welded"),
-                      ("bms", "pack_frame", "bonded with thermal silicone"), ("pack_fuse", "pack_frame", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
+                      ("holder_in", "pack_frame", "gap filled with 2K polyurethane"), ("holder_out", "pack_frame", "gap filled with 2K polyurethane"), ("bms", "pack_frame", "bonded with thermal silicone"), ("pack_fuse", "pack_frame", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
                       ("cells", "pack_floor", "gap filled with neutral silicone"), ("strips_in", "pack_floor", "gap filled with neutral silicone")):
         k.link2(a + "_{s}", b + "_{s}", how, "LR")
     k.link2("pack_frame_{s}", "pack_floor_{s}", "bonded with 2K polyurethane, all around", "LR")
@@ -1792,8 +1795,8 @@ def build():
 
 
 def _pack(s):
-    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse")]
-    return lambda n: n in own or n.startswith(f"pack_m3_{s}")
+    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse", "pack_liner0", "pack_liner1")]
+    return lambda n: n in own
 
 
 def _comp(n):

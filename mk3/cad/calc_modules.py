@@ -1,0 +1,205 @@
+"""
+Every part or group above 50 g in a hard landing (LC-M in iface.py): what holds it, the load, the lowest factor.
+    python3 mk3/cad/calc_modules.py            # needs pypardiso; exits non-zero if something is below its factor or without a line
+"""
+import math
+import re
+import sys
+import tempfile
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.optimize import nnls
+
+import body as B
+import calc_drop as D
+from base import *
+
+G = 9.81
+MAT = {"al": (69e3, .33, 276.0), "al5052": (70e3, .33, 193.0), "al7075": (71.7e3, .33, 503.0), "steel": (205e3, .29, 235.0),          # E, nu, yield, MPa
+       "pa12": (1650.0, .39, 45.0), "pa12fr": (1600.0, .39, 42.0), "pcabs": (1200.0, .37, 30.0), "pc": (2300.0, .37, 62.0), "g10": (18e3, .15, 250.0), "peek": (3700.0, .4, 98.0)}
+PITCH = range(0, 360, 15)
+
+
+def cases():
+    """Accelerations (g) in the axes of the body: along the radius at every pitch with +- the part sideways, and the level fall."""
+    r, s, level = I_LCM
+    for a in PITCH:
+        u = np.array([math.cos(math.radians(a)), 0, math.sin(math.radians(a))])
+        for v in (r * u + (0, s, 0), r * u - (0, s, 0), level * u):
+            yield a, v
+
+
+I_LCM = B.I.LANDING_G
+
+
+class Solid:
+    """Pieces {name: (shape, material)} grown together where they touch. held(x, y, z): fixed nodes; loads are added with add(), solved at once."""
+    def __init__(self, pieces, held, h, fine=()):
+        with tempfile.TemporaryDirectory(prefix="mod_") as tmp:
+            X, T, own = D.mesh({n: s for n, (s, _) in pieces.items()}, tmp, h, fine)
+        T = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
+        self.X, self.T, self.own, self.names, self.mat = X, T, own, list(pieces), [m for _, m in pieces.values()]
+        self.el = {n: T[own == k] for k, n in enumerate(self.names)}
+        self.C = [self.elast(m) for m in self.mat]
+        self.held = np.flatnonzero(held(*X.T) & np.isin(np.arange(len(X)), T))
+        fix = np.zeros(3 * len(X), bool)
+        fix[(3 * self.held[:, None] + np.arange(3)).ravel()] = True
+        self.free, new = np.flatnonzero(~fix), np.full(3 * len(X), -1)
+        new[self.free] = np.arange(len(self.free))
+        K = sp.csr_matrix((len(self.free),) * 2)
+        for k, C in enumerate(self.C):
+            for q in np.array_split(T[own == k], max(1, (own == k).sum() // 40000)):
+                e = 0
+                for L in D.GAUSS:
+                    H, J = D.strain(X, q, L)
+                    e = e + np.einsum("eki,kl,elj,e->eij", H, C, H, J / 24, optimize=True)
+                dof = new[(3 * q[:, :, None] + np.arange(3)).reshape(len(q), 30)]
+                i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
+                m = (i >= 0) & (j >= i)
+                K = K + sp.coo_matrix((e.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
+        self.K, self.F = K, []
+
+    @staticmethod
+    def elast(m):
+        E, nu, _ = MAT[m]
+        C = np.zeros((6, 6))
+        C[:3, :3] = E / (1 + nu) / (1 - 2 * nu) * (nu * np.ones((3, 3)) + (1 - 2 * nu) * np.eye(3))
+        C[3:, 3:] = np.eye(3) * E / 2 / (1 + nu)
+        return C
+
+    def add(self, w, f):
+        """Force f (N) shared out over the nodes with the weights w; -> its number"""
+        self.F.append((w / w.sum())[:, None] * np.asarray(f, float))
+        return len(self.F) - 1
+
+    def weights(self, *names):
+        return sum(D.body_weights(self.X, self.el[n]) for n in names)
+
+    def solve(self):
+        from pypardiso import PyPardisoSolver
+        R = np.stack([f.ravel() for f in self.F], 1)
+        U = np.zeros_like(R)
+        s = PyPardisoSolver(mtype=2)
+        U[self.free] = s.solve(self.K, np.asfortranarray(R[self.free]))
+        s.free_memory(everything=True)
+        self.K, self.U = None, U.reshape(len(self.X), 3, -1)
+
+    def rest(self, W, pads):
+        """Adds to every column of W the forces of the loads pads (1 N each, pushing the piece off its support) that keep these places from sinking in."""
+        q = np.stack([self.F[p].ravel() for p in pads])
+        P = q @ self.U.reshape(-1, self.U.shape[2])                 # how far each place moves off, per load
+        L = np.linalg.cholesky((P[:, pads] + P[:, pads].T) / 2 + 1e-12 * np.eye(len(pads)))
+        for w in W.T:
+            w[pads] = nnls(L.T, -np.linalg.solve(L, P @ w), maxiter=5000)[0]
+        return W
+
+    def stress(self, name, W):
+        T, C = self.el[name], self.C[self.names.index(name)]
+        u, out = (self.U[T] @ W).reshape(len(T), 30, -1), 0
+        for L in D.GAUSS:
+            s = np.einsum("ij,ejk,ekw->eiw", C, D.strain(self.X, T, L)[0], u, optimize=True)
+            out = np.maximum(out, np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1)))
+        return out
+
+    def reaction(self, near, W):
+        """Force (3 x cases) that the held nodes with near(x, y, z) give to the body."""
+        n, f = self.held[near(*self.X[self.held].T)], 0
+        for k, C in enumerate(self.C):
+            T = self.T[(self.own == k) & np.isin(self.T, n).any(1)]
+            if len(T):
+                u, m = (self.U[T] @ W).reshape(len(T), 30, -1), np.isin(T, n)
+                for L in D.GAUSS:
+                    H, J = D.strain(self.X, T, L)
+                    g = np.einsum("eji,jk,ekl,elw,e->eiw", H, C, H, u, J / 24, optimize=True).reshape(len(T), 10, 3, -1)
+                    f = f + np.einsum("enkw,en->kw", g, m)
+        return f
+
+
+def pack():
+    """Battery: floor, housing and window grown together, the holders as plates that carry the cells, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
+    P = {p.name: p.shape for p in B_PARTS()}
+    ol, y0, yt = B.pack_outline, B.YO, 141.3
+    slab = lambda y: solid(B.prism(ol(1.6), y, y + 5).cut(box(-300, 300, y - 1, y + 6, -145.0, 0), *[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))]))
+    a, b, Y = yt - 5.3, yt - 2.2, B.Y_CELL
+    q = lambda c, r, u, v: cyl(r, (c[0], u, c[1]), (c[0], v, c[1]))
+    pc = {"floor": (P["pack_floor_L"], "g10"), "frame": (P["pack_frame_L"], "pa12fr"), "window": (P["pack_window_L"], "pc"), "holder_in": (slab(Y - 1), "pcabs"), "holder_out": (slab(Y + B.CELL["h"] - 4), "pcabs")}
+    for i, c in enumerate(map(B.thru, (1, -1))):
+        pc[f"post{i}"] = solid(q(c, 3.5, y0, a).fuse(q(c, 3.75, y0, y0 + B.T_G10)).clean()), "al7075"          # gaps of 0.2 mm closed
+        pc[f"liner{i}"] = solid(q(c, 4.5, y0 + B.T_G10, b).fuse(q(c, 7.2, b, yt)).cut(q(c, 3.5, y0, a))), "peek"
+    th, lg = [B.thru(s) for s in (1, -1)], [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in B.LUG]
+    at = lambda x, z, c: np.min([np.hypot(x - u, z - v) for u, v in c], axis=0)
+    held = lambda x, y, z: (abs(y - y0) < .01) & (at(x, z, th) < 3.51) | (abs(y - y0 - B.H_LUG) < .01) & (at(x, z, lg) < 4.51)
+    return pc, held, th, lg
+
+
+def B_PARTS():
+    k = B.Kit()
+    B.packs(k)
+    J = [j for j in k.J if j.name.startswith("pack_") and "_L" in j.name and "plate_L" not in j.members]
+    parts = {p.name: p for p in k.P if p.name.endswith("_L")}
+    for j in k.J:                                                   # the holes of the screws
+        if j.name.startswith("pack_m4_L"):
+            x, z = j.seat[0], j.seat[2]
+            for n in ("pack_frame_L", "pack_floor_L"):
+                parts[n].shape = solid(parts[n].shape.cut(cyl(2.25, (x, 60, z), (x, 80, z))))
+    return parts.values()
+
+
+def battery(h=7.0):
+    pc, held, th, lg = pack()
+    S_ = Solid(pc, held, h)
+    X, y0 = S_.X, B.YO
+    print(f"battery pack: {len(X)} nodes, volumes " + ", ".join(f"{n} {D.volumes(X, t).sum() / 1e3:.0f}" for n, t in S_.el.items()) + " cm3", flush=True)
+    m = {"cells": 39 * B.CELL["m"] + .06, "bms": .19 + .024, "floor": .054, "frame": .111, "window": .047, "holders": .086}
+    hi, ho = S_.weights("holder_in"), S_.weights("holder_out")
+    hi, ho = hi / hi.sum(), ho / ho.sum()
+    rest = sum(S_.weights(n) / S_.weights(n).sum() * m[n] for n in ("floor", "frame", "window"))
+    fr = S_.weights("frame")
+    fr = np.where((abs(X[:, 0]) < 62) & (X[:, 2] > -137), fr, 0)    # flat wall that the BMS is bonded to
+    fr = fr / fr.sum() * m["bms"]
+    M = sum(m.values())
+    c = m["cells"] + m["holders"]
+    k = [S_.add(rest + fr + c * (hi + ho) / 2, G * M * e) for e in np.eye(3)[[0, 2]]]
+    out = S_.add(rest + fr + c * ho, (0, G * M, 0))
+    into = S_.add(rest + fr + c * hi, (0, -G * M, 0))
+    fl = np.unique(S_.el["floor"])
+    fl = fl[abs(X[fl, 1] - y0) < .01]
+    pl, r = B.side_plate(), B.pack_outline(3.0)
+    at = [(x, z) for x in np.arange(-168, 169, 14.0) for z in np.arange(-178, -100, 11.0) if pl.isInside(Vector(x, 62.5, z)) and r.isInside(Vector(x, .5, z)) and min(np.hypot(x - u, z - v) for u, v in th + lg) > 9]
+    pads = []
+    for x, z in at:                                                 # where the plate lies behind the floor
+        i = fl[np.argsort(np.hypot(X[fl, 0] - x, X[fl, 2] - z))[:5]]
+        w = np.zeros(len(X))
+        w[i] = 1
+        pads.append(S_.add(w, (0, 1, 0)))
+    S_.solve()
+    C = [(a, v) for a, v in cases()]
+    W = np.zeros((len(S_.F), len(C)))
+    for i, (a, v) in enumerate(C):
+        W[k[0], i], W[k[1], i], W[out, i], W[into, i] = v[0], v[2], max(v[1], 0), max(-v[1], 0)
+    W = S_.rest(W, pads)
+    lab = lambda i: f"{np.linalg.norm(C[i][1][[0, 2]]):.0f} g at {C[i][0]} deg, {C[i][1][1]:+.0f} g sideways"
+    d = np.hypot(X[S_.T[:, :4]].mean(1)[:, 0][:, None] - np.array([p[0] for p in th + lg]), X[S_.T[:, :4]].mean(1)[:, 2][:, None] - np.array([p[1] for p in th + lg])).min(1)
+    for n in S_.names:
+        s = S_.stress(n, W)
+        dd = d[S_.own == S_.names.index(n)]
+        if n in ("floor", "frame"):
+            s = s[dd > 6.0]
+        e, i = np.unravel_index(s.argmax(), s.shape)
+        T = S_.el[n][dd > 6.0] if n in ("floor", "frame") else S_.el[n]
+        y = MAT[S_.mat[S_.names.index(n)]][2]
+        print(f"   {n:11s}{s[e, i]:7.1f} MPa of {y:.0f} at {X[T[e, :4]].mean(0).round(0).astype(int).tolist()}, {lab(i)}   SF {y / s[e, i]:.2f}")
+    t = np.unique(S_.el["window"])
+    dy = S_.U[t, 1] @ W
+    i = dy.max(0).argmax()
+    print(f"   window moves out by {dy.max():.2f} mm, {lab(i)}; everything at most {np.linalg.norm(np.einsum('ndk,kw->ndw', S_.U, W), axis=1).max():.2f} mm")
+    for q, c in [("post", c) for c in th] + [("lug", c) for c in lg]:
+        f = S_.reaction(lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 5, W)
+        a, p = np.hypot(f[0], f[2]), -f[1]
+        print(f"   {q} {np.round(c, 0)}: across {a.max():.0f} N ({lab(a.argmax())}), pull {p.max():.0f} N ({lab(p.argmax())})")
+    return S_, W
+
+
+if __name__ == "__main__":
+    battery(float(sys.argv[1]) if sys.argv[1:] else 7.0)
