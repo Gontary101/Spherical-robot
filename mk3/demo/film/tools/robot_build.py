@@ -61,6 +61,11 @@ def ease(x, a=0.0, b=1.0): x = np.clip((np.asarray(x, float) - a) / (b - a), 0, 
 def go(x): """Starts softly, then runs."""; x = np.clip(x, 0, None); return np.where(x < .5, x * x, x - .25)
 
 
+def along(x, k, s, stop):
+    """How far along its line: runs on beyond the end of the line (x = s) while the curve to the floor takes over; stop: slows down there, because the floor is near."""
+    return np.where(x > s, go(k * s) + k * .06 * (1 - np.exp(-(x - s) / .06)), go(k * x)) if stop else go(k * x)
+
+
 def quat(R):
     """Rotation matrix -> (w, x, y, z)"""
     K = np.array([[R[0][0] - R[1][1] - R[2][2], 0, 0, 0], [R[0][1] + R[1][0], R[1][1] - R[0][0] - R[2][2], 0, 0], [R[0][2] + R[2][0], R[1][2] + R[2][1], R[2][2] - R[0][0] - R[1][1], 0], [R[2][1] - R[1][2], R[0][2] - R[2][0], R[1][0] - R[0][1], R[0][0] + R[1][1] + R[2][2]]]) / 3
@@ -82,7 +87,7 @@ def slerp(a, b, x):
 def frame(plan, u, r):
     """Where the middle of a unit's axes is at the moments r: robot, then every unit on the way to it."""
     if u == "robot": return np.outer(plan["z0"] + (LIFT - plan["z0"]) * ease(r, *RISE), [0, 0, 1.0])
-    m = plan["units"][u]; x = np.clip((r - m["t"]) / m["T"], 0, 1); S = ease(x, .3, 1); return (1 - S)[:, None] * (frame(plan, m["in"], r) + np.outer(m["L"] * go(2 * x) / float(go(.6)), m["dir"])) + S[:, None] * np.array(m["at"]) + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0]))
+    m = plan["units"][u]; x = np.clip((r - m["t"]) / m["T"], 0, 1); S = ease(x, .3, 1); g = along(x, 2.0, .3, m.get("stop")); return (1 - S)[:, None] * (frame(plan, m["in"], r) + np.outer(m["L"] * g / float(go(.6)), m["dir"])) + S[:, None] * np.array(m["at"]) + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0]))
 
 
 def arms(plan, body, r):
@@ -101,7 +106,7 @@ def pose(plan, n, r):
         else: p0, q0 = np.zeros((len(r), 3)), one
     if "t" not in m: return p0 + F, q0, np.zeros(len(r))
     if m.get("lay"): return p0 + F, q0, np.clip((r - m["t"]) / m["T"], 0, 1)                   # a cable is laid along its way in the robot: this share of its length still lies on the floor
-    c = np.array(m["mid"]); x = np.clip((r - m["t"]) / m["T"], 0, 1); S, V = ease(x, m["s"], .84), ease(x, m["s"], .8); s = m["L"] * go(m["k"] * x); d = np.tile(m["dir"], (len(r), 1)); d = qrot(q0, d) if "on" in m else d      # middle of the piece: along its line, over into the fall on its place
+    c = np.array(m["mid"]); x = np.clip((r - m["t"]) / m["T"], 0, 1); S, V = ease(x, m["s"], .84), ease(x, m["s"], .8); s = m["L"] * along(x, m["k"], m["s"], m.get("stop")); d = np.tile(m["dir"], (len(r), 1)); d = qrot(q0, d) if "on" in m else d      # middle of the piece: along its line, over into the fall on its place
     h = p0 + qrot(q0, np.tile(c, (len(r), 1))) + F + s[:, None] * d + (np.outer(np.array(m["first"][1]) * ease(x, 0, m["s"] / 2), m["first"][0]) if m.get("first") else 0); f = np.array(m["floor"]) + np.outer(m["H"] * (1 - ease(x, m["s"], 1)) ** 1.0, [0, 0, 1.0])
     p = (1 - S)[:, None] * h + S[:, None] * f + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0])); q = slerp(q0, np.array(m["q"]), V)
     if m.get("pitch"): w = -2 * np.pi * np.minimum(s, m["thread"]) / m["pitch"] * m["turn"]; ax = np.array(m["axis"]); q = qmul(q, np.concatenate([np.cos(w / 2)[:, None], np.sin(w / 2)[:, None] * ax], 1))
@@ -277,7 +282,7 @@ class Build:
 
 class World:
     """Where every body is at every moment (steps of DT), and whether a new way is free."""
-    def __init__(self, B, T=16.0):
+    def __init__(self, B, T=20.0):
         self.B, self.r = B, np.arange(0, T, DT); self.N = list(B.tri); self.i = {n: k for k, n in enumerate(self.N)}; K = len(self.r); self.p, self.q, self.c = np.zeros((len(self.N), K, 3), np.float32), np.zeros((len(self.N), K, 4), np.float32), np.zeros((len(self.N), K, 3), np.float32)
         self.rad = np.array([B.rad[n] for n in self.N]); self.obj = {}; self.lo, self.hi = (np.array([getattr(B.tri[n], k)((0, 1)) for n in self.N]) for k in ("min", "max"))
         for n in self.N: self.put(n)
@@ -352,10 +357,11 @@ def schedule(B, free=False):
         if m["how"] == "lay": p.update(lay=1, T=round(.12 + .3 * float(np.linalg.norm(np.diff(B.wire[n][0], axis=0), axis=1).sum()), 3)); return
         R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h = 2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3]; on = "on" in p
         if n not in lines: lines.clear(); lines[n] = past(B.hull(n), [B.hull(p["on"])], d) if on else past(corners(n), [corners(q) for q in members(u) if q != n and at_[u][q] > at_[u][n]], d)
-        L = lines[n] + (.012 if screw else .02) + (.05 * (c // 9) if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
+        L = lines[n] + (.012 if screw else .02) + (min(.15, B.rad[n]) + .05 * (c // 9) if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
         p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3)), 4))
         base = pose(plan, p["on"], t) if on else None; mid = frame(plan, u, np.array([t]))[0]; at = B.mid[n] + d * L + mid if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v))
         p.update(T=round(.62 + .3 * far + L / 1.6, 3), H=round(min(.6, h * (.18 + .25 * far)), 3), by=[0, 0, 0] if not c else round_(c, d if base is None else qrot(base[1], d[None])[0], at, mid, v, far))
+        if u != "robot" and d[2] < -.3 and not on: p["stop"] = 1        # the floor is near: it slows down at the end of its line
         if m.get("first"): p["first"] = [m["first"][0], m["first"][1] / 1e3]
         if m["how"] == "screw": j = B.J["joints"].get(re.sub("_(nut|washer|nwasher)$", "", n), {}); x = pit(j.get("d", 4)); p.update(axis=d.tolist(), turn=1, pitch=x, thread=round(max(1, round(min(float(np.ptp(B.hull(n) @ d)), 2 * j.get("d", 4) / 1e3) / x)) * x, 6))      # whole turns
 
@@ -393,12 +399,13 @@ def schedule(B, free=False):
     def unit(n, u, m, t):
         """A whole unit goes to hover over the floor places of its parts."""
         M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if q in F], 0); d = np.array(m["dir"], float); d /= np.linalg.norm(d); T = np.concatenate([out(q) for q in M]); box = T.min((0, 1)), T.max((0, 1)); mid = (box[0] + box[1]) / 2; at = np.array([at[0], at[1], 0]) - mid * [1, 1, 0] 
-        low = [past(corners(q), [corners(o) for o in M if at_[n][o] > at_[n][q]], np.array(k["dir"]) / np.linalg.norm(k["dir"])) * -k["dir"][2] / np.linalg.norm(k["dir"]) - corners(q)[:, 2].min() for q, k in B.items(n) if q in P and k["how"] != "lay" and k["dir"][2] < -.3]; at = at + [0, 0, max([HOVER - box[0][2]] + [x + .08 for x in low])]      # high enough for what comes out at the bottom
+        out_ = lambda q: np.concatenate([corners(x) for x in (members(q) if B.Q.get(q) else [q])]); down = [(q, -k["dir"][2] / np.linalg.norm(k["dir"]), np.array(k["dir"]) / np.linalg.norm(k["dir"])) for q, k in B.items(n) if k["how"] != "lay" and k["dir"][2] < -.3]; nr = lambda q: at_[n][members(q)[0] if B.Q.get(q) else q]
+        low = [1.4 * past(out_(q), [corners(o) for o in M if at_[n][o] > nr(q)], d2) * z - out_(q)[:, 2].min() for q, z, d2 in down]; at = at + [0, 0, max([HOVER - box[0][2]] + [x + .08 for x in low])]      # high enough for what comes out at the bottom
         for q in M: P[q]["in"] = n
         v = np.concatenate([corners(q) for q in M]); L = past(v, [corners(q) for q in members(u) if at_[u][q] > at_[u][M[0]]], d) + .03; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); model = None if free else B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = None if free else np.array([q in set(M) for q in W.N])[:, None]
 
         def put(t, c):
-            g = at + [.12 * (c // 3 % 3 - 1) * (c > 2), 0, .15 * (c % 3)]; f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist())
+            g = at + [.12 * (c // 3 % 3 - 1) * (c > 2), 0, .15 * (c % 3)]; f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
             if c: a = f + mid + d * L; w = g + mid - a; U[n]["by"] = round_(c, d, a, f, w, float(np.linalg.norm(w)))
 
         def test(): p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); ks, free_ = way(n, U[n], .3); return W.hits(model, box, p + mid, rad, p, q, ks, own | free_)

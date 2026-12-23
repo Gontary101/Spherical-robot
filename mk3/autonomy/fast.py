@@ -141,13 +141,15 @@ def through_floor(o, E, cx, cy, cell, h, hb, deep=0.08, tol=0.04):
 
 
 @njit(cache=True)
-def seen_through(o, E, D, cx, cy, cell, h0, own, hb, votes, S, t_hole, t, rays, deep=0.08, tol=0.04, last=3.0, sure=24.0):
+def seen_through(o, E, D, cx, cy, cell, h0, own, hb, votes, S, t_hole, t, rays, deep=0.08, tol=0.04, last=3.0, sure=24.0, new=16.0):
     """The other way round: a return from below the floor has gone through the floor where it crossed its height. Is the floor gone (a lid, a lift), or was
     it a mirror (a puddle, polish) or dust? Over a hole ALL rays that should end on the floor go through; from a wet floor some come back from it, and
     from still water most do not come back at all. S, for the 5 x 5 cells round each: 2 x (gone through) - 2 x (came back from the floor; the
     cameras count too) - (expected there from the LiDAR's `rays` per scan), never below 0: it rises over a hole and falls as long as fewer than half go through.
     From `sure` on the floor there is out of the map, and round it every cell that no ray came back from and that two went through or under.
-    Returns: the cells to take out; which returns came through floor that still counts as there: they must not get into the map as low ground."""
+    The same where nothing is known yet: lower ground behind an edge gets ALL rays that cross the height of the floor there; a few from below are a mirror.
+    Until then that ground is unknown, and unknown ground is not driven on.
+    Returns: the cells to take out; which returns must not get into the map as low ground yet."""
     n, m = h0.shape
     h = h0.copy()                                                   # with what this very scan shows at the height the robot stands on: `own`
     for Q in (E, D):
@@ -156,12 +158,6 @@ def seen_through(o, E, D, cx, cy, cell, h0, own, hb, votes, S, t_hole, t, rays, 
             if 0 <= i < n and 0 <= j < m and h[i, j] != h[i, j] and abs(Q[r, 2] - own) < 0.06:
                 h[i, j] = own
     came, went = np.zeros((n, m), np.float32), np.zeros((n, m), np.float32)
-    for Q in (E, D):
-        for r in range(len(Q)):
-            i, j = int((Q[r, 1] - cy) / cell), int((Q[r, 0] - cx) / cell)
-            if 0 <= i < n and 0 <= j < m and abs(h[i, j] - Q[r, 2]) < tol and not hb[i, j] & 0xFFFF:
-                votes[i, j] = -1.0                                  # the floor is there
-                came[i, j] += 1.0
     at, F = np.full(len(E), -1), np.zeros(len(E))
     lo_i, hi_i, lo_j, hi_j = n, 0, m, 0
     for r in range(len(E)):
@@ -185,31 +181,21 @@ def seen_through(o, E, D, cx, cy, cell, h0, own, hb, votes, S, t_hole, t, rays, 
         i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
         if i < 2 or j < 2 or i >= n - 2 or j >= m - 2:
             continue
-        if not (abs(h[i, j] - f) < 0.05 and not hb[i, j] & 0xFFFF):
-            k = 0
-            if h[i, j] != h[i, j] and t_hole[i, j] <= t - last:     # a gap in the floor, or lower ground behind an edge?
-                for u in range(i - 2, i + 3):
-                    for v in range(j - 2, j + 3):
-                        k += abs(h[u, v] - f) < 0.05
-            if k < 13 and not (h[i, j] != h[i, j] and t_hole[i, j] > t - last):
-                ok, s = False, q * L                                # nothing known there; but if it runs under floor further on, that contradicts it as well
-                while s < L and not ok:
-                    q = s / L
-                    i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
-                    s += 0.5 * cell
-                    if i < 2 or j < 2 or i >= n - 2 or j >= m - 2:
-                        break
-                    ok = abs(h[i, j] - f) < 0.05 and not hb[i, j] & 0xFFFF and o[2] + dz * q < h[i, j] - deep
-                if not ok:
-                    continue
         at[r], F[r] = i * m + j, f
         went[i, j] += 1.0
         lo_i, hi_i, lo_j, hi_j = min(lo_i, i), max(hi_i, i), min(lo_j, j), max(hi_j, j)
+    for k, Q in enumerate((E, D)):
+        for r in range(len(Q)):
+            i, j = int((Q[r, 1] - cy) / cell), int((Q[r, 0] - cx) / cell)
+            if 0 <= i < n and 0 <= j < m and abs(h[i, j] - Q[r, 2]) < tol and not hb[i, j] & 0xFFFF:
+                votes[i, j] = -1.0                                  # the floor is there
+                if at[r] < 0 if k == 0 else Q[r, 2] > own - deep:   # (not the lower ground itself)
+                    came[i, j] += 1.0
     for i in range(2, n - 2):
         for j in range(2, m - 2):
             if S[i, j] > 0.0:
                 lo_i, hi_i, lo_j, hi_j = min(lo_i, i), max(hi_i, i), min(lo_j, j), max(hi_j, j)
-    A = np.zeros((n, m), np.bool_)
+    A = np.zeros((n, m), np.int8)
     H = 0.0
     for i in range(max(lo_i - 2, 2), min(hi_i + 3, n - 2)):
         for j in range(max(lo_j - 2, 2), min(hi_j + 3, m - 2)):
@@ -225,7 +211,7 @@ def seen_through(o, E, D, cx, cy, cell, h0, own, hb, votes, S, t_hole, t, rays, 
             d = max((x * x + y * y) ** 0.5, 0.1)
             e = rays * 25 * cell * cell * H / (1.03 * 2 * np.pi * d * (d * d + H * H)) if d > 0.78 * H else 0.0
             S[i, j] = min(max(S[i, j] + 2 * b - 2 * a - e, 0.0), 2 * sure)
-            A[i, j] = S[i, j] >= sure
+            A[i, j] = 2 if S[i, j] >= sure else int(S[i, j] >= new)
     out = np.empty(4096, np.int64)
     c = 0
     held = np.zeros(len(E), np.bool_)
@@ -233,10 +219,10 @@ def seen_through(o, E, D, cx, cy, cell, h0, own, hb, votes, S, t_hole, t, rays, 
         if at[r] < 0:
             continue
         i, j, f = at[r] // m, at[r] % m, F[r]
-        near = t_hole[i, j] > t - last
+        near, k = t_hole[i, j] > t - last, 1 + int(h[i, j] == h[i, j])
         for u in range(max(i - 3, 0), min(i + 4, n)):
             for v in range(max(j - 3, 0), min(j + 4, m)):
-                near |= A[u, v]
+                near |= A[u, v] >= k
         if not near:
             held[r] = True
             continue

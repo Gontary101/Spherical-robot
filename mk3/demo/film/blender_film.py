@@ -209,10 +209,10 @@ class Actors:
             e = bpy.data.objects.new("B_" + b, None); self.col.objects.link(e); key_pose(e, self.k, *self.body_track(P)); self.bodies[b] = e
         m = bpy.data.objects.new("B_mast", None); self.col.objects.link(m); m.parent = self.bodies["base"]
         z = np.interp(self.t * r["hz"], np.arange(len(r["mast"])), r["mast"]); add = channels(m); add("location", 2, self.k, z); self.bodies["mast"] = m
-        self.meta, self.parts = RM.load(ROBOT, self.col, film=MERGE and self.s.get("explode") is None)
+        self.meta, self.parts = RM.load(ROBOT, self.col, film=MERGE and self.s.get("explode") is None, tips=[b[:-1] for b in self.bodies if b.startswith("tip") and b.endswith("i")] if self.s.get("explode") is None and not {"until", "hide"} & set(self.s.get("show") or ()) else ())
         if self.s.get("explode") is not None: self.single_screws()
         for name, o in self.parts.items():
-            d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and b.startswith("tip") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
+            d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and "#" not in name and b.startswith("tip") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix(); self.meta[name] = d = dict(d, body=b)      # verify.py looks at pairs of different bodies
             o.matrix_basis = Matrix.Translation(-h) @ o.matrix_basis; o["rest"] = tuple(o.location)
             o.pass_index = 1 + self.rigid.index(b) if b in self.rigid and self.s.get("explode") is None else 0
             if self.s.get("explode") is not None:

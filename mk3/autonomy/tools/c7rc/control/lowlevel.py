@@ -343,7 +343,7 @@ class LowLevel:
         v_go = v_cmd * d
         if v_go > 0:
             v_cmd = d * min(v_go, math.sqrt(2 * 1.0 * no))
-        if no < 9 and foot.wall > 0.6:                         # to brake it needs its tips on the ground
+        if v_go > abs(v_cmd) and foot.wall > 0.6:              # to brake it needs its tips on the ground
             foot.up = [False, False]
         back = foot.dist is not None and d < 0 and v_cmd < -0.01 and foot.dist < 0.55      # it climbs front first only
         shut = foot.sure > 0.5 and foot.wall < (0.3 if foot.dist is None else foot.dist) + 0.3        # the next edge is that one

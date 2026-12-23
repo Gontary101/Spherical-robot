@@ -481,6 +481,12 @@ LIFT = .22                                                       # m: the whole 
 def moves(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
 
 
+def inner(N, t):
+    """An omni tip has two wheels side by side that turn each for itself: its parts are called ..0 and ..1, "tipR" and "tipRi" in a recording. The CAD puts the screws of both into one node: those beyond y (m)
+    on this side (+1, -1) belong to wheel 1. N: nodes of robot.json, t: "tipF" or "tipR"."""
+    y = [np.mean([d["centre"][1] for n, d in N.items() if d["body"] == t and n.endswith(k)]) for k in "01"]; return (y[0] + y[1]) / 2, np.sign(y[1] - y[0])
+
+
 def pieces(tri):
     """A merged mesh (n triangles x 3 corners x 3) taken into its single bodies: [(middle, numbers of its triangles)], sorted by place.
     A screw that ends flush with its press nut shares corners with it: the two follow each other in the file and each is closed by itself."""

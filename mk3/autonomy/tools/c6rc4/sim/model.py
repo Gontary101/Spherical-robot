@@ -441,8 +441,10 @@ MAST = dict(M=0.5, V=0.049, UP=S.MAST_TRAVEL * MM, GEOM='<geom name="mast" type=
 
 def arm_shapes():
     """What of one arm can meet the other one while they pass, in convex pieces by the CAD (arm_shapes.json, made by bench/tools/clearance.py): meshes, geoms of
-    an arm, contact pairs. They touch nothing but the other arm: with the ground it is the simpler arm and the tips' wheels that count. Every other pair of
-    moving groups: see clearance.py, none can meet at any angle its joints allow."""
+    an arm, contact pairs. They touch the other arm and the mast (its head stands in both arms' way between 0.36 and 0.9 rad as soon as it is 20 mm up),
+    nothing else: with the ground it is the simpler arm and the tips' wheels that count. No other pair of moving groups can meet at any angle its joints allow
+    (clearance.py: arms and tips to the frame at least 1 mm, to the wheels 9; the wheels to the frame, the mast to the frame 1; the drawers and the rear bay open only
+    while it stands). What touches there are joints, stops, detents and the mast's rack on its pinion."""
     q = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "arm_shapes.json")))
     hull, tip = ("hub", "tube", "strip", "boss"), (S.ARM_L * MM * math.cos(math.radians(S.STOW_DEG)), S.ARM_L * MM * math.sin(math.radians(S.STOW_DEG)))
     f, r = q["round"], q["round_R"]                             # (y from, y to, radius) of the wheels on each side and of what lies between them
@@ -457,7 +459,8 @@ def arm_shapes():
         return "".join(f'<geom name="pass{k}_{n}" type="mesh" mesh="arm_{n}" pos="0 {-y:.5f} 0" euler="0 0 {0 if s > 0 else math.pi}" {look}/>' for n in hull) + "".join(
             f'<geom name="pass{k}_{n}" type="cylinder" zaxis="0 1 0" pos="{s * tip[0]:.5f} {(a + b) / 2 - y:.5f} {tip[1]:.5f}" size="{c:.4f} {(b - a) / 2:.5f}" {look}/>' for n, (a, b, c) in rounds[k].items())
     names = [*hull, "wheel0", "wheel1", "axle"]
-    return mesh, geoms, "".join(f'<pair geom1="passF_{a}" geom2="passR_{b}" condim="3" friction="0.3 0.3 0.005 0.0001 0.0001"/>' for a in names for b in names)
+    return mesh, geoms, "".join(f'<pair geom1="passF_{a}" geom2="passR_{b}" condim="3" friction="0.3 0.3 0.005 0.0001 0.0001"/>' for a in names for b in names) + "".join(
+        f'<pair geom1="mast" geom2="pass{k}_{a}" condim="3" friction="0.3 0.3 0.005 0.0001 0.0001"/>' for k in "FR" for a in names)
 
 
 def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
@@ -783,7 +786,7 @@ class Robot:
         return out
 
     def arms_meet(self):
-        """How deep the two arms are in each other now (m), 0 when they do not touch. A run in which they touch is a failed run."""
+        """How deep an arm is in the other one or in the mast now (m), 0 when they do not touch. A run in which they touch is a failed run."""
         c = self.d.contact
         k = self.passing[c.geom[:self.d.ncon]].any(1)
         return max(0.0, -float(c.dist[:self.d.ncon][k].min(initial=0.0)))

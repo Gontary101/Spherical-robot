@@ -894,14 +894,15 @@ def masonry(b, x0, x1, y0, y1, z0, z1, mat, r=0.006):
 
 def abut(b, y, w, flush):
     """Mortar in the upright joint, seen from the street, between the end of a terrace wall at y and what stands w beside it: a ramp wall in the same plane
-    (flush: rounded edge on both sides, coping above) or the cheek of the stairs. Set back 3 to 5 mm like that of the other joints."""
+    (flush: the stones of the two go round the corner, only their coping has a joint) or the cheek of the stairs. Set back 3 to 5 mm like that of the other joints."""
     x, r, sg, top = L.X_SQ + L.WALL_IN, 0.006, math.copysign(1, w), L.WALLS[0][6]
     V = []
     for z in np.linspace(L.Z1 - 0.05, top - L.COPING - 0.0005, 60):
         t = 0.0040 + 0.0006 * math.sin(z * 23 + y) + 0.0004 * math.sin(z * 71 + 2 * y)                   # depth; the rounded edges close in with it
         V.append([(x + t, y - sg * (r - t - 0.0002), z), (x + t, y + w + (sg * (r - t - 0.0002) if flush else -sg * 0.0003), z)][::-int(sg)])
-    b.sheet(np.array(V)[:, ::-1], "bed_dry", np.array(V)[:, ::-1][..., 1:], uvoff=False)
-    if not flush:                                             # the same towards the square, down to its slabs
+    if not flush:
+        b.sheet(np.array(V)[:, ::-1], "bed_dry", np.array(V)[:, ::-1][..., 1:], uvoff=False)
+        # the same towards the square, down to its slabs
         V = [[(2 * L.X_SQ + 0.24 - q[0], *q[1:]) for q in p] for p in V if p[0][2] > L.Z2 - 0.03]
         b.sheet(np.array(V), "bed_dry", np.array(V)[..., 1:], uvoff=False)
     if flush:                                                # and through the coping

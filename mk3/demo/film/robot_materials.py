@@ -12,6 +12,8 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+import filmspec as FS  # noqa: E402
+
 # look -> base colour (linear), metallic, roughness, then options:
 #   grain (m, depth) bead blast / print / moulding texture; turned / milled: tool marks; wear: colour under the finish; dust; smudge; coat
 ALU = (.77, .775, .785)
@@ -189,7 +191,7 @@ def visible(folder, parts, meta, pivots):
     stowed, half open and down, and the mast up. Parts that nobody can see are missing. Kept in out/visible.npz per robot file."""
     import hashlib
     from mathutils.bvhtree import BVHTree
-    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, "out", "visible.npz"); key = hashlib.sha1(open(os.path.join(folder, "robot.glb"), "rb").read()).hexdigest()[:16] + f"_{SEEN_CELL}"
+    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, "out", "visible.npz"); key = hashlib.sha1(open(os.path.join(folder, "robot.glb"), "rb").read()).hexdigest()[:16] + f"_{SEEN_CELL}_{len(parts)}"
     try:
         with np.load(f) as Z:
             if str(Z["robot"]) == key: return {str(n): np.unpackbits(Z[f"m{i}"])[:c].astype(bool) for i, (n, c) in enumerate(zip(Z["names"], Z["counts"]))}
@@ -256,7 +258,17 @@ def merge(parts, meta, keep):
     return M, P
 
 
-def load(folder, col, _=None, film=False):
+def two_wheels(parts, meta, tips):
+    """The screws of an omni tip's second wheel become a part of their own, ..._1, which turns with that wheel (filmspec.inner). In one node with the others they would sweep through its plates."""
+    for t in tips:
+        y, side = FS.inner(meta, t)
+        for n in [n for n in parts if n.startswith("fasteners") and meta[n]["body"] == t]:
+            o = parts[n]; me = o.data; v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); i = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", i); q = (v.reshape(-1, 3)[i, 1].reshape(-1, 3) - y) * side
+            if ((q.min(1) < 0) & (q.max(1) > 0)).any(): raise SystemExit(f"{n}: a screw reaches from one wheel of {t} into the other")
+            w = o.copy(); w.data = me.copy(); w.name = n + "_1"; cut(o, q[:, 0] < 0); cut(w, q[:, 0] > 0); [c.objects.link(w) for c in o.users_collection]; parts[w.name] = w; meta[w.name] = dict(meta[n])
+
+
+def load(folder, col, _=None, film=False, tips=()):
     if not os.path.exists(os.path.join(folder, "robot.glb")):
         folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "robot_test")
     J = json.load(open(os.path.join(folder, "robot.json"))); meta, parts = dict(J["nodes"]), {}
@@ -286,7 +298,8 @@ def load(folder, col, _=None, film=False):
     if not any(meta[n]["body"].startswith("wheel") and np.linalg.norm([max(abs(c[i]) for c in o.bound_box) for i in (0, 2)]) > .27 for n, o in parts.items()): a, b = shell_standin(col); meta.update(a); parts.update(b)
     for n, o in parts.items():
         if meta[n]["look"] == "rubber": crown(o)
-    if film: return merge(parts, meta, {**visible(folder, parts, meta, J["pivots"]), **{n: None for n in parts if n not in J["nodes"]}})
+    two_wheels(parts, meta, tips)
+    if film: return merge(parts, meta, {**visible(folder, parts, meta, J["pivots"]), **{n: None for n in parts if n not in J["nodes"] and not n.endswith("_1")}})
     return {n: meta[n] for n in parts}, parts
 
 

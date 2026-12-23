@@ -37,8 +37,9 @@ class Robot:
     def __init__(self, folder=None, bodies=()):
         folder = folder or FS.ROBOT; N = json.load(open(os.path.join(folder, "robot.json")))["nodes"]; self.G = {}
         for n, t in apart.meshes(os.path.join(folder, "robot.glb"), triangles=True).items():
-            b = N[n]["body"]; b += "i" if n.endswith("1") and b.startswith("tip") and b + "i" in bodies else ""
+            b = N[n]["body"]; two = b.startswith("tip") and b + "i" in bodies; b += "i" if n.endswith("1") and two else ""
             if n == "pinion" or n.startswith(SOFT): continue      # the pinion turns with the rack: film/blender_film.py, known answers there
+            if two and n.startswith("fasteners"): y, side = FS.inner(N, b); k = (t[:, :, 1].mean(1) - y) * side > 0; self.add(n + "_1", b + "i", t[k]); t = t[~k]      # as in robot_materials.two_wheels
             self.add(n, b, t)
 
     def add(self, n, b, t): s = pierce.Surface(t); pierce.solid(s); s.name = n; s.ob = fcl.CollisionObject(s.fcl); self.G.setdefault(b, []).append(s)

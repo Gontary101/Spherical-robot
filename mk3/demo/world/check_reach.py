@@ -2,7 +2,8 @@
 collision shape. The other direction (a shape without a picture) is part 4 of check_overlap.py.
 
     <system python> check_reach.py [out/visible.npz]        after export_visible.py; exit code 1 if something has none
-    <system python> check_reach.py out/visible.npz <copy of dressing.json>        writes boxes for what stands out of the fronts of houses, cars, benches into it
+    <system python> check_reach.py out/visible.npz <copy of dressing.json>        writes boxes for what stands out of the fronts of houses, cars, benches into it;
+                                                            with that file in place of dressing.json once more for the rest
 
 Where the robot gets to: every place of square, quarter and hall that is connected with the start by steps of at most 0.205 m, with room for a body of 0.25 m radius;
 REACH from there. The visible surfaces are sampled (one point per 2 cm2); a point counts when it is more than 20 mm outside every shape. Points next to each other
@@ -24,8 +25,12 @@ import layout as L  # noqa: E402
 import quarterworld as QW  # noqa: E402
 
 LOW, HIGH, OUT, REACH, BODY, STEP = 0.02, 0.80, 0.02, 0.90, 0.25, 0.205
-# What may be there without a shape, and why. Everything else that turns up is a fault.
-SOFT = {}
+# What may be there without a shape, where (x from, to, y from, to; None: anywhere) and why. Everything else that turns up is a fault.
+NAMED = [("brook_water", None, "water: one gets into it, not against it"),
+         ("park_ground", None, "the ground itself, on the steep banks of the brook; its shape is the height field of the park"),
+         ("planter_bed", None, "gives way: bark and dry stalks between the plants"),
+         ("lift", (25.9, 26.1, 0.85, 2.05), "back door of the library: the town has a way through here to the park, the picture has a lift; not to be filmed"),
+         ("lobby_shell", (25.9, 26.1, 0.85, 2.05), "back door of the library: the town has a way through here to the park, the picture has a lift; not to be filmed")]
 
 
 def sdf(X, G):
@@ -123,7 +128,7 @@ def fit(name, p, at, c=0.03):
         lo[a], hi[a] = sorted((sg * back, sg * v))
         for k, x0, x1 in ((u, i0, i1), (w, j0, j1)):
             lo[k], hi[k] = p[:, k].min() + x0 * c, min(p[:, k].min() + x1 * c, p[:, k].max())
-        if min(i1 - i0, j1 - j0) * c > 0.05 or v - back > 0.05 and max(i1 - i0, j1 - j0) > 1:
+        if (i1 - i0) * (j1 - j0) > 1:
             B.append([name, "box", ((hi - lo) / 2).round(4).tolist(), ((hi + lo) / 2).round(4).tolist(), [1.0, 0.0, 0.0, 0.0]])
     return B
 
@@ -176,10 +181,13 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), give=""):
                 if give and n.startswith(GIVE) and len(p) > 20:
                     boxes += fit(f"front_{n}", p, at)
                 rows.append((n, len(p), (p.min(0) + p.max(0)) / 2, np.ptp(p, axis=0), h.min(), h.max(), float(np.minimum(d[lab == i], 0.1).max()), float(at(p).min())))
-    if give:                                                  # into dressing.json, instead of those that are there
+    if give:                                                  # into dressing.json, after those that are there
         with open(give) as f_:
-            old = [q for q in json.load(f_) if not q[0].startswith("front_")]
-        k = {}
+            old, k = json.load(f_), {}
+        for q in old:
+            if q[0].startswith("front_"):
+                n, i = q[0].rsplit("_", 1)
+                k[n] = max(k.get(n, -1), int(i))
         for q in boxes:
             k[q[0]] = k.get(q[0], -1) + 1
             q[0] += f"_{k[q[0]]}"
@@ -187,11 +195,11 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), give=""):
             f_.write("[" + ",\n".join(json.dumps(q) for q in old + boxes) + "]\n")
         print(f"{len(boxes)} boxes for {len({q[0].rsplit('_', 1)[0] for q in boxes})} objects into {give}")
         return False
-    why = lambda n: next((w for k, w in SOFT.items() if n.startswith(k)), "gives way: leaves, stalks, litter" if n in soft else None)          # noqa: E731
-    bad = [q for q in rows if why(q[0]) is None]
+    why = lambda q: next((w for k, b, w in NAMED if q[0].startswith(k) and (b is None or b[0] < q[2][0] < b[1] and b[2] < q[2][1] < b[3])), "gives way: leaves, stalks, litter" if q[0] in soft else None)          # noqa: E731
+    bad = [q for q in rows if why(q) is None]
     print(f"picture without a shape: {total} points of visible surface between {1e3 * LOW:.0f} and {1e3 * HIGH:.0f} mm above the ground within reach")
-    for w in sorted({why(q[0]) for q in rows if why(q[0])}):
-        N = sorted({q[0] for q in rows if why(q[0]) == w})
+    for w in sorted({why(q) for q in rows if why(q)}):
+        N = sorted({q[0] for q in rows if why(q) == w})
         print(f"  named: {w}: {len(N)} objects: {', '.join(N[:14])}{' ...' if len(N) > 14 else ''}")
     for n in sorted({q[0] for q in bad}, key=lambda n: -sum(q[1] for q in bad if q[0] == n)):
         Q = sorted((q for q in bad if q[0] == n), key=lambda q: -q[1])

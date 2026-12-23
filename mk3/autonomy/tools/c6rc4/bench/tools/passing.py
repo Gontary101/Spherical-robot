@@ -1,6 +1,6 @@
-"""Do the arms ever touch while they pass each other?   passing.py n first_seed procs [stall]
+"""Do the arms ever touch while they pass each other?   passing.py n first_seed procs [stall] [flat]
 n times out of the ball and back into it, noisy sensors: level to 5 deg in any direction, 0 or 4 kg, friction 0.5 to 0.9, one arm up to 30 % slower
-(stall: it sticks for up to 1.5 s somewhere on its way). One line each, the sums last."""
+(stall: it sticks for up to 1.5 s somewhere on its way; flat: up to 2 deg, steeper it does not fold). One line each, the sums last."""
 import importlib.util
 import json
 import math
@@ -14,12 +14,12 @@ _s = importlib.util.spec_from_file_location("bll", os.path.join(os.path.dirname(
 B = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(B)
 
-STALL = "stall" in sys.argv
+STALL, STEEP = "stall" in sys.argv, 1.8 if "flat" in sys.argv else 5
 
 
 def one(seed):
     g = np.random.default_rng(seed)
-    a, yaw, mu, cargo, arm, slow = g.uniform(0, 5), g.uniform(-180, 180), g.uniform(0.5, 0.9), g.choice(["", "drawers", "bay"]), g.choice(["armF", "armR"]), g.uniform(0, 0.3)
+    a, yaw, mu, cargo, arm, slow = g.uniform(0, STEEP), g.uniform(-180, 180), g.uniform(0.5, 0.9), g.choice(["", "drawers", "bay"]), g.choice(["armF", "armR"]), g.uniform(0, 0.3)
     late = (str(arm), LLR * (1 - slow), *((g.uniform(0.1, 2.4), g.uniform(0.5, 1.5)) if STALL else ()))
     L = B.run([(0.5, 0, 0), (9.0, 0, 0, False, "unfold"), (9.0, 0, 0, False, "fold")], B.WD.slope(a), standing=False, yaw=math.radians(yaw), mu=mu, cargo=str(cargo) or None, noise=True, seed=seed, late=late)
     m, t = L["mode"].astype(int), L["t"]
