@@ -90,6 +90,9 @@ def fit(s):
     hard = [f"{k} {x[1]:,} N at {x[0]:.2f} s" for k, x in r["press"].items() if x[1] > FLAT[1]]
     if hard: return f"pressed harder than a wheel may be once ({FLAT[1]:,} N): " + ", ".join(hard)
     if r["scrapes"]: return "the body touches: " + ", ".join(f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["scrapes"].items())
+    if "touch" not in r: return "made before recordings kept everything the robot touches at every physics step"
+    deep = [f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["touch"].items() if v[2] > .001 and not k.startswith(("wheel", "cap"))]      # tyres and pads give way (touch.py), nothing else does
+    if deep: return "deeper in something than the film allows: " + ", ".join(deep)
     w = claims(s, r) or hasty(s, r)
     if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
@@ -372,7 +375,11 @@ def proven(s):
     if not v: return "not verified (verify.py)"
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
-    return None if v["violations"] == 0 else f"{v['violations']} violations (verify.py)"
+    if v["violations"]: return f"{v['violations']} violations (verify.py)"
+    if s.get("explode") is not None or s.get("show"): return None                             # no recording moves it
+    f = os.path.join(OUT, "joints.json"); j = json.load(open(f)).get(s["rec"]) if os.path.exists(f) else None      # between the pictures too: the robot's parts against each other, all the way
+    if not j or j["rec"] != now.get("rec") or j["robot"] != now.get("robot"): return "the robot's moving parts not checked against each other for this recording (joints.py)"
+    return f"the robot goes through itself: {j['bad'][0][0]}, {1e3 * j['bad'][0][1]:.0f} mm at {j['bad'][0][2]} s (joints.py)" if j["bad"] else "the arms go through each other (joints.py)" if j["air"] and j["air"][0] <= 0 else None
 
 
 def sha(p):

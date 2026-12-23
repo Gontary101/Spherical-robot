@@ -1,11 +1,12 @@
 """Does the robot touch itself in a recording? Every pair of groups that move against each other (body, wheels, arms, tips, mast), with the meshes of robot.glb that are rendered, at the recording's
 full rate and finer: never more than 4 mm of motion between two looks. What verify.py sees only in the pictures it looks at (0.04 s of two arms in each other is one of them), this sees between them.
-    python3 joints.py rec/unfold.json ...      (python with numpy, scipy, python-fcl); python3 joints.py test   known answers
+    python3 joints.py unfold push ...      (python with numpy, scipy, python-fcl; names or files); known answers first, result in out/joints.json; python3 joints.py test: only those
 Where two parts are in each other at home already (threads, bearings, flanges: the CAD draws them so) only what comes on top counts."""
 import json
 import math
 import os
 import sys
+import time
 
 import fcl
 import numpy as np
@@ -13,6 +14,8 @@ import numpy as np
 import apart
 import filmspec as FS
 import pierce
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "control"))
 
 LIMIT, STEP = .001, .004                                          # m: how deep is too deep, as in verify.py; m: motion of any point between two looks. A place nearer than STEP / 4 to one already seen is not looked at again
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
@@ -108,6 +111,17 @@ def report(r, robot, t0=0.0, t1=1e9):
     bad, looks = check(r, robot, t0, t1); return [(f"{a} / {b}", d, t, at) for (a, b), (d, t, at, *_) in sorted(bad.items(), key=lambda x: -x[1][0]) if not joined(a, b)], looks
 
 
+def air(r):
+    """(m, s): least air between the two arms by the controller's own table (control/arms.py), ten times between two moments of the recording: a second opinion that shares nothing with the meshes here. None: no table"""
+    try: import arms
+    except ImportError: return None
+    q = {}
+    for k in "FR":
+        a, b = (np.array((r.get("bodies") or r["B"])[n], float).reshape(-1, 7)[:, 3:].T for n in ("base", "arm" + k)); w = (a * b).sum(0); y = a[0] * b[2] - a[2] * b[0] + a[1] * b[3] - a[3] * b[1]
+        x = np.mod((1 if k == "F" else -1) * 2 * np.arctan2(y, w), 2 * np.pi); q[k] = np.where(x > 5.3, x - 2 * np.pi, x)      # 0 folded in, 4.27 the stop
+    n = len(q["F"]); t = np.arange(0, n - 1, .1); g = arms.air(*(np.interp(t, np.arange(n), q[k]) for k in "FR")); i = int(g.argmin()); return float(g[i]), float(t[i] / r["hz"])
+
+
 def test():
     """What is known beforehand: a rod on an arm that goes through a wall and out again within a sixtieth of a second has to be found, however fast it is; 5 mm beside it, not. Two arms that go through each other
     likewise, also where each of them has been looked at against the body before. A bar pressed 0.4 mm into a round one is 0.4 mm deep, not what its end is behind the round one's surface."""
@@ -124,11 +138,15 @@ def test():
     return wrong
 
 
-if __name__ == "__main__":
-    import time
-    if sys.argv[1:] == ["test"]: sys.exit(test())
-    e = test(); L = [(p, json.load(open(p))) for p in sys.argv[1:]]; robot = Robot(bodies=set().union(*[r["bodies"] for _, r in L])).ready()
+def main():
+    if (e := test()) or sys.argv[1:] == ["test"]: sys.exit(f"{e} known answers are wrong: nothing is checked with a check that does not see them" if e else 0)
+    P = [p if os.path.exists(p) else os.path.join(FS.REC, p + ".json") for p in sys.argv[1:]]; L = [(p, FS.load(p)) for p in P]; robot = Robot(bodies=set().union(*[r["bodies"] for _, r in L])).ready(); f = os.path.join(FS.OUT, "joints.json")
     for p, r in L:
-        t = time.time(); o, looks = report(r, robot); n = [x for x in o if x[1] > LIMIT]; e += len(n); print(f"{p}: {len(n)} pairs deeper than {1e3 * LIMIT:.0f} mm, {looks} looks, {time.time() - t:.0f} s", flush=True)
-        for w, d, s, at in o[:12]: print(f"   {'FAIL' if d > LIMIT else 'ok  '} {w:50s} {1e3 * d:5.1f} mm at {s:.3f} s")
+        t = time.time(); o, looks = report(r, robot); bad = [x for x in o if x[1] > LIMIT]; g = air(r); e += len(bad) + (g is not None and g[0] <= 0); print(f"{p}: {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
+                                                                                                 + ("no table of the arms" if g is None else f"by the controller's table the arms have {1e3 * g[0]:.0f} mm of air at least, at {g[1]:.2f} s"), flush=True)
+        for w, d, s, at in o[:12]: d > 1e-4 and print(f"   {'FAIL' if d > LIMIT else 'ok  '} {w:50s} {1e3 * d:5.1f} mm at {s:.3f} s")
+        os.makedirs(FS.OUT, exist_ok=True); V = json.load(open(f)) if os.path.exists(f) else {}; V[os.path.basename(p)[:-5]] = dict(rec=FS.sha(p), robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")), bad=[(w, round(d, 5), round(s, 3)) for w, d, s, _ in bad], air=g, looks=looks); json.dump(V, open(f, "w"), indent=1)      # filmspec.proven() asks for it
     sys.exit(1 if e else 0)
+
+
+if __name__ == "__main__": main()
