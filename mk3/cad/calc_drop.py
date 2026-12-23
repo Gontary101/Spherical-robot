@@ -78,21 +78,29 @@ def reliefs():
         (m * B.FLANGE["deck"], s * (B.YP - B.RAIL - 2), B.ZD[1]) for m in (1, -1) for s in (1, -1)]
 
 
-def pieces(real="L", split_arch=False, drilled=False):
+def pieces(real="L", split_arch=False, drilled=False, monolithic=None):
     """real: the plate with its true shape; the other one has its outline and large windows, 5 mm all over, and only passes the load on."""
     P, J, _ = C.built(("wheel", "arm", "body"))
     scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw"))]
     out = {}
     for s, sg in (("L", 1), ("R", -1)):
         mine = [j.seat for n, j in scr if j.seat[1] * sg > 0]
-        fill = [cyl(5.5, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for j in J.values() if j.d == 3 and j.members[-1] == f"plate_{s}"]      # tapped holes; those that a screw only passes stay open
+        fill = [cyl(5.5, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for name, j in J.items()
+            if j.d == 3 and j.members[-1] == f"plate_{s}" and not (monolithic and s == real and name.startswith("arch_screw_"))]      # tapped holes; those that a screw only passes stay open
         q = P[f"plate_{s}"].shape
         if s != real:
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         hub = tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0))
         arch = B.arch() if sg > 0 else B.c2(B.arch())
-        if split_arch and s == real:
+        if monolithic and s == real:
+            # One-sided shape sensitivity only. P is unchanged for inertia.
+            q = monolithic(q) if sg > 0 else B.c2(monolithic(B.c2(q)))
+            whole = solid(q.fuse(hub, *fill).clean())
+            if not whole.isValid():
+                raise ValueError("invalid plate after hub and pads")
+            out[f"plate_{s}"] = whole
+        elif split_arch and s == real:
             if drilled:
                 arch = P[f"rim_arch_{s}"].shape
             # Leave a material boundary. Gmsh fragments the two solids into a conforming mesh.
@@ -253,10 +261,12 @@ ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 class Frame:
     """Displacements for any number of loads with one factorization."""
 
-    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST, split_arch=False, interface=None, drilled=False):          # --coarse: a third of the memory, to compare two drawings, not to judge
+    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST, split_arch=False, interface=None, drilled=False, monolithic=None):          # --coarse: a third of the memory, to compare two drawings, not to judge
         if not split_arch and (interface is not None or drilled):
             raise ValueError("arch diagnostic requires split_arch")
-        shapes, self.scr, parts = pieces(real, split_arch, drilled)
+        if split_arch and monolithic:
+            raise ValueError("a monolithic plate has no bond surface")
+        shapes, self.scr, parts = pieces(real, split_arch, drilled, monolithic)
         self.real, self.sg = real, 1 if real == "L" else -1
         fine = [*fine, *((p, FINER) for p in reliefs()), *(((m * 270.2, self.sg * 64.5, -93.9), 3.0) for m in (1, -1)), *((j.seat, last) for n, j in self.scr if abs(j.seat[0]) > (105 if n.startswith("deck") else 120) and (j.seat[1] * self.sg > 0 or n.startswith("pan")))]
         self.G = inertia(parts, True)
