@@ -47,6 +47,8 @@ Times are estimates from volume and flow, not from a slicer.
 height it survives drops by about 0.01 m.
 
 **First print one crown pad, one side pad and `mk3/out/wheel_pad_saddle.stl`, and test them** (README.md, "The tyre", table with pass marks). Print the other pads only when both pass.
+Then the rebound: drop a steel ball of 20 to 30 mm from 1.0 m onto the block of a pad that lies on a stone floor, five times, on three pads. It may come back to 0.80 m at most (film it in front of a
+rule). The landing loads count on a tread that gives back no more than 80 % of a blow's energy (`calc_landing.py`). A pad that springs higher: another filament of the same hardness.
 
 ## Putting it together
 

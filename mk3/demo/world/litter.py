@@ -491,12 +491,38 @@ def corners(coll, D):
     print("  packed in the corners: leaves %d, twigs %d, crumbs %d" % tuple(n))
 
 
+def _before():
+    """What the leaves are laid against where the picture has changed since they were laid: walls with plain faces, the cars under the cover of the scan.
+    So every leaf, stone and cigarette end lies where the recordings have it."""
+    import ground
+    import units
+    c = bpy.data.collections.new("before")
+    ground.walls(c, old=True)
+    out = {o.name.split(".")[0]: o for o in c.objects}
+    me = None
+    for n in ("car0", "car1"):
+        q = bpy.data.objects.get(n)
+        if q is not None:
+            if me is None:
+                o = units.car_scan()
+                me = o.data
+                bpy.data.objects.remove(o)
+            o = bpy.data.objects.new(n + "_before", me)
+            o.location, o.rotation_mode, o.rotation_quaternion = q.location, "QUATERNION", q.rotation_quaternion
+            out[n] = o
+    bpy.data.collections.remove(c)
+    return out
+
+
 def build(coll):
     bpy.context.view_layer.update()
     D = Down(tree_of([bpy.data.objects[n] for n in GROUND if n in bpy.data.objects]))
     F = _keepout()
     stand = ("table", "chair", "parasol", "board", "bench", "bin", "carton", "crate", "tubplant", "ball", "cabinet", "sign", "stand", "bike", "cone", "car", "planter", "bollard", "lamp", "terrace", "south_wall", "rampwall", "stair_cheek", "rail", "house", "main_building", "door_leaf", "lobby_shell", "stairs")
-    X = tree_of([o for o in coll.objects if o.type == "MESH" and o.name.startswith(stand)])
+    old = _before()
+    X = tree_of([o for o in coll.objects if o.type == "MESH" and o.name.startswith(stand) and o.name not in old] + list(old.values()))
+    for o in old.values():
+        bpy.data.objects.remove(o)
     used = {}
     papers(coll, D, F, X, used)
     fallen(coll, D, F, X, used)

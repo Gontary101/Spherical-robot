@@ -286,7 +286,7 @@ def bag():
 def cover(k):
     """Cover of woven polyester over the car: cut 4 % too large, a rubber band in its hem. Under it the closed shape of the model."""
     import units
-    o = units.car()
+    o = units.car_scan()
     # the largest connected part is the cover, the others are wheels
     V = np.empty(len(o.data.vertices) * 3)
     o.data.vertices.foreach_get("co", V)

@@ -169,9 +169,93 @@ def cabinet2():
     return _norm(bl.gltf("utility_box_02")["utility_box_02"], (0, -1))
 
 
-def car():
+def car_scan():
     p = bl.gltf("covered_car")
     return _norm(bl.join(list(p.values()), "car"), (1, 0))
+
+
+def _tarp(m, k):
+    """Cover of woven polyester, coated: panels sewn together (double seam, slightly puckered), pale with dust above, water marks, dirt along the hem."""
+    n = bl.Nodes(m)
+    p = n.objpos()
+    x, y, z = (n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[i] for i in range(3))
+    ab = n.math("ABSOLUTE", x)
+    seam = None                                               # along the edges of the roof, across at both ends of the roof, once round below the windows
+    for v, at in ((ab, 0.565), (y, -0.93), (y, 1.08), (z, 0.80 if k == 0 else 0.74)):
+        d = n.math("ABSOLUTE", n.math("SUBTRACT", v, at))
+        q = n.ramp(d, 0.0, 0.007, 1.0, 0.0)
+        seam = q if seam is None else n.math("MAXIMUM", seam, q)
+    pk = n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", n.math("ADD", n.math("ADD", x, y), z), 2 * math.pi / 0.021)), seam)
+    w = n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", n.math("ADD", y, z), 2 * math.pi / 0.0021)), n.math("SINE", n.math("MULTIPLY", n.math("SUBTRACT", y, z), 2 * math.pi / 0.0021)))
+    base = ((0.215, 0.222, 0.228), (0.300, 0.305, 0.305)) if k == 0 else ((0.030, 0.043, 0.066), (0.052, 0.066, 0.088))
+    c = n.mix(*base, n.ramp(n.noise(1.7, p, 7, 0.65), 0.35, 0.68))
+    up = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2]
+    dust = n.math("MULTIPLY", n.ramp(up, 0.25, 0.95), n.ramp(n.noise(5, p, 8, 0.7), 0.35, 0.75, 0.12, 0.55))
+    c = n.mix(c, (0.205, 0.188, 0.155), dust)
+    run = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (7, 7, 0.6)}).outputs[0], 6, 0.7)
+    c = n.mix(c, (0.085, 0.076, 0.060), n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(run, 0.52, 0.72), n.ramp(up, 0.75, 0.2)), 0.42))
+    c = n.mix(c, (0.075, 0.066, 0.052), n.math("MULTIPLY", n.ramp(z, 0.62, 0.20), n.ramp(n.noise(9, p, 6, 0.7), 0.30, 0.72, 0.15, 0.85)))
+    c = n.hsv(c, v=n.math("SUBTRACT", 1.0, n.math("MULTIPLY", seam, 0.28)))
+    nn = n.bump(n.math("ADD", n.math("MULTIPLY", w, 0.10), n.math("ADD", n.math("MULTIPLY", pk, 1.6), n.math("MULTIPLY", seam, 2.2))), 0.0007, 0.8)
+    r = n.math("ADD", n.ramp(n.noise(3, p, 5), 0.3, 0.7, 0.50, 0.62), n.math("MULTIPLY", dust, 0.25))
+    c, r, nn, sp = n.rain(c, r, nn, porous=0.25, spec=0.42)
+    a = n.bsdf(c, r, 0.0, nn, link=False, Specular_IOR_Level=sp)
+    n.surface(n.new("ShaderNodeMixShader", {0: 0.05, 1: a, 2: n.new("ShaderNodeBsdfTranslucent", {0: c})}))
+
+
+bl.MATS["tarp0"], bl.MATS["tarp1"] = lambda m: _tarp(m, 0), lambda m: _tarp(m, 1)
+bl.MATS["webbing"] = plain("webbing", (0.018, 0.018, 0.019), 0.75)
+
+
+def car(k=0):
+    """Wheels of the scan under a cover that has fallen on it (drape.py); two belts under the car hold it."""
+    import drape
+    o = car_scan()
+    v, t = bl.arrays(o.data)
+    q = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    from collections import Counter
+    root = np.arange(q.max() + 1)
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for a, b, c in q[t]:
+        root[find(a)] = find(b)
+        root[find(c)] = find(b)
+    g = np.array([find(i) for i in q])
+    big = Counter(g.tolist()).most_common(1)[0][0]
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.flatnonzero(g == big)], context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
+    b = MB(470 + k)
+    V, T, _ = drape.soft(b, f"cover{k}", f"tarp{k}", 0.0009, 1)
+    n = np.zeros_like(V)
+    for i in range(3):
+        np.add.at(n, T[:, i], np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]))
+    n = bl.unit(n)
+    if (n * (V - V.mean(0))).sum(1).mean() < 0:
+        n = -n
+    for y in (-0.62, 0.70):                                   # from hem to hem under the floor of the car, sewn on 9 cm above the hem
+        P = []
+        for s in (-1, 1):
+            w = (np.abs(V[:, 1] - y) < 0.03) & (np.sign(V[:, 0]) == s) & (V[:, 2] < 0.75)
+            i = np.flatnonzero(w)
+            hem = V[i, 2].min()
+            p = [V[i][np.argmin(np.abs(V[i, 2] - h))] + n[i][np.argmin(np.abs(V[i, 2] - h))] * 0.0016 for h in (hem + 0.09, hem + 0.045, hem + 0.004)]
+            P.append([np.array([a[0], y, a[2]]) for a in p])
+        L_, R_ = P
+        a, c = L_[-1] + (0.002, 0, -0.012), R_[-1] + (-0.002, 0, -0.012)
+        way = L_ + [a + (c - a) * t_ + np.array([0, 0, -0.035 * math.sin(math.pi * t_)]) for t_ in np.linspace(0, 1, 9)] + R_[::-1]
+        way = np.array(way)
+        b.sheet(np.stack([way - (0, 0.0125, 0), way + (0, 0.0125, 0)], 1), "webbing")
+    c = bpy.data.objects.new(f"cover{k}", b.mesh(f"cover{k}"))
+    return bl.join([o, c], "car" if k == 0 else f"car{k}")
 
 
 def armchair():
@@ -492,7 +576,7 @@ def bike_b():
 
 
 BUILD = dict(table=table, chair=chair, cone=cone, carton=carton, parcel=parcel, ball=ball, crate=crate, board=board, wetsign=wetsign, parasol=parasol, bin=bin_, bench=bench,
-             cabinet1=cabinet1, cabinet2=cabinet2, car=car, bike=bike, bike_b=bike_b, stand=stand, sign=sign, tubplant=tubplant, tubplant_b=tubplant_b, armchair=armchair,
+             cabinet1=cabinet1, cabinet2=cabinet2, car=car, car_b=lambda: car(1), bike=bike, bike_b=bike_b, stand=stand, sign=sign, tubplant=tubplant, tubplant_b=tubplant_b, armchair=armchair,
              coffeetable=coffeetable, lamp=lamp)
 
 

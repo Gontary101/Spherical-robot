@@ -29,17 +29,17 @@ is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, car
 Budget: whole robot <= 35.7 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
-Limit of use: 4 kg of cargo in the whole robot, of that at most 1.5 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
+Limit of use: 4 kg of cargo in the whole robot, of that at most 1.5 kg in each belly drawer and 1 kg in the rear bay. The load cases and the centre of mass hold for that;
 a label in each drawer and under the lid of the bay says so. Drop: 0.22 m empty, 0.20 m with 4 kg, on one wheel or both, at every pitch of the body. What is in the robot feels 40 to 60 times its weight then,
 because frame and module swing: `calc_landing.py` follows the blow in time, `calc_modules.py` judges every part above 50 g with it (battery 1.5 against yield, the rest 1.15).
 
-To measure before the first arm actuator is built in: the safety of the side plates rests on the output bearing of the RS04 taking the arm's tilting moment, up to 49 N m in LC7 and 57 N m in
-LC7b if it is stiff. The vendor states neither its type nor its stiffness, play or load rating; his STEP shows one 61810 deep-groove bearing. calc_plate.py therefore calculates with an assumption
+To measure before the first arm actuator is built in: the safety of the side plates rests on the output bearing of the RS04 taking the arm's tilting moment, up to 55 N m in LC7b and 77 N m in the
+hardest simulated landings (LC8) if it is stiff. The vendor states neither its type nor its stiffness, play or load rating; his STEP shows one 61810 deep-groove bearing. calc_plate.py therefore calculates with an assumption
 (3 mrad of play to each side, then 10 kN m/rad; Hertz contacts of a 61810 give about half of that tilt). The proof itself (plate alone, no trunnion) does not cover a softer bearing.
 - Clamp the housing, screw a stiff bar (steel tube 40 x 40 x 3) across the output. Press on it parallel to the output's axis, 400 mm from it, first one way, then the other. Dial gauge on the bar 200 mm
   from the axis, reading parallel to it; what counts is the difference between the two readings. The bar's own bending is below 0.1 mm of it.
 - 10 N (4 N m): at most 1.4 mm. That is the play.
-- 150 N (60 N m): assumed and allowed 3.6 mm; from 6.1 mm on the arm's tube would touch the press nut of a pack screw, with the arm straight down at peak torque (LC5). With both marks kept, 0.62 mm is left there.
+- 200 N (80 N m): assumed and allowed 4.4 mm. calc_plate.py prints from which reading on the arm's tube would touch something, and what is left with both marks kept.
 - Unload, then 10 N again: the same reading as before, and the output turns by hand without roughness. Otherwise the balls have left dents: do not use this actuator.
 - This shows that the bearing stands the moment. It does not prove its load rating for all of LC7: calc_arm.py gives a factor of only about 1.1 there with the lowest rating listed for a 61810 (4.15 kN).
   Ask the vendor for the type of the bearing.

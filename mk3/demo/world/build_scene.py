@@ -86,7 +86,7 @@ def things(coll):
     U = units.build_all()
     rest = L.settled()
     for n, k, x, y, z, yaw, mv in L.THINGS:
-        o = bpy.data.objects.new(n, U[k])
+        o = bpy.data.objects.new(n, U["car_b" if n == "car1" else k])                    # the two cars wear different covers
         o.rotation_mode = "QUATERNION"
         if n in rest:
             o.location, o.rotation_quaternion = rest[n]
