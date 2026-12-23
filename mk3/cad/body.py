@@ -210,7 +210,7 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [cyl(2.5, (x, YP - 1, z), (x, YO + 1, z)) for x, z in map(thru, (1, -1))]                           # M6 of the posts of the pack
+    w += [post_insert(sg, 0) for sg in (1, -1)]                                                               # M6 of the posts of the pack
     w += [cyl(3.5, (m * X_BOLT, YP - 1, Z_KNOB), (m * X_BOLT, YO + 1, Z_KNOB)) for m in (1, -1)]              # bolts of the drawers
     return solid(s.cut(*w).clean())
 
@@ -362,6 +362,7 @@ SPEC.update({
     "pack_window": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0 (Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0,
                         source="maker: Tuffak FI is V-0 at 1.52 mm; Exolon FR only from 2 mm, too thick here"),
     "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
+    "post_insert": dict(material="steel 1.0715 (11SMn30) or better, 11 round", process="turn, flange 11 x 2.4, barrel 8 r6 x 2.6, M6 through", finish="zinc", price=4.0, note="sits flush with the inside of the plate, before the pan"),
     "pack_post": dict(material="7075-T6 rod 12", process="turn, foot 12 x 1 with M6 x 4.6 outside, M4 x 12 inside, cross hole 2.5 for a pin to turn it", finish="clear anodise", price=9.0, note="stays on the plate, with thread lock; guides the pack when it goes on"),
     "pack_liner": dict(material="PEEK rod 14", process="turn", finish="none", price=11.0, fit="bonded into window and outer holder with structural epoxy; 0.2 longer than the post, so that the screw clamps the pack"),
     "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut (ladder with a slot at every weld), spot welded to the cells", finish="none", price=11.0),
@@ -384,6 +385,13 @@ def pack_outline(o, lugs=False):
 
 def lug(sg, r, d):
     return pxz(r, -90 + sg * (48.9 + math.degrees(d / r)))
+
+
+def post_insert(sg, r0=3.0):
+    """Steel thread for the M6 of a post, pressed in from inside, flush: 4.6 mm of thread in the plate itself give way under preload and landing together (calc_modules.py)."""
+    x, z = thru(sg)
+    s = cyl(4.0, (x, YP, z), (x, YO, z)).fuse(cyl(5.5, (x, YP, z), (x, YP + 2.4, z)))
+    return s if not r0 else solid(s.cut(cyl(r0, (x, YP - 1, z), (x, YO + 1, z))).clean())
 
 
 def thru(sg):
@@ -488,7 +496,9 @@ def packs(k):
         q = lambda r, u, v, r0=None: cyl(r, (x, u, z), (x, v, z)) if r0 is None else tube(r0, r, (x, u, z), (x, v, z))
         k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(6.0, y0, y0 + T_G10), q(3.0, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
         k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt), q(6.0, y0 + T_G10, y0 + T_G10 + .4)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
-        k.link2(f"pack_post{i}_{{s}}", "plate_{s}", "M6 thread with thread lock", "LR")
+        k.both(f"post_insert{i}", post_insert((1, -1)[i]), "LR", key="post_insert", render="steel", rho="steel")
+        k.link2(f"post_insert{i}_{{s}}", "plate_{s}", "pressed in from inside with retaining compound", "LR")
+        k.link2(f"pack_post{i}_{{s}}", f"post_insert{i}_{{s}}", "M6 thread with thread lock", "LR")
         k.link2(f"pack_liner{i}_{{s}}", "pack_window_{s}", "bonded", "LR")
         k.link2(f"pack_liner{i}_{{s}}", "holder_in_{s}", "slides through", "LR")
         k.link2(f"pack_liner{i}_{{s}}", "holder_out_{s}", "its flange lies on it", "LR")
@@ -1279,9 +1289,10 @@ SPEC.update({
     "rod": dict(material="7075-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=11.0, qty=2,
                 qty_note="two built in, two spare", note="the LiDAR's head gives 21 mm and comes back; bent after a fall: change both"),
     "rack": dict(PRINT, price=17.0, qty_note="rack, eye and tail in one print, teeth m 1.5"),
-    "mast_stop": dict(sub="wheel", material="polyurethane sheet 90 Shore A, 6 mm", process="waterjet, sand its lower side round (r 58), bond", finish="none", price=3.0, note="sub: lies on the ring, in the room kept free for the drives, as the ring itself; the lowered mast rests on the ring with them; the servo presses it down with 40 N"),
-    "pinion": dict(material="POM-C", process="gear m 1.5 z 17, 11.5 wide, screwed to the servo horn (4 x M2.5)", finish="none", price=14.0),
-    "servo": dict(pn="Feetech ST3215-C047 (12 V, 1:345)", supplier="Feetech / Waveshare", price=25.0, verified=True, source="maker's drawing: 45.2 x 24.7 x 35 with horn, 55 g, stall 30 kg cm at 12 V"),
+    "mast_stop": dict(sub="wheel", material="POM-C", process="mill, lower side round (r 58), bond", finish="none", price=3.0, note="sub: lies on the ring, in the room kept free for the drives, as the ring itself; the lowered mast rests on the ring with them; the servo presses it down with 40 N"),
+    "pinion": dict(material="POM-C", process="gear m 1.5 z 17, 14 wide, screwed to the servo horn (4 x M2.5)", finish="none", price=14.0),
+    "servo": dict(pn="Feetech STS3250-C001 (12 V, 1:345)", supplier="Feetech / OpenELAB", price=104.0, verified=True, source="dealer's copy of the maker's data: 45.22 x 24.72 x 35, 74.5 g, stall 50 kg cm at 12 V, steel gears, 25T; same size, bus and horn as the ST3215 (30 kg cm)",
+                  note="holds the lowered mast down when the robot lands on its back: 273 N at the teeth (calc_modules.py); downwards the mast stands on its stops"),
     "lidar": dict(pn="Livox Mid-360", supplier="Livox / DJI", price=559.0, verified=True, source="Livox drawing: 65 x 65 x 60, 265 g, 4 x M3 on 48 x 36, M12 plug"),
     "lidar_plug": dict(pn="M12-A 12 pin angled splitter cable for Mid-360, 0.3 m", supplier="Livox dealers", price=35.0, verified=False, source="size of a usual angled M12 plug"),
     "lidar_bracket": dict(material="5052-H32 sheet 3 mm", process="laser cut, bend, press PEM nuts", finish="black anodise", price=14.0),
@@ -1338,8 +1349,10 @@ def rod_pads():
     return out, tube(1.9, 2.4, (a[0], -8, a[1]), (a[0], 8, a[1]))
 
 
-Z_PIN = 17                             # teeth of m 1.5: with 20 the servo held the mast in a hard landing with no more than its stall torque (calc_modules.py)
+Z_PIN = 17                             # teeth of m 1.5: fewer would need more than one turn for the way of the mast, and the servo loses count of its turns when switched off
+Y_TOOTH = (8.3, 22.3)
 R_PIN = .75 * Z_PIN
+SERVO = dict(kgcm=50.0, rpm=75.0)       # stall, no load, at 12 V
 
 
 def rack():
@@ -1355,7 +1368,7 @@ def rack():
         if z0 + 2 < c - 2 and c + 2 < 205.5:                       # above it hangs the LiDAR
             q += [(xt - 1.9, c + 1.8), (xt + 1.4, c + .60), (xt + 1.4, c - .60), (xt - 1.9, c - 1.8)]
     q += [(xt - 1.9, z0)]
-    s = extrude_xz(pts[:2] + q, 8.3, 19.8)
+    s = extrude_xz(pts[:2] + q, *Y_TOOTH)
     eye = box(-52, -34, 9, 28, 216.6, 221).cut(cyl(5.0, (X_ROD, Y_ROD, 200), (X_ROD, Y_ROD, 240)))
     tail = box(-50.5, -38, -26, 26, 50, 59).fuse(box(-40, -30, 9, 19, 52, 58.9))
     k_ = cyl(62.3, (0, -40, 0), (0, 40, 0))
@@ -1368,7 +1381,7 @@ def pinion():
     for i in range(Z_PIN):
         for da, r in ((-.367 * a, R_PIN - 1.9), (-.122 * a, R_PIN + 1.5), (.122 * a, R_PIN + 1.5), (.367 * a, R_PIN - 1.9)):
             pts.append((PIN[0] + r * math.cos(math.radians(a * i + da + 180)), PIN[1] + r * math.sin(math.radians(a * i + da + 180))))
-    return extrude_xz(pts, 8.3, 19.8).fuse(cyl(10.0, (PIN[0], 5.0, PIN[1]), (PIN[0], 8.4, PIN[1])))
+    return extrude_xz(pts, *Y_TOOTH).fuse(cyl(10.0, (PIN[0], 5.0, PIN[1]), (PIN[0], 8.4, PIN[1])))
 
 
 def lidar_bracket():
@@ -1422,7 +1435,7 @@ def mast(k):
     for i, (y, zz) in enumerate(GUIDE_AT):
         k.screw(f"guide_screw{i}", 4, (-XB[1], y, zz), (1, 0, 0), ["mast_box", "guide_block"], end="insert", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
     # ---- servo, rack, pinion
-    k.add("servo", box(-23.2, 22.0, -30.5, 1.2, z - 12.35, z + 12.35).fuse(cyl(10.0, (x, 1.0, z), (x, 4.8, z))), render="motor_black", mass=0.055, kind="cots")
+    k.add("servo", box(-23.2, 22.0, -30.5, 1.2, z - 12.35, z + 12.35).fuse(cyl(10.0, (x, 1.0, z), (x, 4.8, z))), render="motor_black", mass=0.0745, kind="cots")
     k.link("servo", "guide_block", "in its cradle")
     k.add("servo_clip", box(-34.0, 30.5, -24, -12, z + 12.45, z + 16.4), render="nylon", rho="pa12")
     for i, xx in enumerate((-29.6, 26.4)):
@@ -1431,8 +1444,8 @@ def mast(k):
     k.link("pinion", "servo", "screwed to the horn")
     k.link("pinion", "rack", "teeth")
     k.add("rack", rack(), body="mast", render="nylon", rho="pa12")
-    for m in (1, -1):                                               # in a hard landing the lowered mast pushes with 200 N: into the ring, not into teeth and servo
-        k.add(f"mast_stop_{'LR'[m < 0]}", solid(max(box(-48.0, -38.5, *sorted((m * 5.0, m * 13.0)), 36, 54).cut(rack(), drive_ring()).Solids(), key=lambda q: q.Center().z)), key="mast_stop", body="mast", render="tpu", rho="tpu")
+    for m in (1, -1):                                               # in a hard landing the lowered mast pushes with 300 N: into the ring, not into teeth and servo. Hard, not rubber: they must give less than the play in the teeth
+        k.add(f"mast_stop_{'LR'[m < 0]}", solid(max(box(-48.0, -38.5, *sorted((m * 5.0, m * 13.0)), 36, 54).cut(rack(), drive_ring()).Solids(), key=lambda q: q.Center().z)), key="mast_stop", body="mast", render="nylon_light", rho="pom")
         k.link(f"mast_stop_{'LR'[m < 0]}", "rack", "bonded")
         k.link(f"mast_stop_{'LR'[m < 0]}", "drive_ring", "the lowered mast rests on it")
     # ---- LiDAR, hanging
@@ -1461,7 +1474,7 @@ at = lambda s, h=0.0: Vector(RIM[0][0], 0, RIM[0][1]) + _u * s + _n * h
 LID_SCREWS = (4.6, 98.0)               # distance along the rim
 S_ESTOP, S_SOCK, Y_USB = 44.5, 78.0, 23.5
 SPEC.update({
-    "bay": dict(PRINT, price=58.0, qty_note="the front one with walls of 1.3 mm and two openings for the harness, the rear one for cargo: 2 mm"),
+    "bay": dict(PRINT, price=58.0, qty_note="the front one with walls of 1.3 mm and two openings for the harness, the rear one for cargo: 1.6 mm"),
     "console_lid": dict(material="PA12", process="MJF print, 3 mm", finish="dyed black", price=16.0), "bay_lid": dict(PRINT, price=24.0),
     "estop": dict(pn="IDEC XA1E-BV3U02R (16 mm hole, 29 mm mushroom, 2 NC, IP65)", supplier="Mouser / RS", price=24.0, verified=True, source="IDEC catalogue XA series: button 29, 28 above the panel, 27.8 behind it"),
     "out_power": dict(pn="Neutrik NL4MP (48 V fused 10 A, 24 V)", supplier="Thomann / Mouser", price=2.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A"),
@@ -1478,7 +1491,7 @@ def bay_profile(o=0.0):
     return [(x0, Z_BAY + o)] + [(lim(z), z) for z in zs if z >= Z_BAY + o]
 
 
-T_BAY = 2.0                            # wall: 2 kg of cargo at 35 g, the hardest landing
+T_BAY = 1.6                            # wall: 1 kg of cargo in the hardest landing (calc_modules.py)
 
 
 def bay(front):

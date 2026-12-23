@@ -115,6 +115,16 @@ def crept(d, head):
     return B.P_PRINT * math.pi / 4 * (D ** 2 - kernel.CLEAR[d] ** 2) / 2
 
 
+def teeth(F):
+    """Bending stress (MPa) in the root of one tooth with the whole force at its tip: rack (PA12), pinion (POM); sizes of body.rack(), body.pinion()"""
+    b, a = B.Y_TOOTH[1] - B.Y_TOOTH[0], math.radians(360 / B.Z_PIN)
+    return tuple(6 * F * h / b / t ** 2 for h, t in ((3.3, 3.6), (3.4, 2 * .367 * a * (B.R_PIN - 1.9))))
+
+
+SY_POM = 65.0
+SERVO_F = B.SERVO["kgcm"] * 98.07 / B.R_PIN                         # N on the rack at stall
+
+
 def printed_heads():
     """Joints whose screw clamps a printed part: only half of a preload that the plastic bears."""
     P, J, m = built()
@@ -124,7 +134,7 @@ def printed_heads():
     row("35 g, landing", "bay on the mast box, 6 x M4", "pull on one of the lower pair, load at z 20", 35 * G * mb * (81 - 20) / 143 / 2, c4, "N", need=1.15)
     p = 35 * G * B.CARGO["bay"] / (2 * (B.YW - B.T_BAY) * 198)      # hardest landing (calc_drop.py), cargo lies on the whole wall
     row("35 g, landing", f"wall of the bay, PA12 {B.T_BAY:g} mm", "bending between the side walls, 2 kg of cargo against it", .5 * p * (2 * (B.YW - B.T_BAY)) ** 2 / B.T_BAY ** 2, SY["pa12"], need=1.15)
-    Fs = 30.0 * 98.07 / B.R_PIN
+    Fs = SERVO_F
     row("lift", "rack on the rods, 2 x M4", "down with the servo's full stall force: pull on one screw", Fs / 2, c4, "N")
     row("5 g", "contactor, 2 x M4 countersunk in PA12", "pull on one screw", 5 * .22 * G * (21 / 12.7 + .5), crept(4, "FHCS"), "N")
     row("5 g", "housing of the computer, 2 long M3 alone", "slip", 5 * G * unit_mass("computer"), 2 * MU * crept(3, "SHCS"), "N")
@@ -182,13 +192,13 @@ def mast():
     row("blow on the head", "guide block in the mast box", f"{Fh:.0f} N bend the rods: moment on its screws, 6 x M4 and 4 x M3", Fh * (290.0 + S.MAST_TRAVEL - z0) / 1e3, hold / 1e3, "N m", need=1.2)
     # servo
     Fl = mm * G + 2.0 * F / 5 * .2 + 6.0 + 3.0                      # weight, friction of the bushings, cable, friction of the sprung shoes
-    Fs = 30.0 * 98.07 / B.R_PIN                                    # 30 kg cm at 12 V
+    Fs = SERVO_F
     row("lift", "servo", "stall force on the rack against weight + friction", Fs, Fl, "N", need=4.0, inverse=True)
-    tooth = 11.5 * 1.5 * .30                                       # width, module, form of 17 teeth
-    row("lift", "rack, PA12, m 1.5 x 11.5 wide", "tooth root at half the stall torque (limit set in the servo)", Fs / 2 / tooth, SY["pa12"])
+    for n, t, q, sy in zip(("rack, PA12", "pinion, POM"), teeth(Fs * .3), teeth(F + Fl), (SY["pa12"], SY_POM)):
+        row("lift", n, "tooth root at 30 % of the stall torque (limit set in the servo)", t, sy)
+        row("5 g along z", n, "holding: tooth root, gear 1:345 does not turn back", q, sy)
     row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
-    row("5 g along z", "rack", "holding: tooth root, gear 1:345 does not turn back", (F + Fl) / tooth, SY["pa12"])
-    v = 45.0 * 2 * math.pi / 60 * B.R_PIN * .7
+    v = B.SERVO["rpm"] * 2 * math.pi / 60 * B.R_PIN * .7
     return S.MAST_TRAVEL / v, f
 
 

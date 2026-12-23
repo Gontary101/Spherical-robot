@@ -312,18 +312,20 @@ def lock(F, a, m):
 
 
 def mast(P, mp):
-    """The lowered mast in a landing: rubber stops and teeth along the rods, rods in their bushings across."""
+    """The lowered mast in a landing: downwards it stands on its stops, upwards the servo holds it by the teeth; across the rods in their bushings."""
     q = [mp[n] for n in P if P[n].body == "mast"]
     q = combine(q)
     m, c = q["mass"], np.array(q["com_mm"])
     v = at_worst("mast", q, 50, L.BOLTED)
     up, down = max(v[:, 2].max(), 0), max(-v[:, 2].min(), 0)
     print(f"\nMast, lowered: {m:.2f} kg, its centre at z {c[2]:.0f}; {up:.0f} g off its stops, {down:.0f} g onto them")
-    Fl, tooth, Fs = m * G + 9.0 + .4 * m * G, 11.5 * 1.5 * .30, 30.0 * 98.07 / B.R_PIN        # weight and friction; width, module, form of 17 teeth; servo at 30 kg cm
-    Fd = up * m * G - Fl + 3.0
-    row("rack", f"tooth root, robot on its back: teeth and servo alone hold {Fd:.0f} N", Fd / tooth, 42.0)
-    row("servo", "the same force against its stall torque, which its gear has to stand", Fd, Fs, "N")
-    row("stops", "pressure on two rubber pads of 76 mm2 (polyurethane 90 Shore A)", down * m * G / 2 / 76.0, 6.0, need=1.5)
+    Fd = (up + 1) * m * G - 3.0                                     # on its back the weight pulls off the stops too; friction of the two shoes
+    for n, t, sy in zip(("rack", "pinion"), D.C.teeth(Fd), (42.0, D.C.SY_POM)):
+        row(n, f"tooth root, robot on its back: teeth and servo alone hold {Fd:.0f} N", t, sy)
+    row("servo", "the same force against its stall torque, which its gear has to stand", Fd, D.C.SERVO_F, "N")
+    Fd = (down + 1) * m * G / 2
+    row("stops", "pressure on two of POM, 76 mm2 each", Fd / 76.0, 20.0, need=1.5)
+    row("stops", "give with the tail of the rack (12 x 9, 11 mm out), against the play in the teeth: these must not carry", Fd * 6 / 76 / 2800 + Fd * 11.0 ** 3 / (3 * 1650 * 12 * 9 ** 3 / 12), .33, "mm", 1.5)
     zb, a = (B.GUIDE[0] + 5, B.GUIDE[1] - 5), np.hypot(v[:, 0], v[:, 1])
     F = a.max() * m * G
     M = F * max(c[2] - zb[1], 0)

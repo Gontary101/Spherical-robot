@@ -60,7 +60,7 @@ def lathe(name, prof, axis=0, c=(0, 0, 0), seg=24, **k):
     return solid(name, V, F, **k)
 
 
-def run(o, seconds=3.0, mass=0.06, tension=40.0, shear=15.0, bend=0.5, damp=8.0, air=1.0, quality=12, own=0.004, gap=0.003, pin=None, sew=0.0, shrink=(0.0, 0.0), rim=None, keep=(), wind=None):
+def run(o, seconds=3.0, mass=0.06, tension=40.0, shear=15.0, bend=0.5, damp=8.0, air=1.0, quality=12, own=0.004, gap=0.003, pin=None, sew=0.0, shrink=(0.0, 0.0), rim=None, cq=3):
     """Lets the cloth fall and come to rest; returns its corners."""
     s = bpy.context.scene
     s.render.fps = FPS
@@ -73,7 +73,7 @@ def run(o, seconds=3.0, mass=0.06, tension=40.0, shear=15.0, bend=0.5, damp=8.0,
     c.tension_stiffness, c.compression_stiffness, c.shear_stiffness, c.bending_stiffness = tension, tension, shear, bend
     c.tension_damping = c.compression_damping = c.shear_damping = damp
     c.bending_damping, c.bending_model = 0.5, "ANGULAR"
-    q.use_collision, q.collision_quality, q.distance_min = True, 5, gap
+    q.use_collision, q.collision_quality, q.distance_min = True, cq, gap
     q.use_self_collision, q.self_distance_min, q.self_friction = own > 0, max(own, 0.001), 5.0
     if pin is not None:
         g = o.vertex_groups.new(name="pin")
