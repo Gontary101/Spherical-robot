@@ -10,6 +10,7 @@
 - LIMITS OF USE: switch it on at least 1 m from any edge (0.15 m from a rim 3 of 4 found the way out, 0.04 m 0 of 2; an earlier version put a foot 0.01 m over in 1 of 3); no strip narrower than 1.6 m between two drops (1.3 m: 1 of 4). After being carried it stands and waits for a person.
 - DROPS before (37b8935d): 0 of 36 kinematic, 0 of 128 in full physics over the edge. FAULTS 16 of 16. PEOPLE 200 to 299: 0 touched ("0 of 100": up to 3 in 100 are still possible). Somebody who creeps right beside a cabinet: distance not kept for them (NOT PASSED). Beyond 6 m it does not look for people.
 - SLOPES: 8 deg 23 of 24; 12 and 20 deg closed by the safety rule. STAIRS closed up and down (1 fall in 500 climbs, see stairs.md). Kerbs up to 35 mm. HOLES, up to 1.0 m/s: slots from 0.4 m, round holes from 0.5 m; a floor of still water: it stands and says "blind".
+- LIMIT, BACKWARDS: what is lower than 30 to 35 mm on the map is no edge for the planner, so it may reverse over a seen edge of up to 30 mm, told at most 0.5 m/s (8.5 % of the round was backwards). Control's rule is "not backwards over 20 mm": 601 N on a tip once in 48 slab runs with c7.
 - ASSUMED: mounting error of the depth cameras, 0.3 deg per axis.
 - OPEN, cause unknown or not cured: lost_ball (café door), follow_me (loses the person at the kerb), plant (back door of the library), to and fro at (5 to 7, 3 to 4.5).
 - Before every command: `cd mk3/autonomy; export GYRA_MK3_SNAPSHOT=$PWD/tools/c6`; `play.py <mission> --seed 30 [--full]`.
@@ -27,6 +28,11 @@
 
 ## To do before stairs are released in the missions (closed now: planner.Caps.stairs)
 - PEOPLE ON STAIRS, contract with stairs (stairs.md, "Stop"): the climber cannot stop at any moment; asked to, it finishes the crossing and stands in the next notch, after at most 7 s and 0.32 m. The gate looks 2 s ahead, too short for that. So: no climb begins while anybody is on the stairs, on the first 1.5 m of the landing or within 3 m of the foot; somebody comes during a climb: `hold`, and stand until nobody is on the stairs or nearer than 1 m, then go on; on the last step it does not stop, it rolls onto the landing. NOT BUILT YET, needs a test like peopletest.py.
+
+## To do before controller c7 is connected (tools/c7; all counts here are with c6)
+- Every tick set `ll.free` = (metres ahead, behind), `ll.arms_free`, `ll.around`, if possible `ll.rooms`; without them it lies still after a fall ("no room for the arms"). `ll.climb_to` is 30 mm by default: set 0.045 for the cable bridge. No kerb up with c7.
+- Read `ll.jammed` (0 left, 1 right, stands until a person resets it), `ll.note` ("wheel rubs", "held"), and in `ll.blocked` "left/right wheel jammed", "no room for the arms", "no room behind"; `stack._refused` knows only "side slope", "edge behind" and "not passable". All in control.md.
+- Forbid reversing over a seen edge of 20 mm (planner and local planner: today only edges from 30 mm on are edges).
 
 ## One detector for low edges (agreed with control, 23 Dec)
 - The low level reads the planner's own number: what `ll.step` gets as `height` is `perception.Ground`: ground(x, y) = height, ground.steps(x, y) = `Terrain.tall_at` (m, 0 where never looked; odometry frame). Meaning, units and grid of `tall_at` and `.sure` (1/variance, 0 = never looked) are frozen: tell control before changing them.

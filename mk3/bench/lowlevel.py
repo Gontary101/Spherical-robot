@@ -8,8 +8,9 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
                                                     # --cargo drawers | bay: full to the limit of use; --procs 1
     python mk3/bench/lowlevel.py --cases DIR kerbs  # keeps a file per case in DIR and does not run again what is there (one DIR per state of
                                                     # the code and per robot); needs only mk3/, and sim/ beside it for the uneven ground
+    GYRA_MK3_SNAPSHOT=mk3/autonomy/tools/c7 python mk3/bench/lowlevel.py modes      # with a released controller; without it mk3/control
     python mk3/bench/lowlevel.py --dry kerbs        # print only; --only "a|b": only rows with a or b in their name, print only
-Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
+Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (single numbers).
 """
 import functools
 import json
@@ -19,10 +20,12 @@ import os
 import sys
 import time
 
+import mujoco
 import numpy as np
 
 H = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(H, ".."), os.path.join(H, "..", "sim"), os.path.join(H, "..", "control")]
+MK = os.path.abspath(os.environ.get("GYRA_MK3_SNAPSHOT", os.path.join(H, "..")))         # or a released controller: mk3/autonomy/tools/c7
+sys.path[:0] = [MK, os.path.join(MK, "sim"), os.path.join(MK, "control")]
 import arms as A  # noqa: E402
 import estimator as E  # noqa: E402
 import lowlevel as LL  # noqa: E402
@@ -218,7 +221,7 @@ SEEN = False                               # every run with the map as the robot
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None, late=None, seen=None, smooth=0.0):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None, room=((9.0, 9.0), True), climb=None, late=None, seen=None, smooth=0.0, lie=None):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from FALL in any attitude;
@@ -235,7 +238,18 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
     if seen:
         hmap = WD.as_seen(h, (seen[0], 0.0), seen[1])
     r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE)))
-    if drop is None:
+    if lie is not None:                                        # on its side, at rest: 35 to 88 deg, any swing and heading
+        rng = np.random.default_rng(lie)
+        q = np.zeros(4)
+        mujoco.mju_euler2Quat(q, np.array([rng.uniform(-math.pi, math.pi), rad(rng.uniform(35, 88)) * rng.choice((-1, 1)), rng.uniform(-1, 1)]), "zxy")
+        r.d.qpos[2], r.d.qpos[3:7] = 0.7, q
+        r.set_mast(0.0)
+        mujoco.mj_forward(r.m, r.d)
+        while r.d.ncon == 0 and r.d.qpos[2] > 0.1:
+            r.d.qpos[2] -= 0.001
+            mujoco.mj_forward(r.m, r.d)
+        drop = lie
+    elif drop is None:
         WD.place(r, h, x, y, yaw, standing)
     else:
         rng = np.random.default_rng(drop)
@@ -245,8 +259,9 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
     if not MAST:
         r.set_mast(0.0)
     ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
-    ll.RISES = drop is not None                                # (elsewhere a fall ends the run)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
+    if noise and (drop is not None or lie is not None):
+        est.reset(r.d.qpos[:3] + np.random.default_rng(seed).normal(0, 0.006, 3))      # (it knew where it was before it fell)
     rows, base, tau, sub, stuck = [], r.bid["base"], r.tau, 1, late[3] if late and len(late) > 2 else 0.0
     for p in prog:
         T, v, w, hold, req = (*p, *(False, None)[len(p) - 3:]) if len(p) < 5 else p
@@ -254,12 +269,15 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             q = r.state()
             if noise:
                 z = sen.read()
-                s = est.update(dict(z, fix=doubt(z["fix"])) if doubt and z["fix"] is not None else z, ll.alpha)
+                s = est.update(dict(z, fix=doubt(z["fix"])) if doubt and z["fix"] is not None else z, ll.alpha, *([not ll.aloft.free] if hasattr(ll, "aloft") else []))        # (c6 has none)
             else:
                 s = q
             if smooth:
                 ll.smooth, ll.V_KNOWN = True, smooth
             a = time.thread_time()
+            if climb:
+                ll.climb_to = climb
+            ll.free, ll.arms_free, ll.around = *room, 9.0 * room[1]                       # nobody is there
             tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
             ms = 1e3 * (time.thread_time() - a)
             r.apply(tau, ll.mast * MAST)
@@ -450,7 +468,7 @@ def kerb(part, name, h, up=True, rev=False, turn=0.0, v=0.35, T=14, mapped=None,
         w, goal = WD.kerb(h, x0=-4.0 if d > 0 else -1.0, depth=5.0, yaw=a, far=d > 0), d * 1.9
     if mapped:
         kw["hmap"] = WD.as_mapped(w[1], mapped[0], (mapped[1], 0.0), seed=mapped[2])
-    return edge(part, name, w, d * v, 0.0, goal, T, **kw)
+    return edge(part, name, w, d * v, 0.0, goal, T, climb=h, **kw)                # (the planner wants it over this kerb)
 
 
 def bridge(part, name, turn=0.0, v=0.4, mapped=None, **kw):
@@ -477,7 +495,7 @@ def flight(part, name, rise, tread, n=6, up=True, rev=False, turn=0.0, v=0.35, j
     x0, goal = (0.0, 1 + ln + 0.7) if up else (2.2 + ln, 0.0) if rev else (2.2 + ln, 4.3 + 2 * ln)
     if mapped:
         kw["hmap"] = WD.as_mapped(w[1], mapped[0], (mapped[1], 0.0), seed=mapped[2])
-    r = edge(part, name, w, v if goal > x0 else -v, x0, goal, 6 + 5.0 * n, vmax=1.3, **kw)
+    r = edge(part, name, w, v if goal > x0 else -v, x0, goal, 6 + 5.0 * n, vmax=1.3, climb=rise, **kw)
     if up:
         r["num"]["steps"] = max(0, round((r["num"]["z"] - 0.297) / rise))
         if not r["ok"]:
@@ -703,12 +721,12 @@ def together(rows):
             continue
         R, bad = [r for _, r in g], [s for s, r in g if not r["ok"]]
         num = {k: [r["num"][k] for r in R if r["num"].get(k) is not None] for k in R[0]["num"]}
-        worst = {k: round(min(v) if k in ("v", "w", "x", "z", "steps", "lim", "lim10") else max(v), 4) for k, v in num.items() if v}
+        low = {k: round(min(v) if k in ("v", "w", "x", "z", "steps", "lim", "lim10") else max(v), 4) for k, v in num.items() if v}
         for k in ("over", "lost"):                             # shares of the runs, not the worst one
-            if k in worst:
-                worst[k] = round(float(np.mean(num[k])), 3)
-        say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
-        out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
+            if k in low:
+                low[k] = round(float(np.mean(num[k])), 3)
+        say = ", ".join(f"{k} {v:.2f}" for k, v in low.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
+        out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=low,
                       passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
                       pen_ok=all(r["pen_ok"] for r in R), tip=[*max(r["tip"] for r in R)[:3], *(max(r["tip"][k] for r in R) for k in (3, 4, 5))], loads=[max(r["loads"][k] for r in R) for k in range(4)], edge=max(r["edge"] for r in R), wheel=worst([r["wheel"] for r in R]), half=max((r["half"] for r in R if r["half"] is not None), default=None), load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
                       tau_peak=max(r["tau_peak"] for r in R), ms=round(float(np.mean([r["ms"] for r in R])), 2), ms99=max(r["ms99"] for r in R))
@@ -716,7 +734,7 @@ def together(rows):
 
 
 def score(rows):
-    """Keys of the scorecard, only from what has been measured on the nominal robot."""
+    """Single numbers, only from what has been measured on the nominal robot."""
     K, N, by = {}, {r["name"]: r for r in rows}, lambda p: [r for r in rows if r["part"] == p]
     num = lambda name, k: N[name]["num"].get(k) if name in N else None
     K["stop2_m"] = num("stop 2 m/s, mu 0.9", "dist")

@@ -159,8 +159,15 @@ def claims(s, r):
     "first" and "last": the first and last frame; "end": the last half second. A caption with a number in it needs a claim."""
     c = s.get("claim", {}); words = f"{s.get('title') or ''} {s.get('text') or ''}"
     if re.search(r"(?<![A-Za-z])\d", words) and not c: return f"the caption \"{words.strip()}\" has a number and no claim in film.json that checks it"
-    Q = quantities(s, r) if c else {}
+    Q = quantities(s, r) if set(c) - {"score"} else {}
     for q, w in c.items():
+        if q == "score":                                         # numbers of a whole series of runs: {"file": in mk3/out, "says": "{top} of {begun} .."} filled in from that file must stand in the caption word for word
+            f = os.path.join(MK3, "out", w["file"])
+            if not os.path.exists(f): return f"the caption quotes mk3/out/{w['file']}, which is not here"
+            try: say = w["says"].format(**json.load(open(f)))
+            except KeyError as e: return f"mk3/out/{w['file']} has no {e}"
+            if say not in words: return f"the caption must say \"{say}\" (mk3/out/{w['file']})"
+            continue
         for how, (lo, hi) in (w.items() if isinstance(w, dict) else [("all", w)]):
             x = dict(all=Q[q], most=Q[q].max(), least=Q[q].min(), first=Q[q][0], last=Q[q][-1], end=Q[q][-12:])[how]; a, b = float(np.min(x)), float(np.max(x))
             if not (a >= lo and b <= hi): return f"the caption needs {q} ({how}) between {lo} and {hi}, the recording has {a:.3g}" + (f" to {b:.3g}" if how in ("all", "end") else "")

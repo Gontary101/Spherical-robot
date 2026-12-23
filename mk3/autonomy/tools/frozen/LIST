@@ -2,3 +2,5 @@
 2026-12-23 08:11 UTC | cc95b16d | controller c6rc3 | commit 52ab3f5 | faults, drops 72, openings, mirrors, tests before the count (jobs lc, db, om, mj, bg, qn)
 2026-12-23 11:28 UTC | 37b8935d | controller c6rc3 | commit e5a9a4c | seed 74 of the drops, big count, people, missions; last round
 2026-12-23 11:36 UTC | 37b8935d | controller c6 | commit 469a39a | big count of drops, missions, slopes; last round
+2026-12-23 14:58 UTC | e22e7269 | controller c6 | commit 686b667 | candidate for the last count, under test since 14:47
+2026-12-23 14:58 UTC | c150fe45 | controller c6 | commit 686b667 | fallback for e22e7269: no cure of the false hill beside walls

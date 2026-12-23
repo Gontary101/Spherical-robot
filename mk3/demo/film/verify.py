@@ -130,7 +130,7 @@ def check(F, s, every, log):
     ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
     still, tyre, skin, gap = {}, [], [], (9.0, "", 0)
     t0 = time.time()
-    for k in range(min(s["n"], BF.opt("frames", s["n"]))):
+    for k in [int(x) for x in BF.opt("only", "").split(",") if x] or range(min(s["n"], BF.opt("frames", s["n"]))):      # --only 0,58: to look at single frames; frame 0 first, it says what the CAD draws into each other
         forget(env); k % every or trim(); full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
             if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
@@ -184,7 +184,7 @@ def check(F, s, every, log):
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
         print(f"  {s['id']} {k}: {len(bad)} violations so far; {int(open('/proc/self/statm').read().split()[1]) * 4096 / 1e9:.2f} GB, {time.time() - t0:.0f} s", flush=True)
-    if s["n"] <= BF.opt("frames", s["n"]) and not sink:         # nothing jumps between the frames looked at: every object, at three moments of every exposure
+    if s["n"] <= BF.opt("frames", s["n"]) and not sink and not BF.opt("only", ""):         # nothing jumps between the frames looked at: every object, at three moments of every exposure
         for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
@@ -200,14 +200,14 @@ def main():
     if any("show" in s for s in mine) and not R: sys.stdout.flush(); os.execv(sys.executable, [sys.executable, os.path.join(FS.HERE, "robot_shots.py"), "--", "verify", *a])      # the section about the robot has actors of its own
     for s in mine:
         log["world"] = None; b = R.proof(s) if {"layout", "build"} & set(s.get("show", ())) else check(F, s, BF.opt("every", 6), log); bad += b      # laid out and put together: every pair was held against each other by tools/robot_layout.py and robot_build.py, proof() asks whether that belongs to these files
-        if "--frames" in sys.argv: continue                      # a part of a shot proves nothing
+        if "--frames" in sys.argv or "--only" in sys.argv: continue                      # a part of a shot proves nothing
         f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], unseen=unseen.key(s) if s["scene"] == "campus" else None, made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
     log["violations"] = bad; json.dump(log, open(p, "w"), indent=1, default=float)
     for n, w in log["shots"].items():
         print(n)
         for k, v in list(w["worst"].items())[:12]: print(f"   {'FAIL' if v['depth'] > v['limit'] else 'ok  '} {k:48s} {v['depth']:.4f}  (limit {v['limit']})  frame {v['frame']}  at {v['at']}")
     for k, v in log.get("joined", {}).items(): print(f"   not counted: {k} {v:.4f} (see JOINED)")
-    if "--frames" in sys.argv and not bad: sys.exit(f"0 violations, but only in the first {BF.opt('frames', 0)} frames; written {p}")
+    if ("--frames" in sys.argv or "--only" in sys.argv) and not bad: sys.exit(f"0 violations, but only in frames {BF.opt('only', '') or 'before ' + BF.opt('frames', '0')}; written {p}")
     print(f"{len(bad)} violations; written {p}"); sys.exit(1 if bad else 0)
 
 

@@ -235,7 +235,7 @@ State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `c
 - After the proof: files of `next/` to `mk3/stairs/`, test on a fresh clone, message to the autonomy (contract below), one climb inside every limit for the film.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Not usable. Nose first never works.
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 14:58 UTC)
+### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 15:01 UTC)
 23 Dec 15:00 UTC. LAST ROUND. The code in mk3/autonomy is 37b8935d plus one line for recordings. The version to come is **e22e7269** (`tools/frozen/e22e7269.tar.gz`, unpack over mk3/autonomy; md5: `cat *.py | md5sum`), under test: 50 drives at drops beside things and eight missions, kinematic. It goes in if no drive goes over and at least 5 of 8 missions finish (09cbd711, one before: 5 of 8), otherwise c150fe45, same place. Decided by 16:00; after that nothing is tuned, only counted.
 - NEW in it: no false hill beside walls (`perception.FineMap.hide`; it stopped the robot at doors for up to 9 min); floor beside a thing keeps its own height (planner.Terrain.update: passages were 0.15 m too narrow on each side); "unsure" where it is when SLAM is not sure: it stands and says so.
 - COUNTED LATER, all on the frozen version, controller `tools/c6`: drops seed 76, sensor faults, people 0 to 99, about 100 drives in full physics, eight missions in full physics. No benchmark any more: seeds 7000 stay unused.
@@ -245,6 +245,7 @@ State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `c
 - LIMITS OF USE: switch it on at least 1 m from any edge (0.15 m from a rim 3 of 4 found the way out, 0.04 m 0 of 2; an earlier version put a foot 0.01 m over in 1 of 3); no strip narrower than 1.6 m between two drops (1.3 m: 1 of 4). After being carried it stands and waits for a person.
 - DROPS before (37b8935d): 0 of 36 kinematic, 0 of 128 in full physics over the edge. FAULTS 16 of 16. PEOPLE 200 to 299: 0 touched ("0 of 100": up to 3 in 100 are still possible). Somebody who creeps right beside a cabinet: distance not kept for them (NOT PASSED). Beyond 6 m it does not look for people.
 - SLOPES: 8 deg 23 of 24; 12 and 20 deg closed by the safety rule. STAIRS closed up and down (1 fall in 500 climbs, see stairs.md). Kerbs up to 35 mm. HOLES, up to 1.0 m/s: slots from 0.4 m, round holes from 0.5 m; a floor of still water: it stands and says "blind".
+- LIMIT, BACKWARDS: what is lower than 30 to 35 mm on the map is no edge for the planner, so it may reverse over a seen edge of up to 30 mm, told at most 0.5 m/s (8.5 % of the round was backwards). Control's rule is "not backwards over 20 mm": 601 N on a tip once in 48 slab runs with c7.
 - ASSUMED: mounting error of the depth cameras, 0.3 deg per axis.
 - OPEN, cause unknown or not cured: lost_ball (café door), follow_me (loses the person at the kerb), plant (back door of the library), to and fro at (5 to 7, 3 to 4.5).
 - Before every command: `cd mk3/autonomy; export GYRA_MK3_SNAPSHOT=$PWD/tools/c6`; `play.py <mission> --seed 30 [--full]`.
