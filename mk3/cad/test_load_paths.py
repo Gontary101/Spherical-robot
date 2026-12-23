@@ -17,6 +17,24 @@ class LoadPaths(unittest.TestCase):
             # Reverse triangle inequality also covers minima between vertices.
             self.assertGreaterEqual(B.R_RIM_NUT - 3.275 - (B.R_FLANGE[0] + 1), 1.2)
 
+    def test_plate_boss(self):
+        r, h = B.RIM_BOSS
+        boss = B.nut_boss()
+        self.assertTrue(boss.isValid())
+        self.assertAlmostEqual(boss.BoundingBox().xlen, 2 * (r + h), places=4)
+        self.assertAlmostEqual(boss.BoundingBox().ymin, B.YP - h, places=5)
+        self.assertGreaterEqual(r - 3.275, 1.)
+        self.assertGreaterEqual(B.R_SCREW - r - h - B.R_FLANGE[0], .39)
+        self.assertAlmostEqual(B.T_WEB + h - B.H_NUT, 1.)
+        # Disk radius at height v above the land is r+h-sqrt(h²-v²).
+        v = math.pi * (h*(r+h)**2 - math.pi/2*(r+h)*h**2 + 2*h**3/3)
+        self.assertAlmostEqual(boss.Volume(), v, places=5)
+
+    def test_strip_track(self):
+        self.assertEqual(B.STRIP[0], B.R_RIM[2] + 2.)
+        self.assertGreaterEqual(B.R_RIM[-1] - B.STRIP[1], .5)
+        self.assertAlmostEqual(B.strip().BoundingBox().ymax, B.YO - B.T_LIP - .1, places=5)
+
     def test_rails(self):
         deck = B.deck()
         self.assertTrue(deck.isValid())
