@@ -54,6 +54,11 @@ def pads():
     return q
 
 
+def reliefs():
+    """The eight round reliefs beside the flanges' ends, where the sheet's end hangs on the rest."""
+    return [(m * (B.FLANGE[n] + B.RELIEF), s * (B.YP - sum(B.BEND[n][:2]) - 1), B.BEND[n][2]) for n in B.BEND for m in (1, -1) for s in (1, -1)]
+
+
 def pieces(real="L"):
     """real: the plate with its true shape; the other one has its outline and large windows, 5 mm all over, and only passes the load on."""
     P, J, _ = C.built(("wheel", "arm", "body"))
@@ -244,6 +249,22 @@ class Frame:
         self.wt, self.tot, self.cross = wt, combine(list(self.G.values())), np.unique(cross)
         self.seat = {s: (lambda n: n[(abs(X[n, 1]) < 59.9) & (self.r[n] < 58.1)])(np.unique(self.el["plate_" + s])) for s in "LR"}
 
+    def face(self, n, y):
+        """Area (mm2) of the flat side of piece n at this y that belongs to each node: a third of each triangle to its middle nodes, none to its corners."""
+        c = self.__dict__.setdefault("faces", {})
+        if (n, y) not in c:
+            T, a = self.el[n], np.zeros(len(self.X))
+            on = abs(self.X[:, 1] - y) < 1e-3
+            mid = {(0, 1): 4, (1, 2): 5, (0, 2): 6, (0, 3): 7, (2, 3): 8, (1, 3): 9}
+            for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)):
+                t = T[on[T[:, f]].all(1)]
+                m = t[:, [mid[f[i], f[j]] for i, j in ((0, 1), (1, 2), (0, 2))]]
+                p = self.X[t[:, f]]
+                assert on[m].all()
+                np.add.at(a, m.ravel(), np.repeat(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 6, 3))
+            c[n, y] = a
+        return c[n, y]
+
     def pad(self, k, sheet, sg, x, z):
         """1 N between the flange of a sheet and the plate that lies on it: work done by it on any motion = how far they part."""
         q = np.zeros((len(self.X), 3))
@@ -252,8 +273,9 @@ class Frame:
             i = i[(abs(abs(self.X[i, 1]) - y) < 1e-3) & (self.X[i, 1] * sg > 0)]
             d = np.hypot(self.X[i, 0] - x, self.X[i, 2] - z)
             assert np.sort(d)[5] < 11, (sheet, sg, x, z, np.sort(d)[:6])
-            i = i[d < max(5.0, np.sort(d)[5] + .01)]
-            q[i] += spread(self.X[i], np.ones(len(i)), np.array([0, s, 0]), np.zeros(3), np.array([x, sg * y, z]))
+            a = self.face(n, sg * y)[i]                             # a pressure, not equal forces on some nodes: those made peaks of their own
+            i = i[(d < max(5.0, np.sort(d[a > 0])[5] + .01)) & (a > 0)]
+            q[i] += spread(self.X[i], self.face(n, sg * y)[i], np.array([0, s, 0]), np.zeros(3), np.array([x, sg * y, z]))
         i = np.flatnonzero(q[:, 1])
         self.pads.append((i, q[i, 1]))
         self.add(f"pad {k}", i, q[i])
@@ -458,6 +480,24 @@ def finer(R, real):
     return bad + Q.bad
 
 
+def finer_frame(R):
+    """Every case of the frame once more with smaller elements at the reliefs of pan and deck and wherever a factor is below twice its mark."""
+    at = {tuple(p): FINER / 1.6 for (t, n), (sf, need, p) in R.top.items() if need and sf < 2 * need}
+    fr = Frame(fine=[*at.items(), *((p, FINER / 1.6) for p in reliefs())])
+    loads(fr)
+    Q, bad = Report(fr), 0
+    print(f"\n{len(fr.X)} nodes: once more with elements of {FINER / 1.6:.2f} mm at the reliefs and at {len(at)} places")
+    for t, (cases, need, blows) in R.done.items():
+        Q.judge(t, cases, need, blows)
+    print("\nfiner mesh against the first one: stress")
+    for k, (sf, need, p) in R.top.items():
+        if need and sf < 2 * need:
+            d = sf / Q.top[k][0] - 1
+            bad += d > .05
+            print(f"   {k[0].split(':')[0]:60s}{k[1]:14s}{d:+7.1%}   SF {sf:.2f} -> {Q.top[k][0]:.2f}{'   TOO COARSE' if d > .05 else ''}")
+    return bad + Q.bad
+
+
 def modes(fr, up=0.0):
     """Frequencies (Hz) and shapes of the free frame with its masses as lumps: plate_L with pack L, plate_R with pack R and its wheel, axle, mast box, bays, mast (raised by up, its rods rigid), drawers. A lump moves with the frame as spread() loads it."""
     k = [(n, i) for n in fr.G for i in range(6)]
@@ -483,6 +523,7 @@ class Report:
     def __init__(self, fr):
         X, self.fr, self.bad, self.top = fr.X, fr, 0, {}            # top: {(title, piece): (factor, needed, place)}
         self.H = {s: fr.motion(fr.seat[s], O[s]) for s in "LR"}
+        self.done = {}                                              # title: what was judged, to repeat it on a finer mesh
         self.ref = fr.motion(fr.cross[X[fr.cross, 1] > 45], O["L"])
         self.sway = fr.motion(np.unique(fr.el["mast_box"]), np.zeros(3)) - fr.motion(fr.cross, np.zeros(3))
         self.T, self.own = np.vstack(list(fr.el.values())), np.repeat(np.arange(len(fr.names)), [len(t) for t in fr.el.values()])
@@ -504,6 +545,7 @@ class Report:
 
     def judge(self, title, cases, need, blows=N_LAND):
         W = np.stack([self.comb(w) for _, w in cases], 1)
+        self.done[title] = cases, need, blows
         v = self.fr.stress(self.T, W)
         print(f"\n{title}")
         for n in ("belly_pan", "deck"):                             # what the end of the sheet alone is tried with
@@ -639,7 +681,7 @@ def fit(R):
 
 
 def whole():
-    fr = Frame()
+    fr = Frame(fine=[(p, FINER) for p in reliefs()])
     print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(fr.G.items())) + f"; together {fr.tot['mass']:.2f} kg without the wheel that lands")
     print(f"{len(fr.X)} nodes, elements: " + ", ".join(f"{n} {len(t)}" for n, t in fr.el.items()), flush=True)
     loads(fr)
@@ -713,7 +755,7 @@ def main():
         bad += R.bad
         if "--finer" in sys.argv:
             R.fr.U = None
-            bad += finer(R, real)
+            bad += finer(R, real) if only or real == "R" else finer_frame(R) + (finer(R, real) if job != "frame" else 0)
     print((f"\n{'ARMS' if only else 'FRAME'} HOLD{'' if only else 'S'}" + (f", only: {job}" if job else "")) if not bad else f"\n{bad} BELOW ITS FACTOR")
     return bad
 

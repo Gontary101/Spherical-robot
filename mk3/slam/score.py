@@ -170,6 +170,43 @@ def slips(folder, files):
               f"height {' / '.join('%.0f' % (1e3 * v) for v in (*np.percentile(b[k], [50, 95, 99]), b[k].max()))} mm")
 
 
+def calm(folder, files):
+    """Drives in which hands took the robot (load.csv): drift and slip only where nobody touched it: windows of 10, 30, 100 m and of 2 s without a time in which the tyres carried less than 60 N for 0.25 s (1 s before to 4 s
+    after it). And the largest slips, one per place: second, size."""
+    f = truth(folder)
+    q = np.loadtxt(os.path.join(folder, "load.csv"), delimiter=",", skiprows=1) if os.path.exists(os.path.join(folder, "load.csv")) else np.zeros((0, 3))
+    up = np.flatnonzero(np.diff(np.r_[0, q[:, 1:].sum(1) < 60, 0]))
+    away = [(q[a, 0] - 1, q[b - 1, 0] + 4) for a, b in zip(up[::2], up[1::2]) if q[b - 1, 0] - q[a, 0] > 0.25]
+    for n in files:
+        z = np.load(n)
+        t, E = z["t"], z["T"]
+        G, bad = f(t), np.zeros(len(t))
+        for a, b in away:
+            bad[(t >= a) & (t <= b)] = 1
+        bad[t < t[0] + 5] = 1
+        c, s = np.r_[0, np.cumsum(bad)], np.r_[0, np.cumsum(np.linalg.norm(np.diff(G[:, :3, 3], axis=0), axis=1))]
+        out = []
+        for L in (10, 30, 100):
+            i = np.arange(0, len(s), 5)
+            j = np.searchsorted(s, s[i] + L)
+            i, j = i[j < len(s)], j[j < len(s)]
+            k = c[j + 1] == c[i]
+            i, j = i[k], j[k]
+            e = np.linalg.norm((inv(inv(G[i]) @ G[j]) @ inv(E[i]) @ E[j])[:, :3, 3], axis=1)
+            out.append(f"over {L} m {100 * e.mean() / L:.2f} ({100 * np.percentile(e, 95) / L:.2f}) % of {len(e)}" if len(e) > 5 else f"over {L} m -")
+        t1, a, b = slip(t, E, G)
+        j = np.searchsorted(t, t1 + 2.0)
+        k = c[np.minimum(j + 1, len(t))] == c[np.searchsorted(t, t1)]
+        t1, a, big = t1[k], a[k], []
+        left = a.copy()
+        while len(big) < 8 and left.max() > 0.05:
+            m = int(np.argmax(left))
+            big.append(f"{t1[m] - t[0]:.0f} s {1e3 * a[m]:.0f}")
+            left[np.abs(t1 - t1[m]) < 5] = 0
+        print(f"{os.path.basename(n):26s} {', '.join(out)}; slip within 2 s, 50 / 95 / 99 % / largest {' / '.join('%.0f' % (1e3 * v) for v in (*np.percentile(a, [50, 95, 99]), a.max()))} mm; above 50 mm: {', '.join(big) or 'none'}; "
+              f"ms per scan {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f}")
+
+
 def holds(folder, files):
     """holds <folder> <est.npz>[:from:to] ...: how far a fixed point 0.8 m from the robot moves in the odometry frame within 2 to 40 s (level, in mm; the worst of 16 directions), by what the robot does:
     standing (slower than 0.02 m/s and 1 deg/s over the whole time) or creeping (up to 0.35 m/s). For the edge of a drop that the body hides."""
@@ -246,6 +283,19 @@ def reloc(folder, files):
     f = truth(folder)
     for d, n in zip(files[::2], files[1::2]):
         z, g = np.load(n), truth(d)
+        if "until" in z.files:                                     # as it is used: metres and seconds until it is sure; the pose measured against the nearest old keyframe
+            a, G = z["until"], f(z["map_t"])
+            q, P = g(z["odo_t"][a[:, 4].astype(int)]), a[:, 5:].reshape(-1, 4, 4)
+            t = np.array([np.argmin(np.linalg.norm(G[:, :3, 3] - x[:3, 3], axis=1)) for x in q])
+            e = inv(inv(G[t]) @ q) @ inv(z["map_T"][t]) @ P
+            off, w, s = np.linalg.norm(e[:, :3, 3], axis=1), ang(e[:, :3, :3]), a[:, 2] >= 0
+            can = np.array([np.linalg.norm(G[:, :3, 3] - x[:3, 3], axis=1).min() < 5 for x in g(a[:, 0])])
+            r = s & (off < 0.5) & (w < 5)
+            v = lambda x: "%.0f / %.0f / %.0f" % (*np.percentile(x, [50, 90]), x.max()) if len(x) else "-"  # noqa: E731
+            print(f"{os.path.basename(n):30s} put down {len(a)} times, {int(can.sum())} on known ground: sure and right {int(r.sum())}, SURE AND WRONG {int((s & ~r).sum())}, never sure {int((~s).sum())} ({int((~s & can).sum())} of them on known ground); "
+                  f"until sure, median / 90 % / most: {v(a[r, 2])} m, {v(a[r, 3])} s; off {100 * np.median(off[r]) if r.any() else 0:.0f} cm median, {100 * off[r].max() if r.any() else 0:.0f} at most"
+                  + "".join(f"\n      wrong: put down at {x[1]:.0f} m, sure after {x[2]:.0f} m, off {y:.2f} m, {v_:.1f} deg" for x, y, v_ in zip(a[s & ~r], off[s & ~r], w[s & ~r])))
+            continue
         a, G = z["tries"], f(z["map_t"])
         q, P = g(a[:, 0]), a[:, 9:].reshape(-1, 4, 4)
         t = a[:, 2].astype(int)
@@ -340,4 +390,4 @@ def start(folder, files):
 
 
 if __name__ == "__main__":
-    dict(start=start, odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(start=start, odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, calm=calm, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])

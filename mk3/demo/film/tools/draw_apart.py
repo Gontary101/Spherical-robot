@@ -130,7 +130,7 @@ def touch(a, b, near=.001):
     return int((b.tree.query(a.p, distance_upper_bound=near)[0] < near).sum()) > 3
 
 
-def _job(what, *a): return getattr(ROBOT, what)(*a)
+def _job(x): return x[0], getattr(ROBOT, x[1])(*x[2:])
 
 
 class Robot:
@@ -146,22 +146,22 @@ class Robot:
 
     def hold(self, n):
         """A screw: the way that it can take without going through anything. It rides with one of the parts it sits in, or first leaves along its own axis."""
-        c = self.parts[n]; near = [m for m in self.names if touch(c, self.parts[m])]; best = None; v = c.q - c.q.mean(0); ax = np.linalg.svd(v[::max(1, len(v) // 400)], full_matrices=False)[2][0] @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
+        c = self.parts[n]; near = next(x for d in (.001, .003, .01, 1.0) if (x := [m for m in self.names if touch(c, self.parts[m], d)])); best = None; v = c.q - c.q.mean(0); ax = np.linalg.svd(v[::max(1, len(v) // 400)], full_matrices=False)[2][0] @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
         for own in [[]] + [[[*(k * L * ax).round(4).tolist(), *w]] for w in FIRST for k in (1, -1)]:
             for w in {json.dumps(self.W[m]): self.W[m] for m in sorted(near, key=lambda m: -max(np.abs(FS.along(self.W[m], 1.0))))}.values():
                 A = self.path(n, w + own); bad = []
                 for m in near + [m for m in self.names if m not in near]:
-                    if (c := self.pair(n, m, A, self.P[m], .003)[0]): bad.append((c, m))
+                    if (c := self.pair(n, m, A, self.P[m], .003, True)[0]): bad.append((c, m))
                     if best and len(bad) > best[0][0]: break    # not better than the best so far
                 k = (len(bad), sum(b[0] for b in bad), len(own))
                 if best is None or k < best[0]: best = (k, w + own, bad)
                 if not bad: return best
         return best
 
-    def path(self, n, w=None): return np.array([FS.along(w or self.W[n], x) for x in self.X]) @ self.parts[n].R.T
+    def path(self, n, w=None): return np.array([FS.along(self.W[n] if w is None else w, x) for x in self.X]) @ self.parts[n].R.T
 
-    def pair(self, a, b, A, B, step):
-        """Worst count on the common way, and the first and last moment. A, B: where both are at the moments self.X."""
+    def pair(self, a, b, A, B, step, first_=False):
+        """Worst count on the common way, and the first and last moment. A, B: where both are at the moments self.X. first_: the first moment is enough."""
         a_, b_ = self.parts[a], self.parts[b]; rel = A - B; lo, hi = b_.lo - a_.hi, b_.hi - a_.lo                     # their boxes meet while rel is between these
         if ((rel.max(0) < lo) | (rel.min(0) > hi)).any(): return 0, 0, 0, 0
         k = (a, b)
@@ -177,6 +177,7 @@ class Robot:
                 if c >= FEW:
                     if (k, 1) not in self.home: self.home[k, 1] = deep(a_, b_, np.zeros(3), True)
                     c = deep(a_, b_, e, True) - int(1.3 * self.home[k, 1])
+                if c >= FEW and first_: return c, self.X[i], self.X[i], 1
                 if c >= FEW: worst = max(worst, c); x = self.X[i] + (self.X[i + 1] - self.X[i]) * j / n; first, last = min(first, x), max(last, x); much += 1
         return worst, first, last, much
 
@@ -190,7 +191,12 @@ class Robot:
         global ROBOT
         for p in self.parts.values(): p.tree = p.tree or cKDTree(p.q)
         ROBOT = self                                              # the processes take over everything as it stands now
-        with multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", os.cpu_count()))) as pool: return pool.starmap(_job, [(what, *j) for j in jobs], chunksize=1)
+        with multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", os.cpu_count()))) as pool:
+            o, t = [None] * len(jobs), time.time()
+            for k, (i, x) in enumerate(pool.imap_unordered(_job, [(i, what, *j) for i, j in enumerate(jobs)]), 1):
+                o[i] = x
+                if time.time() - t > 60: print(f"  {what} {k} of {len(jobs)}", flush=True); t = time.time()
+            return o
 
 
 

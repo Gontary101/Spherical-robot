@@ -314,16 +314,18 @@ class Sim:
         """Travel of the mast now (m); its shape and its mass go with it (sim/model.py). Models older than that: up while on its feet."""
         return getattr(self.r, "mast", S.MAST_TRAVEL * 1e-3 * (self.ll.mode in ("drive", "climb")))
 
-    free, arms_free, around, t_let = (0.0, 0.0), False, 0.0, -9.0
+    free, arms_free, around, rooms, t_let = (0.0, 0.0), False, 0.0, (0.0,) * 16, -9.0
 
     def let(self, au, cmd):
         """What the low level knows and may do by itself (stack.Autonomy.cmd): with every new command."""
         self.height, self.free, self.arms_free, self.around, self.t_let = au.map.height, cmd["free"], cmd["arms_free"], cmd["around"], self.t
+        self.rooms = cmd["rooms"]
 
     def advance(self, v, w, T, hold=False, request=None):
         """Run T seconds under a constant command. Returns True when the episode ended (contact or fall)."""
         r, wd = self.r, self.w
         self.ll.free, self.ll.arms_free, self.ll.around = self.free, self.arms_free, self.around if self.t - self.t_let < 0.3 else 0.0
+        self.ll.rooms = self.rooms if self.t - self.t_let < 0.3 else (0.0,) * 16
         for i in range(int(round(T / DT))):
             if self.k % 10 == 0:
                 self._peds(0.02)
