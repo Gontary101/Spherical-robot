@@ -15,7 +15,7 @@ A shot of this kind has "show" in film.json:
            "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg), "stand": true: it rests on a black steel stand (class Actors, stand), LIFT higher than
            on its wheels, so that they turn freely. Joints stay inside spec.py and below SPEED (checked)
   backdrop paper behind the robot and nothing of the workshop (tools/robot_apart.py)
-  clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
+  clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet; "glint" (.25): how much its edges and grazing faces mirror
   layout   true             every part on the floor as tools/robot_layout.py puts it
   build    keys (s)         the parts come together as tools/robot_build.py has planned and proven it: seconds before the end of the plan, from "end" (everything on the floor) to 0 (closed ball, a few mm above the floor); below 0 the recording
            of the shot goes on: the ball settles on its wheels
@@ -140,7 +140,7 @@ class Actors(BF.Actors):
             v = corners(self.parts[n].data) if "open" in show else None
             if v is not None and not any(re.fullmatch(p, n) for p in show.get("keep", ())) and any((v @ np.array(a, float)).min() > d - 1e-4 for a, d in show["open"]): self.drop(n); continue
             if show.get("only") and not any(re.fullmatch(p, n) for p in show["only"]): self.drop(n)
-        self.fade = clear([o for n, o in self.parts.items() if re.fullmatch(show.get("shell", SHELL), n)]) if "clear" in show else None
+        self.fade = clear([o for n, o in self.parts.items() if re.fullmatch(show.get("shell", SHELL), n)], show.get("glint", .25)) if "clear" in show else None
         self.whole = {n: o.data for n, o in self.parts.items()} if "section" in show else None
         self.glow = [(e, v, show["led"]) for e, v in self.led(1)] if "led" in show else []
         self.slide()
@@ -269,7 +269,7 @@ class Actors(BF.Actors):
     def paper(self, b):
         """Not the workshop but a seamless sheet of paper that bends up behind the robot ("backdrop": linear colour, m to the bend, strength of the light from all around, deg from which the camera looks): for single pictures, not for the film."""
         mine = {o.name for o in self.col.all_objects}
-        for o in bpy.data.collections["studio"].all_objects: o.hide_render = o.name not in mine
+        for n in [o.name for o in bpy.data.collections["studio"].all_objects]: bpy.data.objects[n].hide_render = n not in mine      # names first: the list is made anew with every change
         w, h, r = 14.0, 9.0, 3.0; P = [(9.0, 0), (-b["wall"], 0)] + [(-b["wall"] - r * math.sin(a), r - r * math.cos(a)) for a in np.linspace(.03, math.pi / 2, 48)] + [(-b["wall"] - r, h)]; m = bpy.data.materials.new("paper"); m.use_nodes = True; q = m.node_tree.nodes["Principled BSDF"]
         q.inputs["Base Color"].default_value = (*b["colour"], 1); q.inputs["Roughness"].default_value = .9; q.inputs["Specular IOR Level"].default_value = .2; o = BF.mesh_object("paper", [(x, y, z) for x, z in P for y in (-w, w)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(P) - 1)], m)
         o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); o.location = FS.STUDIO; o.rotation_euler = (0, 0, math.radians(b["facing"])); o.cycles.use_motion_blur = False; n = bpy.context.scene.world.node_tree.nodes["Background"]; n.inputs[0].default_value = (1, 1, 1, 1); n.inputs[1].default_value = b["sky"]
@@ -295,6 +295,7 @@ class Actors(BF.Actors):
         if k == 0:
             for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
                 if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
+                if l.get("flag") and (o := bpy.data.objects.get(f"lamp{i}")): o.light_linking.receiver_collection = self.col      # flags: this lamp reaches the robot, not the paper
         super().goto(S, k)
         if "build" in show: self.tread(k)
         if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
@@ -381,13 +382,13 @@ def beads(nt, b, joints):
     L.new(col, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .8; b.inputs["Sheen Weight"].default_value = .15
 
 
-def clear(obs):
+def clear(obs, glint=.25):
     """-> function(x) that turns these parts from their own material (0) to clear sheet (1): thin and coated against reflections (there are up to eight walls behind one another), bright only where one looks along it, a trace of grey."""
     dials = []
     for m in {s.material for o in obs for s in o.material_slots}:
         c = m.copy(); c.name = m.name + "_clear"; nt = c.node_tree; N, L = nt.nodes, nt.links; out = next(n for n in N if n.type == "OUTPUT_MATERIAL" and n.is_active_output); own = out.inputs["Surface"].links[0].from_socket
         t, g, fr, a, b, v = (N.new("ShaderNode" + x) for x in ("BsdfTransparent", "BsdfGlossy", "LayerWeight", "MixShader", "MixShader", "Value")); t.inputs[0].default_value = (.975, .98, .982, 1); g.inputs["Color"].default_value = (1, 1, 1, 1); g.inputs["Roughness"].default_value = .05
-        fr.inputs["Blend"].default_value = .10; q = N.new("ShaderNodeMath"); q.operation = "MULTIPLY"; q.inputs[1].default_value = .25; L.new(fr.outputs["Fresnel"], q.inputs[0])
+        fr.inputs["Blend"].default_value = .10; q = N.new("ShaderNodeMath"); q.operation = "MULTIPLY"; q.inputs[1].default_value = glint; L.new(fr.outputs["Fresnel"], q.inputs[0])
         L.new(q.outputs[0], a.inputs[0]); L.new(t.outputs[0], a.inputs[1]); L.new(g.outputs[0], a.inputs[2]); L.new(v.outputs[0], b.inputs[0]); L.new(own, b.inputs[1]); L.new(a.outputs[0], b.inputs[2]); L.new(b.outputs[0], out.inputs["Surface"]); dials.append(v.outputs[0])
         for o in obs:
             for s in o.material_slots:

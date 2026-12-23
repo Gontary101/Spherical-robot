@@ -84,6 +84,9 @@ def solids(G):
     return hashlib.sha1((repr([(g["name"], g["type"], np.round(g["pos"], 4).tolist(), np.round(g["size"], 4).tolist()) for g in G]) + json.dumps(json.load(open(os.path.join(HERE, "..", "world", "quarter.json")))["heightfield"])).encode()).hexdigest()[:12]
 
 
+TIP_GIVES = .0025                                                # m: the arms' tips are inline-skate wheels, 80 mm, some 15 mm of polyurethane round the hub: at the first touch of `unfold` (1 m/s) they give 1.9 mm for a few ms, between two pictures; in the picture they never stand deeper than verify.py allows
+
+
 def posed(s): return s.get("explode") is not None or bool({"until", "bench", "layout"} & set(s.get("show") or ()))
 
 
@@ -108,7 +111,7 @@ def fit(s):
     if hard: return f"pressed harder than a wheel may be once ({FLAT[1]:,} N): " + ", ".join(hard)
     if r["scrapes"]: return "the body touches: " + ", ".join(f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["scrapes"].items())
     if "touch" not in r: return "made before recordings kept everything the robot touches at every physics step"
-    deep = [f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["touch"].items() if v[2] > .001 and not k.startswith(("wheel", "cap"))]      # tyres and pads give way (touch.py), nothing else does
+    deep = [f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["touch"].items() if v[2] > (TIP_GIVES if k.startswith("tip") else .001) and not k.startswith(("wheel", "cap"))]      # tyres and pads give way (touch.py), nothing else does
     if deep: return "deeper in something than the film allows: " + ", ".join(deep)
     if s["scene"] == "campus" and (w := __import__("unseen").touches(s, r)): return "touches an old wall, whose stones lie behind the shape in the picture: " + ", ".join(f"{k}, {a} to {b} s" for k, a, b in w)
     w = claims(s, r) or hasty(s, r)

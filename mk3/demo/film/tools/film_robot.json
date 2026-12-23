@@ -3270,7 +3270,7 @@
      "tip_.*_R\\d?",
      "led_line_L"
     ],
-    "clear": 1,
+    "clear": 1, "glint": 0.1,
     "shell": "plate_L",
     "bench": {
      "armF": {

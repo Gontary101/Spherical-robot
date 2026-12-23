@@ -1,3 +1,3 @@
 {"robot": "c6ef6e1af89d0a160c407d8cc6218ea42d9ac22e", "name": "body h9F, commit 5e5b289",
- "why": "The outside is proven for this body: front and rear arm hold in all seven cases, lowest 1.66 of 1.0 asked (body, 23 December 14:50 UTC). Inside views wait for h9I (inside of the belt panels). Accepted risk: the arm's own parts and the finer mesh are still being calculated; if they change the outside, these shots are made again.",
- "shots": {"home": "coordinator 14:50 UTC", "end": "coordinator 14:50 UTC"}}
+ "why": "The outside is proven for this body: front and rear arm hold in all seven cases, lowest 1.66 of 1.0 asked (body, 23 December 14:50 UTC). Inside views wait for h9I (inside of the belt panels). Accepted risk: the sideways push against the side plate and the finer mesh are still being calculated; if they change the outside, these shots are made again.",
+ "shots": {"home": "coordinator 14:50 UTC", "end": "coordinator 14:50 UTC", "push": "coordinator, after calc_arm.py: 110 checks, 0 below", "zebra": "as push", "ramp": "as push", "getup": "as push, once controller c7 is released"}}

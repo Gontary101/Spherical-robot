@@ -18,7 +18,7 @@ cp ${ROBOT:-$M/out}/robot.glb ${ROBOT:-$M/out}/robot.json $M/out/pad_on_edge.jso
 up() { [ "$(GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh '?' "$2" | sed -n 's/^SIZES //p')" = "$(stat -c %s "$1")" ] || GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh "$1" "$2"; }
 for x in ${places//,/ }; do
   w=$CAMPUS; [ $x = studio ] && w=$WORKSHOP; l=out/light/$x.$(python3 -c "import sys, filmspec as F; print(F.sha(sys.argv[1]))" "$w").blend
-  [ -s $l.of ] || nice -n 12 choom -n 800 -- $B tools/light.py -- "$w" $l | tail -1; up $l film/out/$x.blend && up $l.of film/out/$x.blend.of || no "the scene did not reach the machine"
+  [ -s $l.of ] || nice -n 12 choom -n 800 -- $B tools/light.py -- "$w" $l | tail -1; up $l film/out/$x.blend && GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh $l.of film/out/$x.blend.of || no "the scene did not reach the machine"
 done
 for a in people.blend gaits.npz; do up assets/$a film/assets/$a || no "$a did not reach the machine"; done
 one() {

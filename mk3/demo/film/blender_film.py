@@ -594,7 +594,7 @@ class Breeze:
             o.hide_render = o.name in out
             if o.hide_render: continue
             now = w._track(o, t)[2]
-            if now or self.flew.get(o.name, True): w.pose_fly(o, t, k)
+            if now or self.flew.get(o.name, True) or k < (self.at or 0): w.pose_fly(o, t, k)      # also when the frames are not taken in their order: a leaf that has fallen hangs in its tree again
             self.flew[o.name] = now; now and self.air.append(o)
         self.at = k; return self.air
 

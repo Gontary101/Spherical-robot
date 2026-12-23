@@ -261,12 +261,12 @@ class Build:
         by = THIN if by is None else by; t = self.tri[n]; u, i = np.unique(t.reshape(-1, 3).round(6), axis=0, return_inverse=True); i = i.reshape(-1, 3); c = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); c /= np.maximum(np.linalg.norm(c, axis=1), 1e-15)[:, None]
         A, b = np.zeros((len(u), 3, 3)), np.zeros((len(u), 3)); f = np.unique(np.concatenate([np.concatenate([i[:, [k]], c.round(2)], 1) for k in range(3)]), axis=0); k = f[:, 0].astype(int); np.add.at(A, k, f[:, 1:, None] * f[:, None, 1:]); np.add.at(b, k, -by * f[:, 1:]); return (u + np.linalg.solve(A + .02 * np.eye(3), b[..., None])[..., 0])[i]
 
-    def blockers(self, n, d, among, step=.003, first=None):
-        """Pieces that n meets when it leaves along d. What it is pressed or screwed into counts only when it meets it again after it came free. first: from this place on (3 numbers, m), not from its seat"""
+    def blockers(self, n, d, among, step=.003, first=None, reach=.7):
+        """Pieces that n meets when it leaves along d. What it is pressed or screwed into counts only when it meets it again after it came free. first: from this place on (3 numbers, m), not from its seat; reach: only so far (m)"""
         f = self.fcl; at = np.zeros(3) if first is None else np.asarray(first, float); a = f.CollisionObject(self.mesh(self.thin(n) + at), f.Transform()); v = self.tri[n].reshape(-1, 3) + at; lo, hi = v.min(0), v.max(0); out = set(); rq = f.CollisionRequest()
         for m in among:
             if m == n or frozenset((m, n)) in self.soft and (m in self.wire or n in self.wire): continue
-            l, h = self.box[m]; near = lo < h + .001; far = hi > l - .001; k = np.arange(0, .7, step); ok = np.ones(len(k), bool)
+            l, h = self.box[m]; near = lo < h + .001; far = hi > l - .001; k = np.arange(0, reach, step); ok = np.ones(len(k), bool)
             for x in range(3): ok &= (lo[x] + k * d[x] < h[x]) & (hi[x] + k * d[x] > l[x])
             if not ok.any(): continue
             o = self.still.setdefault(m, f.CollisionObject(self.model(m), f.Transform())); held = None
@@ -278,7 +278,7 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 12]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 13]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]} | {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; return [tuple(x) for x in d["bad"]]
         bad = self.order(); self.soft |= {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
@@ -320,32 +320,33 @@ class Build:
         """The order in every unit, with the pieces `new` in the units home[..] -> what is in the way of what"""
         bad = []
         for u in U:
-            E = {n for n in new if home[n] == u}; C = {n for n in E if n in self.wire}; E -= C; R = set(inside[u]); L = self.listed(u); o = []; ways = {}
+            E = {n for n in new if home[n] == u}; C = {n for n in E if n in self.wire}; E -= C; R = set(inside[u]); L = self.listed(u); o = []; ways = {}; holds = {}
             for n in E: ways[n] = sorted(((d, self.blockers(n, d, R - C), None) for d in AXES), key=lambda x: (len(x[1]), -abs(x[0][1])))
             for n in E & set(self.own):                          # out of its groove first, a few mm, then up: by itself and with what rides on it (the arms are swung out then)
                 T = [n] + [q for q, h in self.riders.items() if h[0] == n]; W = []; X = {q for q in R if self.body[q][:3] in ("arm", "tip")}; hosts = {self.piece[l[1 - k]] for l in self.J["links"] for k in (0, 1) if l[k] in T and l[1 - k] in self.piece} - set(T)
                 for a in AXES:
-                    s = next((s for s in (.003, .004, .005, .006, .008, .01, .014) if not any(self.blockers(q, d, hosts & R, first=s * a) for q in T for d in AXES[4:5])), None)
+                    s = next((s for s in (.003, .004, .005, .006, .008, .01, .014) if not any(self.blockers(q, d, hosts & R, first=s * a) for q in T for d in AXES[4:5]) and not any(self.blockers(q, a, R - C - set(T), step=.0005, reach=s + .0001) for q in T)), None)
                     if s: W += [(d, set().union(*(self.blockers(q, d, R - C - X - set(T), first=s * a) for q in T)), [a.tolist(), 1e3 * s]) for d in AXES[4:5]]
-                ways[n] = sorted(ways[n] + W, key=lambda x: len(x[1])); print(f"  {n}: {[(d.tolist(), sorted(b)[:12], f) for d, b, f in ways[n][:2]]}", flush=True)
+                ways[n] = sorted(ways[n] + W, key=lambda x: len(x[1])); holds[n] = hosts; print(f"  {n}: {[(d.tolist(), sorted(b)[:12], f) for d, b, f in ways[n][:2]]}", flush=True)
 
             def lay(n): C.discard(n); R.discard(n); o.append((n, dict(what=n, how="lay", dir=[0, 0, 1])))
 
-            def clear():
-                again = True
+            def clear(G=None):
+                again = True; near = set(G or ()) | {self.piece[p] for g in G or () for p in self.joint(g).get("members", ()) if p in self.piece}
                 while again:
                     again = False
                     for n in sorted(E):
+                        if n in holds and G is not None and not near & holds[n]: continue      # it stays until the first piece it is stuck on is loosened: the wheels are off then, a hand gets there
                         d, first = next(((d, f) for d, b, f in ways[n] if not b & R), (None, None))
                         if d is not None: [lay(c) for c in sorted(C) if self.meet(n, d, c) and self.blockers(n, d, [c])]; E.discard(n); R.discard(n); o.append((n, dict(what=n, how="slide", dir=d.tolist(), extra=True, **({"first": first} if first else {})))); again = True
             for n, m in L:
                 if m["how"] == "slide" and not m.get("first") and not self.Q.get(n) and set(self.L["pieces"][n]["parts"]) - set(m.get("parts", [n])):      # it carries nuts that sequence.py moves without it: is its line still free?
                     d0 = np.array(m["dir"], float) / np.linalg.norm(m["dir"]); d = next((d for d in [d0, *AXES] if not self.blockers(n, d, R - {n} - C)), None)
                     if d is not None and d is not d0: print(f"  {n} with its nuts goes along {d.tolist()} instead of {m['dir']}", flush=True); m = dict(m, dir=d.tolist())
-                clear(); G = inside[n] if self.Q.get(n) else {n}; d = np.array(m["dir"], float); d /= np.linalg.norm(d); stay = {e for e in E if e not in G}; hit = set()
+                G = inside[n] if self.Q.get(n) else {n}; clear(G); d = np.array(m["dir"], float); d /= np.linalg.norm(d); stay = {e for e in E if e not in G}; hit = set()
                 for c in sorted(C - G):                          # a cable is laid by hand, after everything that holds it and that it would be in the way of
                     if any(frozenset((c, g)) in self.soft for g in G) or not m.get("first") and any(self.meet(g, d, c) and self.blockers(g, d, [c]) for g in G): lay(c)
-                clear()
+                clear(G)
                 for c in [c for c in R if c in self.wire and c in new and home[c] != u and c not in G] if not m.get("first") else ():      # one that was laid in a smaller unit already
                     if not any(frozenset((c, g)) in self.soft for g in G) and any(self.meet(g, d, c) and self.blockers(g, d, [c]) for g in G): self.outer[c] = u
                 for g in G:

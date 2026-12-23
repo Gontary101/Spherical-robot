@@ -319,6 +319,9 @@ def loops(folder, files):
             e = np.linalg.norm((P - G)[:, :3, 3], axis=1)
             for a, b in zip(g, [*g[1:], len(G)]):
                 k = np.flatnonzero(s[a:b])
+                if a >= len(G):
+                    print("      a last cut, and no keyframe after it")
+                    continue
                 print(f"      cut at {z['t'][a] - z['t'][0]:.1f} s, way {way[a]:.0f} m, {b - a} keyframes until the next: " + (f"joined again after {way[a + k[0]] - way[a]:.1f} m, {z['t'][a + k[0]] - z['t'][a]:.0f} s, then {e[a + k[0]]:.2f} m off"
                       if len(k) else "not joined before the next cut or the end"))
             print(f"      while it says it knows where it is: at most {e[s].max():.2f} m off")

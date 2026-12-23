@@ -2,8 +2,8 @@
 "key": "4e76cdd618b7",
 "shots": {
 "wide": [
-"2d868d51c7843fe7",
-"b2e7ecf6b069fdfb",
+"8fbe094912af9754",
+"4e321e4af0ee5236",
 "9908e30619c0e6bf from 0.000 s"
 ],
 "zebra": [
@@ -11,10 +11,15 @@
 "82065173e21d782e",
 "9908e30619c0e6bf from 7.000 s"
 ],
-"kerb": [
-"4955cea9982d3b3a",
-"19a196e54ed6fd09",
+"kerb_low": [
+"86aecb693f570929",
+"1b40da3943150481",
 "9908e30619c0e6bf from 15.000 s"
+],
+"people": [
+"b84f356396ad7e4e",
+"a627a1bb485cc077",
+"9908e30619c0e6bf from 19.000 s"
 ],
 "sense": [
 "43ff993f5979edeb",
@@ -40,6 +45,11 @@
 "1b6b6812eb33e584",
 "ae5c9e7238b82356",
 "9908e30619c0e6bf from 49.000 s"
+],
+"desk": [
+"4b3975e224ea7368",
+"f75dc83d0da00ef9",
+"9908e30619c0e6bf from 55.000 s"
 ]
 }
 }
