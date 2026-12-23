@@ -8,7 +8,7 @@ def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
 B.Log.__init__=init; B.SEEN=True
 # N: main wheel upright, front tip, rear tip, a tip sideways, across an arm in its plane (all below 15 Hz), main wheel on an edge; each repeated, once.
 # Short blows on a tip (below 100 Hz, bench/lowlevel.py: BLOW): again: above what the arm takes again and again, once in a run at most; never: 1 = the limit
-LIM=dict(flat=B.FLAT,front=(383.,515.),rear=(383.,383.),side=(90.,90.),across=(300.,300.),edge=B.EDGE,again=(1,1),never=(1.,1.))
+LIM=dict(flat=B.FLAT,front=(383.,515.),rear=(383.,383.),side=(90.,90.),side_front=(80.,80.),across=(300.,300.),edge=B.EDGE,again=(1,1),never=(1.,1.))
 def cases(G,s0,n):
     J=[]
     for s in range(s0,s0+(n or 24)):
@@ -73,7 +73,7 @@ if JM: JM.Jam.look=look
 def job(x):
     name,f,p,k=x; H.clear(); NEAR[:]=0.,0.,0.,False; r=getattr(B,f)('release',name,*p,**k); L=H[-1]; F,w,q=r['loads'],r['wheel'],L.blows()
     return dict(case=name,seed=k.get('seed',p[0] if f=='street' else p[2] if f=='still' else 0),ok=r['ok'],value=r['value'],flat=w['flat'][0],flat15=F[0],front=F[1],rear=F[2],side=F[3],edge=w['edge'][0],over=w['edge_n'][0],km=w['km'],body=r['pen_mm'][2],meet=r['meet_mm'],tyre=r['pen_mm'][0],tip=r['tip'][3],pitch=float(D(np.abs(L['pitch']).max())),lean=float(D(np.abs(L['roll']).max())),num=r['num'],ms=[r['ms'],r['ms99']],
-        across=q['lasting'],again=q['again'],never=q['never'],blow=q,arm=L.arm(100),arm15=L.arm(15),
+        side_front=round(float(np.abs(L.arm_series(15)[:,0,1]).max())),across=q['lasting'],again=q['again'],never=q['never'],blow=q,arm=L.arm(100),arm15=L.arm(15),
         safe=not r['ok'] and not B.fell(L)[1],fall=f=='modes',jam=[round(float(q),2) for q in NEAR],**(after(L,k.get('drop'),k.get('lie')) if f=='modes' else {}))
 # (in a fall the wheels take the ground, the body must not)
 # (an edge nobody could see may pass 600 N, once in a run: that uses up the one time a run has)

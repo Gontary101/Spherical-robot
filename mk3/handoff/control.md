@@ -13,6 +13,9 @@ State 23 Dec, 15:20 UTC. Two controllers are released and frozen; nobody works o
 6. `mk3/out/bench_lowlevel.json` is OLD (22 Dec, before c6). The numbers that count are the two release tables here; `release.py` makes them again.
 
 ## Known limits, for the safety page
+- FRONT TIP AGAINST AN EDGE, found 23 Dec 15:30 UTC, after both releases: on slabs with edges of 20 mm the blow along the front arm passes the CAD's 600 N (100 Hz, never above, `cad/README.md`) in
+  4 of 48 runs with c6 (up to 861 N) and 5 of 48 with c7 (up to 1,341 N), 0.36 km each. The bench had only looked at the 15 Hz mark (383 / 515 N). Nowhere else: 0 of the other 292 runs each, kerbs,
+  bridge, falls and getting up. Not tuned, controllers unchanged. Whether the arm bears it is for the CAD to say: the simulation's contact does not give the true peak of a blow.
 - Not backwards over an edge of 20 mm. Reversing off a slab's edge gave a blow of 601 N on a tip, 1.06 of "never", once in 48 slab runs of c7; c6 makes the same movement. The planner of 23 Dec
   does not keep this rule: it may reverse over a seen edge of up to 30 mm (`autonomy.md`).
 - Hands away while it climbs or goes down a kerb: there c7's jam detection is silent, because the push of the kerb's edge looks like a jam.
@@ -25,21 +28,21 @@ State 23 Dec, 15:20 UTC. Two controllers are released and frozen; nobody works o
 - Stopping from 5 m/s is what it can, not what it may.
 
 ## c6, the numbers of its release
-One run of every block, map as the robot makes it in the town, noisy sensors 5 ms late. "Inside": arrived and inside ALL limits (marks below). No fall, no load above
-"never", no contact of body or arms with anything, arms never touch each other, in any of the 340 runs.
+One run of every block, map as the robot makes it in the town, noisy sensors 5 ms late. "Inside": arrived and inside ALL limits (marks below). No fall, no wheel load
+above "never", on the tips 4 of 48 slab runs above it along the front arm (see Known limits; found later), no contact of body or arms with anything, arms never touch each other, in any of the 340 runs.
 | block | runs | arrived | inside | 15 Hz: along N | side N | edge N | flat N | 100 Hz: share of "never" |
 |---|---|---|---|---|---|---|---|---|
-| slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 44 | 377 | 82 | 778 | 1502 | 0.66 |
+| slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 41 | 377 | 82 | 778 | 1502 | 1.44 |
 | edge up 30 mm | 12 | 12 | 12 | 92 | 14 | 429 | 620 | 0.38 |
 | edge down 30 mm | 12 | 12 | 12 | 107 | 17 | 228 | 1048 | 0.32 |
 | cable bridge, half of them with 4 kg | 12 | 10 | 10 | 141 | 51 | 409 | 1036 | 0.41 |
 | smooth floor and slopes of 5 and 8 deg | 24 | 24 | 24 | 128 | 21 | 17 | 870 | 0.37 |
 | stops from 0.5, 1, 2 (and twice 5) m/s, friction 0.9 and 0.5 | 38 | 36 | 36 | 136 | 31 | 0 | 620 | 0.40 |
-| turns, 1 rad/s standing | 12 | 12 | 12 | 73 | 61 | 0 | 620 | 0.42 |
-| turns, 2 rad/s standing | 12 | 12 | 6 | 86 | 73 | 0 | 620 | 0.58 |
-| turns while driving 0.5 to 1.5 m/s | 48 | 45 | 38 | 134 | 89 | 0 | 620 | 0.59 |
+| turns, 1 rad/s standing | 12 | 12 | 12 | 73 | 61 | 0 | 620 | 0.43 |
+| turns, 2 rad/s standing | 12 | 12 | 6 | 86 | 73 | 0 | 620 | 0.61 |
+| turns while driving 0.5 to 1.5 m/s | 48 | 45 | 37 | 134 | 89 | 0 | 620 | 0.62 |
 | pushes of 50 N for 0.5 s, 0 / 0.5 / 1 m/s | 54 | 54 | 54 | 101 | 4 | 0 | 619 | 0.38 |
-| turn on the spot on 5 and 8 deg | 12 | 9 | 9 | 72 | 62 | 0 | 619 | 0.39 |
+| turn on the spot on 5 and 8 deg | 12 | 9 | 9 | 72 | 62 | 0 | 619 | 0.41 |
 | stand on 12 and 20 deg, across 5 | 24 | 24 | 24 | 82 | 7 | 0 | 661 | 0.28 |
 | climb 12 deg and stop | 6 | 5 | 5 | 122 | 5 | 0 | 586 | 0.28 |
 | climb 20 deg and stop (can, not may) | 6 | 0 | 0 | 149 | 5 | 0 | 529 | 0.32 |
@@ -64,7 +67,8 @@ Limits and missed marks, published as they are:
 Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.21 / 0.26, 2.0 0.58 / 0.85; from 5 m/s 2.85 m (what it can, not what it may).
 
 ## c6 in detail
-- MARKS. Tip along the arm 383 N again and again / 515 once (below 15 Hz), tip sideways 90; below 100 Hz tip sideways 260 / 520, across the arm's plane 350 / 420; main wheel flat
+- MARKS. Tip along the arm 383 N again and again / 515 once (below 15 Hz), tip sideways 80 in front, 90 behind; below 100 Hz tip sideways 250 / 500 (260 / 520 until
+  23 Dec 15:20 UTC: the actuator's bearing), along the arm never above 600 in front, 570 behind, across the arm's plane 350 / 420 (480 / 570 while the motor holds with 60 N m or less); main wheel flat
   1,440 / 2,180, on an edge 600 / 820; no contact of body or arms with anything. "Again and again" may be passed once a run, "never" not at all.
 - WHY 0.5: the first wheel's blow (600 N) lifts and rolls the robot; the second wheel comes down on the edge itself when the way of the hop fits the angle (6 to 13 deg askew). Not our
   torque (2 to 5 N m then) but the speed over the edge and the tread's spring. Locking the wheels takes 10 % off; pulling back with 100 N m for 50 ms 25 %, but tips and body
@@ -85,17 +89,17 @@ The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"; the
 "Held" and "rubs" were read once by mistake: set down on an edge of 20 mm and told to stand (seed 717); it stood anyway.
 | block | runs | arrived | inside | 15 Hz: along N | side N | edge N | flat N | 100 Hz: share of "never" |
 |---|---|---|---|---|---|---|---|---|
-| slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 43 | 508 | 62 | 696 | 1549 | 1.06 |
+| slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 40 | 508 | 62 | 696 | 1549 | 2.23 |
 | edge up 30 mm | 12 | 12 | 12 | 102 | 15 | 430 | 621 | 0.38 |
 | edge down 30 mm | 12 | 12 | 12 | 105 | 17 | 226 | 1029 | 0.38 |
 | cable bridge, half of them with 4 kg, not asked for | 12 | 2 | 2 | 144 | 34 | 332 | 827 | 0.40 |
 | smooth floor and slopes of 5 and 8 deg | 24 | 24 | 24 | 129 | 20 | 28 | 818 | 0.41 |
 | stops from 0.5, 1, 2 (and twice 5) m/s, friction 0.9 and 0.5 | 38 | 34 | 34 | 136 | 30 | 0 | 620 | 0.40 |
-| turns, 1 rad/s standing | 12 | 12 | 12 | 70 | 62 | 0 | 620 | 0.41 |
-| turns, 2 rad/s standing | 12 | 12 | 6 | 87 | 78 | 0 | 620 | 0.59 |
-| turns while driving 0.5 to 1.5 m/s | 48 | 46 | 39 | 131 | 102 | 0 | 620 | 0.63 |
+| turns, 1 rad/s standing | 12 | 12 | 12 | 70 | 62 | 0 | 620 | 0.43 |
+| turns, 2 rad/s standing | 12 | 12 | 6 | 87 | 78 | 0 | 620 | 0.61 |
+| turns while driving 0.5 to 1.5 m/s | 48 | 46 | 38 | 131 | 102 | 0 | 620 | 0.66 |
 | pushes of 50 N for 0.5 s, 0 / 0.5 / 1 m/s | 54 | 54 | 54 | 101 | 6 | 0 | 620 | 0.39 |
-| turn on the spot on 5 and 8 deg | 12 | 9 | 9 | 73 | 63 | 0 | 619 | 0.39 |
+| turn on the spot on 5 and 8 deg | 12 | 9 | 9 | 73 | 63 | 0 | 619 | 0.41 |
 | stand on 12 and 20 deg, across 5 | 24 | 24 | 24 | 81 | 7 | 0 | 661 | 0.28 |
 | climb 12 deg and stop | 6 | 5 | 5 | 121 | 5 | 0 | 586 | 0.28 |
 | climb 20 deg and stop (can, not may) | 6 | 1 | 1 | 153 | 5 | 0 | 529 | 0.28 |
@@ -105,7 +109,7 @@ The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"; the
 Time for one step (500 a second, so 2 ms are there; processor time on a busy machine): mean 0.89 ms on slabs, 0.56 turning, 0.31 getting up, 0.59 on a kerb; 99 % below 5.6, 2.5, 2.5 and 3.6 ms, the steps
 that read the map. c6: 0.70 and 5.0 on slabs. On the crowded rented machine 1.5 ms mean over all 340 runs, 10.6 ms at 99 %. On the robot the map has to be read beside the 500 Hz loop, not in it.
 What is worse than c6, or different:
-- One blow above "never": slabs, seed 1104, 601 N on a tip at 1.06, while it reverses off a slab's edge. No tuning; it became the rule "not backwards over an edge of 20 mm".
+- One blow above "never" across the arm: slabs, seed 1104, 601 N on a tip at 1.06, while it reverses off a slab's edge. No tuning; it became the rule "not backwards over an edge of 20 mm".
 - One front tip at 508 N along the arm (seed 1102; 383 again and again, 515 once).
 - The cable bridge (45 mm) is meant to be refused unless the planner sets `climb_to`. Not asked for, 9 of 12 stopped before or on it and 3 went over all the same: probably where its map reads
   the bridge too low, it does not refuse. Asked for it, 10 of 12 as c6 (below).
@@ -192,4 +196,5 @@ at 0.49 instead of 0.37 m/s, and one edge load reached 698 N (600 allowed again 
 - Speed over edges: `ride.v_edge` (see above). Slopes: across at most 5 deg, straight up or down at most 12 deg.
 - Mast in sideways falls: its head meets the ground in 9 of 48 falls, at 0.4 to 1.6 m/s; without the mast's shape it would dip 7 to 76 mm (median 39).
 - Never change `solref`/`solimp` of the tip contacts to pass a test. Do not tune on the "rough" street. The tread part of `sim/model.py` belongs to wheel and stairs.
-- Helper scripts run inside `bench/tools`; their first line says how. Different machines give the same digits only with the versions in `requirements.txt`.
+- Helper scripts run inside `bench/tools`; their first line says how. Different machines give nearly the same digits, and only with the versions in `requirements.txt`: over 25 s of slabs the last digits
+  can grow into another blow (seed 1102: 1,341 N along the front arm on one machine, 108 on another). Compare counts, not single runs.

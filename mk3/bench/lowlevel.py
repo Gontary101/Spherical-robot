@@ -45,7 +45,7 @@ LOADS = (FLAT[0], 515.0, 383.0, 90.0)           # N below 15 Hz that the parts h
 NOT_POSSIBLE = ["stand on 20°, heading 90° (across it): past its tip-over line, it stands across 16° and tips over from 17°"]
 # N below 100 Hz on one arm's tip, (again and again, never): sideways; across the arm in its plane while its motor holds with more, less than 60 N m;
 # in the arm's plane on the inner wheel, together with side (share + share < 1). Wheel calculation, 22 Dec: bearing of the trunnion, tube, flange
-BLOW = dict(side=(260.0, 520.0), hard=(350.0, 420.0), soft=(480.0, 570.0), inner=570.0)
+BLOW = dict(side=(250.0, 500.0), hard=(350.0, 420.0), soft=(480.0, 570.0), inner=570.0, along=(600.0, 570.0))      # along: front, rear, never above (cad/README.md)
 NARROW = 10.0                                  # mm a tip would still have to go on its way before the arms could touch (beside each other they have 6.7 mm, by the CAD)
 MAST = float(os.environ.get("MAST", 1))        # 0: the mast stays down, for comparison only
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
@@ -111,12 +111,12 @@ class Log:
         15 Hz across the arm in its plane."""
         o = self.arm_series(100)
         hard = np.abs(np.stack([self["tf"], self["tb"]], 1)) > 60.0                  # N m of the arm's motor
-        _, s, c = np.abs(o[:, :2]).transpose(2, 0, 1)
+        u, s, c = np.abs(o[:, :2]).transpose(2, 0, 1)
         i = np.abs(o[:, 2:, 1]) / BLOW["side"][0] + np.hypot(o[:, 2:, 0], o[:, 2:, 2]) / BLOW["inner"]
         lim = lambda k: np.where(hard, BLOW["hard"][k], BLOW["soft"][k])  # noqa: E731
         q = np.stack([s / BLOW["side"][0], c / lim(0), i])
         return dict(zip(("side", "across", "inner"), map(float, q.max((1, 2)))), again=sum(often(q[:, :, k].max(0), 1.0) for k in (0, 1)),
-                    never=float(max((s / BLOW["side"][1]).max(), (c / lim(1)).max())), N=[round(float(s.max())), round(float(c.max()))],
+                    never=float(max((s / BLOW["side"][1]).max(), (c / lim(1)).max(), (u / BLOW["along"]).max())), N=[round(float(s.max())), round(float(c.max()))],
                     lasting=round(float(np.abs(self.arm_series(15)[:, :2, 2]).max())))
 
     def edge(self):
