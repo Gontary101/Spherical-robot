@@ -22,6 +22,7 @@ import time
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["FILM_AIR"] = "0"                                    # mist is no body
@@ -55,6 +56,19 @@ def lighten(act):
     """What stands still is known now (surroundings()): out of Blender with it and with all pictures. Half the memory, and every frame is ready sooner."""
     dyn = set(act.dynamic) | {c for o in act.loose for c in [o, *o.children_recursive]}; keep = {o for o in bpy.data.objects if o.type != "MESH" or o in dyn or o.modifiers or o.animation_data or o.parent or o.children or o.data.shape_keys or any(k in o for k in ("rig", "fly", "cloth", "dented"))}
     bpy.data.batch_remove([o for o in bpy.data.objects if o not in keep]); bpy.data.batch_remove([m for m in bpy.data.meshes if not m.users]); bpy.data.batch_remove(list(bpy.data.images)); bpy.context.view_layer.update(); trim()
+
+
+def within(pts, o):
+    """How deep points are inside a body whose surface has holes (a trunk without its arms and head): only points round which the surface closes by more than half count; "behind" alone takes an
+    elbow beside a shoulder hole for 0.15 m deep."""
+    best = (0.0, None); A = o.v[o.tri]
+    for p in pts[((pts > o.lo) & (pts < o.hi)).all(1)]:
+        loc, nor, i, d = o.tree.find_nearest(Vector(p), .15)
+        if loc is None or d <= best[0] or (Vector(p) - loc).dot(nor) >= 0: continue
+        a, b, c = (A[:, k] - p for k in range(3)); x, y, z = (np.linalg.norm(k, axis=1) for k in (a, b, c))
+        w = np.arctan2(np.einsum("ij,ij->i", a, np.cross(b, c)), x * y * z + (a * b).sum(1) * z + (b * c).sum(1) * x + (c * a).sum(1) * y).sum() / (2 * np.pi)
+        if abs(w) > .5: best = (float(d), tuple(round(float(k), 3) for k in p))
+    return best
 
 
 def trim(libc=ctypes.CDLL("libc.so.6") if sys.platform == "linux" else None): gc.collect(); libc and libc.malloc_trim(0)      # what was freed goes back to the machine
@@ -161,7 +175,7 @@ def check(F, s, every, log):
                 if b.group != m.group: d, at = depth(m, b); note(f"{m.group} / {b.name}", d, LIMIT["default"], at, k) if d else None
             for e in near(m): d, at = depth(m, e); note(f"{m.group} / {e.name}", d, LIMIT["sole"], at, k) if d else None
             q_ = act.people[i]["sets"]; v0 = m.v[:q_["n"]]
-            own = Mesh("own", "", v0, q_["trunk_tri"], ""); d, at = behind(v0[q_["arm"]], own); note(f"{m.group} arm / own body", d, LIMIT["cloth"], at, k)
+            own = Mesh("own", "", v0, q_["trunk_tri"], ""); d, at = within(v0[q_["arm"]], own); note(f"{m.group} arm / own body", d, LIMIT["cloth"], at, k)
             sole = v0[q_["sole"]]; g = L.ground(sole[:, 0], sole[:, 1]) if s["scene"] == "campus" else 0 * sole[:, 0]; h = sole[:, 2] - g
             if s["scene"] == "campus": below = np.array([ground(p) - p[2] for p in sole[np.argsort(h)[:12]]]); note(f"{m.group} sole below the ground", max(0.0, float(below.max())), LIMIT["sole"], tuple(np.round(sole[h.argmin()], 3)), k)
             note(f"{m.group} floats", max(0.0, float(h.min())), LIMIT["float"], tuple(np.round(sole[h.argmin()], 3)), k)

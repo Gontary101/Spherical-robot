@@ -119,7 +119,7 @@ def quantities(s, r, reach=(0.0,)):
     import layout as L
     import quarter as Q
     def ground(x, y):                                            # layout.ground does not know the zebra crossing: gutter filled, kerb lowered
-        d = x - L.X_KERB; low = abs(y - Q.ZEBRA["y"]) < Q.ZEBRA["w"] / 2
+        d = L.X_OPP - x if x < 0 else x - L.X_KERB; low = abs(y - Q.ZEBRA["y"]) < Q.ZEBRA["w"] / 2      # the same on both sides of the street
         return 0.0 if low and L.GUT_X < x < L.X_KERB else Q.ZEBRA["drop"] + (L.KERB - Q.ZEBRA["drop"]) * d / 0.8 if low and 0 <= d < 0.8 else float(L.ground(x, y))
     t = s["from"] + np.arange(s["n"]) * s["dur"] / s["n"] * s["speed"]; n = len(r["t"]); i = np.clip(np.round(t * r["hz"]).astype(int), 0, n - 1); P = r["B"]["base"]; g = np.arange(n) / r["hz"]
     q = P[i, 3:]; lean = np.degrees(np.arcsin(np.clip(np.abs(2 * (q[:, 2] * q[:, 3] + q[:, 0] * q[:, 1])), 0, 1))); xy = P[:, :2]; way = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
@@ -135,13 +135,13 @@ def quantities(s, r, reach=(0.0,)):
 
 
 FLAT = (1440, 2180)                                              # N on one main wheel below 100 Hz: 20,000 times, once (cad/README.md, "The tyre")
-EDGE = (.018, .42)                                               # m, m/s: edges from this height on the controller takes at 0.3 to 0.4 m/s only (control, 22 December; 0.02 for the ripple of the speed)
+EDGE = ((.018, .53), (.037, .42))                                  # (from this height in m, at most this speed in m/s): c6 takes single edges up to 30 mm at 0.5 m/s, any angle, at most 703 N (handoff/control.md, 1,200 runs); higher ones at 0.3 to 0.4 (0.02 to 0.03 for the ripple of the speed)
 
 
 def hasty(s, r):
     """Why a shot shows an edge taken faster than the controller is proven for, or None. The edge is looked for under the robot and 0.35 m before and behind it, where its tips stand."""
-    Q = quantities(s, r, (-.35, 0.0, .35)); k = np.flatnonzero((np.abs(Q["step"]) >= EDGE[0]) & (Q["speed"] > EDGE[1]))
-    return f"frame {k[0]}: an edge of {1e3 * abs(Q['step'][k[0]]):.0f} mm at {Q['speed'][k[0]]:.2f} m/s, proven are {EDGE[1] - .02:.1f}" if len(k) else None
+    Q = quantities(s, r, (-.35, 0.0, .35)); e, v = np.abs(Q["step"]), Q["speed"]; most = np.select([e >= h for h, _ in EDGE[::-1]], [x for _, x in EDGE[::-1]], np.inf); k = np.flatnonzero(v > most)
+    return f"frame {k[0]}: an edge of {1e3 * e[k[0]]:.0f} mm at {v[k[0]]:.2f} m/s, proven are {most[k[0]] - .02:.1f}" if len(k) else None
 
 
 def claims(s, r):

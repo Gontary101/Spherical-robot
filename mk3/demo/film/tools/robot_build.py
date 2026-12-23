@@ -278,7 +278,7 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 10]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 11]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]} | {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; return [tuple(x) for x in d["bad"]]
         bad = self.order(); self.soft |= {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
@@ -289,8 +289,12 @@ class Build:
         have = set().union(*inside.values()); C = self.J["cables"]; lone = [n for n in self.tri if n not in have and n[-1] != "~"]; new = [n for n in lone if n in C or n.startswith("tail_")]; self.riders = {}; near = {}
         for a, b, *_ in self.J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
         for n, j in self.J["joints"].items(): near[n] = set(j["members"])
+        over = lambda n: {self.piece[x] for x in near.get(n, ()) if self.piece.get(x) in have and self.kind[self.piece[x]] != "fastener"}; own = []
+        for n in sorted((n for n in set(lone) - set(new) if len(over(n)) > 1), key=lambda n: (-len(over(n)), n)):      # stuck across several pieces (light line round the rim): it can go on only when they all sit, in a step of its own; what is one piece with it rides on it
+            if not near[n] & set(own): own.append(n)
+        new += own; have = have | set(own)
         for n in sorted(set(lone) - set(new)):                   # pads, labels, tapes, seals: stuck on a part before it is mounted; on the one from which they come off along a line
-            H = [h for h in [self.piece[x] for x in near.get(n, ()) if self.piece.get(x) in have] + self.touching(n, 9) if self.kind[h] != "fastener"]
+            H = sorted([h for h in [self.piece[x] for x in near.get(n, ()) if self.piece.get(x) in have] + self.touching(n, 9) if self.kind[h] != "fastener"], key=lambda h: h not in own or h not in {self.piece.get(x) for x in near.get(n, ())})
             if near.get(n, set()) & set(C):                      # a rubber grommet for a cable: it is squeezed out of the wall it grips, on the side where nothing else is in the way
                 h = next(h for h in H if h in have); self.riders[n] = [h, sorted((x.tolist() for x in AXES), key=lambda x: len(self.blockers(n, np.array(x), have - {h})))]; self.soft.add(frozenset((n, h, "rubber"))); continue
             h, d = next(((h, D) for h in H if h in have and (D := [d for d in AXES if not self.blockers(n, d, [h])])), (next(h for h in H if h in have), AXES[4:5])); self.riders[n] = [h, [x.tolist() for x in d]]
@@ -298,7 +302,7 @@ class Build:
         while left:                                              # the smallest unit that holds everything an extra is fixed to
             found = []
             for n in left:
-                H = {self.piece[x] for x in near.get(re.sub("_(washer|nut|nwasher)$", "", n), ()) if x in self.piece} - {n}; H = H or set(self.touching(n)); K = {h for h in H if h in have or h in home}
+                H = {self.piece[x] for x in near.get(re.sub("_(washer|nut|nwasher)$", "", n), ()) if x in self.piece} - {n}; H = H or set(self.touching(n)); K = {h for h in H if h in have and h not in own or h in home}
                 if K and (len(K) == len(H) or not found and n == left[-1]): home[n] = next(u for u in sorted(U, key=lambda u: len(inside[u])) if all(h in inside[u] for h in K)); found.append(n); break
             if not found: home[left[0]] = "robot"; found = left[:1]
             for n in found: left.remove(n); [inside[u].add(n) for u in U if home[n] == u or inside[home[n]] < inside[u] or home[n] in {q for q, _ in self.listed(u)}]
