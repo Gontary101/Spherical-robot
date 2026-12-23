@@ -1,5 +1,7 @@
 # Arm: state for whoever goes on
 ## Now
+**Verification branch.** The regenerated output-bearing table includes eight cases, with LC8 at 3,692.1 N against an assumed 4,150 N. The 110 arm checks include two LC7 exceptions below target. Three excluded landings exceed static ratings. The unsupported frame cases fail separately. See `mk3/handoff/load_path.md`. These results supersede the corresponding earlier claims below.
+
 22 December 2026, 23:52 UTC. The arm's design is finished; nothing is built or measured.
 - **Works** (calculated): `calc_arm.py` with the new load case LC8, a tip lands on a stair. Limits for the controller: 600 N front, 570 N rear, along the arm at 100 Hz in the stairs' simulation, 0.39 / 0.31 m/s
   towards the stair. Its target of 515 N keeps a reserve of 1.17 and 1.1.

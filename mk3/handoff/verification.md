@@ -3,7 +3,7 @@
 ## Now
 - 23 December 2026. **CAD and simulation only. Nothing has been built or measured. No design freeze or final film release.** This note supersedes the older release assumptions.
 - Assembly at `6cbfab2` weighs 35.4580 kg stowed. The old working body's inertia missed the 3% tolerance. `sim/model.py` now uses `cad 6cbfab2 35.458`. The c6 and c7 snapshots retain their historical models. Earlier scores apply to those versions only.
-- **Mechanical release blocked.** `mk3/handoff/load_path.md` records the front deck and right plate failures and the rim strain of 4.52% against 2.50% allowed. The common contact area still gives a deck factor of 1.027 against 1.50 in the nominal LC5 replay. The full front and rear envelopes, loaded wheel clearances, frame and coupled landing need current evidence.
+- **Mechanical release blocked.** `mk3/handoff/load_path.md` records the front deck and right plate failures and the rim strain of 4.52% against 2.50% allowed. The common-area LC5 deck factors are 1.027 nominal and 0.960 locally refined against 1.50 required. The full front and rear envelopes, loaded wheel clearances, frame and coupled landing need current evidence.
 - In the low-level recovery scene, 99° hit a bollard, 100° and 101° missed the 8 s window. At 100° drive resumed at 8.25 s in a separate trace. The scene assumes free space. Before filming recovery use mapped obstacle clearances from the autonomy stack.
 - Existing film archives lack the required force summaries. Revalidate the controllers on the matching model before recording again. Keep the historical snapshots and never promote diagnostic recordings.
 - The previous stairs proof still missed its target (one fall in 500). No new proof seeds used here. See the calculations and commands in `mk3/handoff/verification.md`.
@@ -31,12 +31,14 @@ The new table passes the existing CAD tolerances. An independent check of the co
 
 ### Mechanical checks
 
-The numerical runs on two 50 GiB CPU Colab machines and the Cloud are documented in [the load path report](load_path.md). The Cloud reconstruction on `b7a5db0` matched 35.4580 kg. Full geometry checks reported zero nominal interferences, faulty joints, floating pieces, envelope or meshing problems. Seventeen simulated maintenance jobs completed without a reported problem. These checks cover nominal CAD geometry and motion. The initial eight-step run correctly reported 19 unrun steps. The table below describes the earlier, separate component checks.
+The numerical runs on two 50 GiB CPU Colab machines and the Cloud are documented in [the load path report](load_path.md). The Cloud reconstruction on `b7a5db0` matched 35.4580 kg. Full geometry checks reported zero nominal interferences, faulty joints, floating pieces, envelope or meshing problems. Seventeen simulated maintenance jobs completed without a reported problem. These checks cover nominal CAD geometry and motion. The initial eight-step run correctly reported 19 unrun steps. The unloaded kinematic sweep passed the code's distinct motion and running-fit criteria. The detent to rim gap is bounded below by 1.09 mm near 28.7°. Running fits use smaller allowances, including 0.68 mm reported for the right shaft to snout against the project's 0.30 mm running-fit threshold. These are nominal dimensions with meshing errors deducted. Manufacturing tolerances and loads can consume them.
+
+The table below describes the earlier, separate component checks. The earlier arm count is superseded by the 110 checks and exclusions in the load path report.
 
 | Local calculation | Outcome | Limitation |
 |---|---|---|
 | `calc_wheel.py` | 111 checks, zero below minimum | Two drop margins round to 1.01. No allowance inferred for manufacturing variation. |
-| `calc_arm.py` | 105 checks, zero below minimum | Uses the committed `tilt.json` and `land.json`. Repeat with the final plate results. |
+| `calc_arm.py` | 105 checks on stale inputs, superseded | Uses the committed `tilt.json` and `land.json`. Repeat with the final plate results. |
 | `calc_body.py` | 59 checks and 44 wires, zero below minimum | At 40 °C in still air and 25 W sustained, housing air 69.8 / 70 °C and junction 98.7 / 99 °C. These differences are too small to establish thermal robustness. |
 | `wheel_fe.py` | Pinched cylinder 1.8203e−5 against 1.8248e−5 | A numerical benchmark of the shell model. |
 | `calc_ring.py` | First three modes 71, 105, 115 Hz. Rear clearance 1.80 mm at rest. Lip strain 2.4983% against 2.50% allowed. | 137,133 nodes. The ratio of allowable to predicted strain is only 1.00066. |
