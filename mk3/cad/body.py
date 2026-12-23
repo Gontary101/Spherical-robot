@@ -37,7 +37,7 @@ SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 3 mm", price=29.0),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
-    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="ends flush with the sheet towards the plate", price=2.0),
+    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut, bevel 1.5 x 45 where it ends on the sheet; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="ends flush with the sheet towards the plate", price=2.0),
 }
 
 
@@ -263,14 +263,19 @@ def deck():
     return solid(s.cut(*[extrude_xz(rrect((a + b) / 2, 0, b - a, 76, 6.0), 70, 99).rotate(Vector(0, 0, 0), Vector(1, 0, 0), -90) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
 
 
-STRIP = (124.0, 2.0, 32.0)             # x, thickness, |y| from
+STRIP, STRIP_R = (124.0, 2.0, 32.0), 7.0                        # x, thickness, |y| from; radius of its corners on the sheet
 
 
 def end_strips():
     """Bonded under the ends of the pan: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with 1 kN (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a
-    wedge and peel. The deck, 3 mm thick, needs none."""
-    (a, t, y), b, z, end = STRIP, X_END["pan"], BEND["pan"][2], FLANGE["pan"]
-    s = fuse(box(a, b, y, YP - sum(BEND["pan"][:2]) - 2, z - t, z), box(end + 2 * RELIEF["pan"], b, y, YP, z - t, z)).cut(relief("pan", .5))
+    wedge and peel. Round and bevelled where they end on the sheet: a square step there collects stress in sheet and glue. The deck, 3 mm thick, needs none."""
+    (a, t, y), b, z, end, r = STRIP, X_END["pan"], BEND["pan"][2], FLANGE["pan"], STRIP_R
+    y1 = YP - sum(BEND["pan"][:2]) - 2
+    s = fuse(box(a + r, b, y, y1, z - t, z), box(a, b, y + r, y1 - r, z - t, z), *[cyl(r, (a + r, v, z - t), (a + r, v, z)) for v in (y + r, y1 - r)])
+    s = solid(s.clean())
+    e = [q for q in s.Edges() if q.BoundingBox().zmax < z - t + .01 and q.BoundingBox().xmin < b - 1]
+    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + 2 * RELIEF["pan"], b, y1 - 3, YP, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
+    s = solid(s.clean())
     r = s.mirror("XZ")
     return s, c2(s), r, c2(r)
 

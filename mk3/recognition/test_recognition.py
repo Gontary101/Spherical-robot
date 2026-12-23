@@ -434,10 +434,10 @@ def test_things_of_the_scene():
 
 
 # ---------------------------------------------------------------------- whom to follow: belief.py
-def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), hit=.95, search=False, n0=1.0, pace=.06, mixed=0.0):
+def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), untracked=(), hit=.95, search=False, n0=1.0, pace=.06, mixed=0.0):
     """A small world: people: name -> f(t) -> (x, y) or None. things: discs of 0.4 m radius, tall. slide: {name: (t0, t1, f(t))}: their track runs along f instead. false: (t0, t1, x, y) false names.
     Every person who is not hidden and has moved has a track. pace: m per tick the robot drives by itself. mixed: share of the looks that are
-    those of anybody. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
+    those of anybody. untracked: the LiDAR never makes a track of them. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
     import belief
     import clothes
     r, B, me = np.random.default_rng([seed, 5]), belief.Belief(clothes.Like() if wear else None, seed=seed), np.array(me, float)
@@ -467,7 +467,7 @@ def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.
             q = (slide or {}).get(n)
             if q and q[0] <= t < q[1]:
                 x, v = np.array(q[2](t)), (np.array(q[2](t)) - q[2](t - .1)) / .1
-            elif n in see and not (q and t >= q[0] and np.linalg.norm(V[n]) < .02 and n not in tracked):
+            elif n in see and n not in untracked and not (q and t >= q[0] and np.linalg.norm(V[n]) < .02 and n not in tracked):
                 x, v = X[n], V[n] / .1
                 if q and t >= q[1]:
                     n = n + "'"                              # a new number after it slid off
@@ -558,6 +558,15 @@ def test_belief_furniture():
         slow = sum(q[1] == "unsure" for q in out if q[0] > 7) * .1
         assert slow < 12, (seed, slow)                       # goes slowly nearer and has a look, 0.6 m/s at most
     assert np.mean(bad) < 1.0 and sorted(bad)[-2] < 2, bad
+
+
+def test_belief_in_plain_view():
+    """23 December, seed 1: the guide stood 2 m ahead in plain view, yet "out of sight" had 8 % after 20 s, all of it in the one corner left unseen; whoever stepped out of it, 7 m away, took a third of the belief.
+    A track that the camera shows on a person can only have gone over to somebody beside them."""
+    g = walk((0, 2, 0), (2, 2, 0), (5, 3, 0))
+    for seed in range(4):
+        out, B = drive_belief(dict(guide=g, other=walk((0, 9, 4), (16, 9, 3.5), (26, 9, -3.5))), 28, [(4.0, 1.0), (5, 1.6), (6, 2.2), (4.2, -1.2)], wear=dict(guide=0, other=1), untracked=("other",), seed=seed, search=True)
+        assert right(out, g, 2, 28)[0] > .99 and max(q[3] for q in out if q[0] > 10) < .03, (seed, right(out, g, 2, 28), max(q[3] for q in out if q[0] > 10))
 
 
 def test_belief_two_numbers():

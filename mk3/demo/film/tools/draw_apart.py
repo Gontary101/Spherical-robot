@@ -46,9 +46,10 @@ GROUPS = [
     ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [(0, .086 * s, 0, *Y), (0, 0, .32, .55, .45)]),
     ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.135, 0, .21, .45, .35), (.08, 0, 0, .7, .3)]),
     ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .30, .4, .5)]),
-    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay", lambda x: [(0, 0, .22, .57, .43)]),
+    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay|bulkhead_F", lambda x: [(0, 0, .22, .57, .43)]),      # the bulkhead hangs on the screws of the bay: the lidar's cable stands in front of two of them
+    ("lead", r"imu_lead", lambda x: [(0, .004, 0, .42, .14)]),      # a loose lead gives way to the bulkhead
     ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.12, *LATE)]),
-    ("middle", r"deck|bulkhead_[FR]|imu.*|harness_[FR]|drive_ring|bay_R|cam_lead_[FR]", lambda x: []),
+    ("middle", r"deck|bulkhead_R|imu.*|harness_[FR]|drive_ring|bay_R|cam_lead_[FR]", lambda x: []),
 ]
 # what a group opens into once it hangs free: added to the moves of the group
 OPEN = [

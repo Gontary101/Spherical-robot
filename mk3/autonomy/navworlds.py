@@ -129,6 +129,8 @@ def mk2(scenario, ep, seed0=0, over=None):
     torch.set_num_threads(1)
     from eval_nav2 import CALM, LOCO, SCEN, SCEN_EXTRA
     from nav2_env import Nav2Env
+    if scenario not in SCEN and scenario not in SCEN_EXTRA:        # a misspelt name used to give an empty world, and a result that looked good
+        raise KeyError(f"no scenario called {scenario!r}: {', '.join([*SCEN, *SCEN_EXTRA, *NEW])}")
     sd = dict(SCEN.get(scenario) or SCEN_EXTRA.get(scenario) or {}) | (over or {})
     seed = 70000 + seed0 + ep
     e = Nav2Env(seed=seed, low_ckpt=os.path.join(paths.ROOT, "rl/runs/loco31/best.pt"), level=0.8, adaptive=False, shield=False,

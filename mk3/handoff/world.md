@@ -35,6 +35,8 @@ BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 9. WIDE: camera (-5.4, 1.8, 3.8) to (10.0, -0.8, 1.68), 24 mm, f/8, from the house across the street. Not the hill: from there one looks at walls in shade.
 10. Named exceptions, printed by the checks: pins through the notices on the board (4 mm), film of chalk on the slate (0.08 mm), the soil in the kerb joints in which the stones of the crossing stand (48 mm).
 
+11. **Condition for every new shot (from J7 on): no wheel and no arm touching an old stone wall in the picture.** The stones of `oldwall.py` have real depth, the collision face in front of them is flat: nothing stands out of it, but the stone lies up to 31 mm behind it (middle about 24 mm on the terrace walls, 12 to 20 mm at the ramp and the stairs). A robot that leans on such a wall would stop 1 to 3 cm in front of what the camera sees. No shot of the film does that.
+
 ## Quarter (zebra crossing, market lane, passage, yard)
 - `terrain.py` (ground, cuts its openings out of ground.py's meshes), `town_quarter.py`, `stalls.py`, all in build_scene.py by default; the square alone: `--only ground,town,lobby,things,street_things,props,green,litter,wind,studio`.
 - check_overlap compares lane and passage with `quarter.solids()` up to 1.1 m over the ground (the robot is 0.64 m high). All missions are still possible. The ramp of the loading dock is solid down to the yard (`dock_ramp_core*`), its surface is unchanged.

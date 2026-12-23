@@ -3,7 +3,8 @@
 | file | |
 |---|---|
 | `data.py` | what the estimator gets: scans, IMU, wheel angles, mounting. Also the faults put on top of a recording (`disturb`) |
-| `lio.py` | LiDAR-inertial-wheel odometry: Kalman filter carried on by the IMU (200 Hz), held by the wheels, corrected by registering each de-skewed scan (10 Hz) with small_gicp |
+| `lio.py` | LiDAR-inertial-wheel odometry: Kalman filter carried on by the IMU (200 Hz), held by the wheels, corrected by registering each de-skewed scan (10 Hz); cuts the track when it is carried or lost |
+| `faces.py` | the voxel map: two Gaussians per cell, one for each side a surface was seen from, and the registration against it (numba) |
 | `loops.py` | recognises a place seen before, from either direction: pieces of 10 m of way seen from above, compared over all shifts and headings, then registered |
 | `slam.py` | takes loops only when two of them agree, balances the whole way (gtsam), throws out what does not fit |
 | `reloc.py` | put down anywhere in a known map: where am I, or "not sure" |
@@ -13,7 +14,7 @@
 | `test_slam.py` | quick checks, about a minute |
 
 ## Ready-made parts and their licences
-Used: small_gicp 1.0.1 (MIT; its wheel brings libgomp, GPL with the runtime library exception, which allows this use), gtsam 4.3.0 (BSD). Compared: RKO-LIO 0.4.3 (MIT; built in: tsl_robin_map MIT,
+Used: small_gicp 1.0.1 (for the normals and the registration of loops; `faces.py` does the same sums as its voxel map and its optimiser, written anew, no code taken over; MIT; its wheel brings libgomp, GPL with the runtime library exception, which allows this use), gtsam 4.3.0 (BSD). Compared: RKO-LIO 0.4.3 (MIT; built in: tsl_robin_map MIT,
 Eigen MPL-2.0, Sophus MIT, oneTBB Apache-2.0, spdlog MIT; list from its cmake/dependencies.cmake), KISS-ICP 1.3.0 (MIT). None of them is copied into the repository.
 
 ## What was measured, and under what faults
@@ -22,7 +23,17 @@ Everything in simulation. The drives are full physics (`drives.py`), the scans a
 1 m/s2 rms, wheels 1 % bigger or smaller than believed, windows that let the beam through, mixed points at edges, IMU offsets as in the data sheet of the BMI088. Size of the mast play from its tolerances; clock, shaking, windows and mixed points are assumed.
 Only `score.py` reads the truth. Thresholds were chosen on the tuning drives; test drives are run once with frozen code.
 
-### Counted test drives
+### Two versions of the filter
+**Version 1** is what the seven counted drives below say (commit d648a4a). **Version 2** is version 1 with three things more: the track is cut when the robot was carried or has lost it (next section but one), two faces per map cell, and a
+faster registration of loops (first against thinned clouds, at most 10 steps each; same loops, a look into the whole map 1 to 3 s instead of 8 to 26 s of one core). The figures that count for version 2 come from the drives 251 to 254, which nobody
+had looked at before it was frozen. The seven drives run once more with it are marked "drives known".
+
+Why two faces: coming through a gate the robot sees the far side of a wall that it has mapped from the near side. With one Gaussian per cell the two sides are one surface, and the pose is pulled over by the thickness of the wall. Seen in tuning drive 154
+at the gate of the yard: 15.9 cm off within 2 s, with two faces 2.3 cm.
+
+RESULTS_OF_THE_VERSIONS
+
+### Counted test drives (version 1)
 Seven drives with seeds never used for tuning, frozen code, once. Which ones start with half a turn on the spot was decided before any result. No map given beforehand, people and slabs on the way, stairs left out.
 | | 112 round | 215 blocks | 116 bench | 213 back | 217 yard | 111 round (a) | 114 both |
 |---|---|---|---|---|---|---|---|

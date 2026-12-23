@@ -21,7 +21,8 @@ FALSE = dict(day=.03, dusk=.06, night=.15)                  # ... or gives that 
 VIEW, NEAR, FAR = math.radians(19), .9, 9.0                 # rad off the axis, m: where a picture would show somebody
 VIEWS, TIME = 1.0, 20.0                                     # m, s: a new picture says only as much as the view has changed (measured: hits and misses last about 1 m of way; false names stay as well; how long a miss lasts while nothing moves is assumed)
 PRIOR = (.3, .1, .1, .02)                                   # is it a person, before any picture: a track; a track where the map has something tall; a name; a name where the map has something tall
-SLIP = (.02, .05, .25, .5)                                  # per s (assumed): it is no longer the person; seen by camera and LiDAR, a track without the camera, points without a track and without the camera, seen by neither
+SLIP = (.002, .02, .05, .25, .5)                            # per s (assumed): it is no longer the person; seen by camera and LiDAR; the same with somebody else within BESIDE; a track without the camera, points without a track and without the camera, seen by neither
+BESIDE = 1.2                                                # m: a track that the camera shows on a person can only have gone over to somebody who is that near
 CLOTHES, TRUST = .5, 1.4                                    # weight of one look: half of what was measured (7 artificial people, an upper bound); all looks of one body together never count more than this (log-odds: 4 to 1),
                                                             # for somebody else may be dressed alike and the light may have changed
 LEARN, FEW = 6, 2                                           # looks that make the memory of the clothes; from how many on it counts
@@ -37,14 +38,20 @@ class Belief:
         self.like, self.light, self.rng = like, light, np.random.default_rng([seed, 31])
         self.B, self.n, self.t, self.out = {}, 0, None, 1.0
         self.P, self.w, self.on = np.zeros((N, 4)), np.full(N, 1 / N), None        # places and speeds; whom it follows
-        self.mem, self.last, self.met = [[], []], None, {}
+        self.mem, self.last, self.met, self.left = [[], []], None, {}, []
 
     # ------------------------------------------------------------------ what there is
     def _new(self, x, v, track, tall):
         self.n += 1
         k = 2 * (track is None) + bool(tall is not None and np.any(tall(np.array(x, float) + np.array([(0, 0), (.15, 0), (-.15, 0), (0, .15), (0, -.15)]))))
-        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k], same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, stood=np.array(x, float), first=self.density(np.array(x, float)))
+        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k] + self._known(np.array(x, float)), same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, stood=np.array(x, float), first=self.density(np.array(x, float)))
         return b
+
+    def _known(self, x):
+        """Per m2: a stranger who was here a moment ago and has lost their number (seen by the camera only, they get a new one every metre) is more likely than a new one."""
+        self.left = [q for q in self.left if self.t - q[1] < 3.0]
+        a = [(m, .5 + WALK[1] * (self.t - t)) for y, t, m in self.left if np.linalg.norm(x - y) < .5 + WALK[1] * (self.t - t)]
+        return sum(m / (math.pi * d ** 2) for m, d in a)
 
     def _bodies(self, tracks, cloud, dt, tall):
         T, B = {r[0]: r for r in tracks}, self.B
@@ -218,14 +225,15 @@ class Belief:
         for q in pictures or ():
             self._picture(q, cloud, tall)
         for b in list(self.B.values()):
-            gone = t - b["seen"] > (1.0 if b["track"] is None else 1.5)
+            gone, was = t - b["seen"] > (1.0 if b["track"] is None else 1.5), b["b"]
             if b["b"] > 0:                                   # the track may have left the person
                 sure = b["cam"] and t - b["cam"][2] < 1.5
-                m = b["b"] if gone or b["p"] < -1.5 else b["b"] * min(SLIP[3 if t - b["seen"] > .3 else 0 if sure else 1 if b["track"] is not None else 2] * dt, 1.0)
+                m = b["b"] if gone or b["p"] < -1.5 else b["b"] * min(SLIP[4 if t - b["seen"] > .3 else any(c is not b and c["p"] > 0 and np.linalg.norm(c["x"] - b["x"]) < BESIDE for c in self.B.values()) if sure else 2 if b["track"] is not None else 3] * dt, 1.0)
                 c = b["cam"] if b["cam"] and b["missed"] and t - b["cam"][2] < 8.0 else (b["x"] - b["v"] * (t - b["seen"]), b["v"], b["seen"])
                 b["b"] -= m
                 self._loose(m, *c, tall)
             if gone:
+                self.left.append((b["x"].copy(), b["seen"], (1 - was) * self.person(b)))
                 del self.B[b["id"]]
         for b in self.B.values():                            # somebody turns up, or turns out to be a person: the guide, or a stranger?
             if b["p"] > 0:
@@ -290,30 +298,39 @@ class Belief:
 
 
 # ---------------------------------------------------------------------- what the robot does while it has nobody
+PERHAPS, APART = .1, 2.5                                     # share from which somebody is worth going nearer; m it keeps from them
 SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .2, 2.5, 30.0     # m/s, m of way, m before the place (from farther off a corner still hides them), s per look, s without the guide until it says "lost"
 
 
 class Search:
-    """Out of sight: once to the last sure place (slowly, only over ground seen before, no road), then look round where a look is worth most; nothing after GIVE_UP: lost, and wait there.
+    """Out of sight: once to the last sure place (slowly, only over ground seen before, no road), then look round where a look is worth most. If somebody might be the guide, it goes nearer
+    for a better look, once to each, and keeps APART: who stands still learns nothing new from the same view. Nothing after GIVE_UP: lost, and wait there.
     step(t, me, free, path, cloud) -> dict(xy, heading, v, state "going" | "looking" | "lost", n)"""
 
     def __init__(self, belief, t, me):
         self.b, self.t0, self.me = belief, belief.last[2], np.asarray(me, float)
         d = self.me - belief.last[0]
         self.to = belief.last[0] + d * min(OFF / max(np.linalg.norm(d), 1e-6), 1.0)
-        self.way, self.phase, self.n, self.since, self.seen = 0.0, "go", 0, -9.0, []
+        self.way, self.phase, self.n, self.since, self.seen, self.asked = 0.0, "go", 0, -9.0, [], set()
 
     def step(self, t, me, free=lambda P: True, path=(), cloud=None):
         me = np.asarray(me, float)
         self.way, self.me = self.way + float(np.linalg.norm(me - self.me)), me.copy()
         if t - self.t0 > GIVE_UP:
             return dict(xy=me, heading=None, v=0.0, state="lost", n=-1)
+        if self.phase == "look" and t - self.since > HOLD:
+            c = max((b for b in self.b.B.values() if b["id"] not in self.asked and b["b"] >= PERHAPS and self.b.person(b) > .5), key=lambda b: b["b"], default=None)
+            if c is not None and (len(self.seen) >= 3 or c["b"] >= RIVAL):
+                d = me - c["x"]
+                self.asked.add(c["id"])
+                if np.linalg.norm(d) > APART + .5:
+                    self.to, self.phase, self.n = c["x"] + d * APART / np.linalg.norm(d), "go", self.n + 1
         if self.phase == "go":
             n = float(np.linalg.norm(self.to - me))
             line = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me)
             if n > .35 and self.way < FAR_OFF and (free(np.asarray(path)[:, :2]) if len(path) else free(line)):
-                return dict(xy=self.to, heading=None, v=SLOW, state="going", n=0)
-            self.phase, self.stand = "look", me.copy()
+                return dict(xy=self.to, heading=None, v=SLOW, state="going", n=self.n)
+            self.phase, self.stand, self.since = "look", me.copy(), -9.0
         if t - self.since > HOLD:
             H = np.arange(0, 2 * math.pi, math.pi / 9)
             g = [self.b.worth(h, cloud, self.seen[-3:]) - .01 * abs(math.remainder(h - self.b.yaw, 2 * math.pi)) for h in H]

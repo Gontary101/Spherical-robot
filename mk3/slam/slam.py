@@ -18,6 +18,7 @@ import numpy as np
 import loops as L
 
 SCORE, SHARE, AGAINST, LEAD, RIVALS, APART = 0.70, 0.70, 0.12, 0.10, 6, 12.0    # tuned on the tuning drives only
+CROSS = 0.78                                                       # instead of SCORE when it looks across a cut, without knowing the direction (tuning: 146 of 153 right ones stay, the 8 wrong ones go)
 OLD = 25.0                                                         # m of way that must lie between
 LATE = 1.0                                                         # s: keyframes are handed over so much later, because a jump is noticed only after some scans; what came in between is thrown away
 JOIN = 3                                                           # loops that must agree before two sides of a cut are joined
@@ -216,13 +217,16 @@ class Slam:
             r = far + np.linalg.norm(D[:2, 3]) + L.HALF
             can = lambda t, A: not G.joined(ref, t.key) or np.linalg.norm((A @ D)[:2, 3] - at) < far  # noqa: E731
             lp = look(q, [t for t in self.P if t is not q and G.joined(ref, t.key) and np.linalg.norm(G.T[t.key][:2, 3] - at) < r], lambda t: L.flat(G.T[t.key]), lambda t: None, can)
-            if lp is not None and not lp["ok"]:
+            if lp is not None and not (lp["ok"] and lp["s"] > CROSS):
+                lp["ok"] = False
                 self.log.append(lp)
                 lp = None
         lp = lp or look(q, [t for t in self.P if t is not q and q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach, can)
         q.rot, q.hrot = {}, None                                   # large, and not needed again
         if lp is None:
             return False
+        if not G.joined(lp["t"], lp["q"]):
+            lp["ok"] &= lp["s"] > CROSS
         self.log.append(lp)
         if not lp["ok"]:
             return False
