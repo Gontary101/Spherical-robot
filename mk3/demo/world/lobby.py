@@ -291,7 +291,8 @@ def book(b, o, ax, up, out, k, dep, tint):
 
 
 def shelve(b, S, a, c, z, room, depth, r):
-    """Fill one compartment as readers leave it: rows with gaps, the last book leaning, a few lying flat, some pushed in too far."""
+    """Fill one compartment as readers leave it: runs from the left, from the right or both, gaps in between, books that lean on their neighbour, lie on
+    the shelf or on top of the others, one turned to show its cover; some compartments tight, a few all but empty."""
     import json
     global _BOOKS
     if _BOOKS is None:
@@ -300,43 +301,99 @@ def shelve(b, S, a, c, z, room, depth, r):
     ax, up, out = S.u, np.array([0, 0, 1.0]), S.n
     size = r.choice([0.19, 0.21, 0.23, 0.25])                  # neighbours are of a kind
     fit = sorted(fit, key=lambda i: abs(_BOOKS[i][5] - size) + 0.085 * r.random())[:110]
-    stop = r.random() < 0.30                                  # a book end of bent sheet instead of a leaning book
-    k, end = a + 0.003, a + (c - a) * float(np.clip(r.normal(0.80, 0.18), 0.30, 1.0))
-    front = depth - 0.030
-    last, hl = 0, 0.0
-    if r.random() < 0.16:                                     # a small pile at the end
-        end = min(end, c - 0.30)
-    while True:
-        i = int(r.choice(fit))
-        t, h = _BOOKS[i][4], _BOOKS[i][5]
-        if k + t > end:
-            break
-        d = front - float(np.clip(abs(r.normal(0, 0.007)), 0, 0.02)) - (float(r.uniform(0.02, 0.06)) if r.random() < 0.05 else 0.0)
-        book(b, S.P(k, z, d), ax, up, out, i, min(float(r.uniform(0.62, 0.72)) * h, d - 0.020), float(r.normal(0, 1)))
-        k += t + float(abs(r.normal(0, 0.0004))) + 0.0002
-        hl = h
-        last += 1
-    if last and stop and c - k > 0.12:
-        S.box(k + 0.0005, k + 0.0018, z + 0.0012, z + 0.165, front - 0.135, front - 0.012, "steel_paint", r=0.0005)
-        S.box(k + 0.0005, k + 0.105, z + 0.0002, z + 0.0012, front - 0.135, front - 0.012, "steel_paint", r=0.0004)
-        k += 0.106
-    elif last and c - k > 0.13:
-        i = int(r.choice(fit))
-        t, h = _BOOKS[i][4], _BOOKS[i][5]
-        th = math.radians(float(r.uniform(7, 17)))
-        if h * math.cos(th) <= hl and k + h * math.sin(th) + t < c - 0.004:     # stands on its lower left edge, its upper left edge against the neighbour
-            o = S.P(k + h * math.sin(th) + 0.0003, z, front - 0.004)
-            A, B = ax * math.cos(th) + up * math.sin(th), up * math.cos(th) - ax * math.sin(th)
-            book(b, o, A, B, out, i, min(0.67 * h, depth - 0.055), float(r.normal(0, 1)))
-            k += h * math.sin(th) + t * math.cos(th) + 0.01
-    if c - k > 0.29:                                          # lying: spine to the front, the head to the left
-        y = z
-        for _ in range(int(r.integers(1, 5))):
-            i = int(r.choice(fit))
+    front, W = depth - 0.030, c - a
+    pushed = float(r.choice([0.0, 0.0, 0.012, 0.035]))         # some rows stand further back
+    tall = []                                                 # (from, to, height) of what stands
+    pick = lambda: int(r.choice(fit))                         # noqa: E731
+
+    def dep(h, d):
+        return min(float(r.uniform(0.60, 0.74)) * h, d - 0.020)
+
+    def run(k, end, sg):
+        """Upright books from k to end (sg 1: to the right, -1: to the left), the last one leaning if there is room for it"""
+        n, hl, wild = 0, 0.0, float(r.uniform(0.003, 0.012))
+        while True:
+            i = pick()
             t, h = _BOOKS[i][4], _BOOKS[i][5]
-            x = k + 0.012 + float(r.uniform(0, max(0.0, c - k - 0.03 - h)))
-            book(b, S.P(x + h, y, front - float(r.uniform(0.0, 0.02))), up, -ax, out, i, min(0.66 * h, depth - 0.06), float(r.normal(0, 1)))
+            if (end - k) * sg < t:
+                break
+            d = front - pushed - float(np.clip(abs(r.normal(0, wild)), 0, 0.03)) - (float(r.uniform(0.02, 0.07)) if r.random() < 0.07 else 0.0)
+            x = k if sg > 0 else k - t
+            book(b, S.P(x, z, d), ax, up, out, i, dep(h, d), float(r.normal(0, 1)))
+            tall.append((x, x + t, h))
+            k += sg * (t + float(abs(r.normal(0, 0.0004))) + 0.0002)
+            hl, n = h, n + 1
+        edge, th, F = (c - 0.004) if sg > 0 else (a + 0.004), math.radians(float(r.uniform(4, 21))), None
+        for _ in range(int(r.choice([0, 1, 1, 2, 3])) if n else 0):      # one leans on the row, the next ones on it
+            i = pick()
+            t, h = _BOOKS[i][4], _BOOKS[i][5]
+            G = k + sg * (h * math.sin(th) + 0.0003) if F is None else F          # where it stands on the shelf
+            if (F is None and h * math.cos(th) > hl) or (edge - G) * sg < t * math.cos(th) + 0.01:
+                break
+            d = front - pushed - float(r.uniform(0.0, 0.025))
+            if sg > 0:
+                o, A, B = S.P(G, z, d), ax * math.cos(th) + up * math.sin(th), up * math.cos(th) - ax * math.sin(th)
+            else:
+                o, A, B = S.P(G - t * math.cos(th), z + t * math.sin(th), d), ax * math.cos(th) - up * math.sin(th), up * math.cos(th) + ax * math.sin(th)
+            book(b, o, A, B, out, i, min(0.67 * h, depth - 0.055 - pushed), float(r.normal(0, 1)))
+            k, F = G + sg * (t * math.cos(th) + 0.003), G + sg * (t / math.cos(th) + 0.0004)
+        return k
+
+    def lying(x0, x1, y, n):
+        for _ in range(n):
+            i = pick()
+            t, h = _BOOKS[i][4], _BOOKS[i][5]
+            if h > x1 - x0 - 0.004:
+                continue
+            x = x0 + float(r.uniform(0, x1 - x0 - h))
+            turn = r.random() < 0.8                           # spine to the front, mostly
+            if turn:
+                book(b, S.P(x + h, y, front - float(r.uniform(0.0, 0.03))), up, -ax, out, i, min(0.66 * h, depth - 0.06), float(r.normal(0, 1)))
+            else:
+                book(b, S.P(x, y + t, front - float(r.uniform(0.0, 0.03))), -up, ax, out, i, min(0.66 * h, depth - 0.06), float(r.normal(0, 1)))
             y += t + 0.0003
+        return y
+
+    kind = r.choice(["left", "right", "both", "tight", "few", "pile", "bare"], p=[0.22, 0.17, 0.27, 0.16, 0.09, 0.06, 0.03])
+    lo, hi = a + 0.003, c - 0.003
+    if kind == "tight":
+        k = run(lo, hi, 1)
+    elif kind == "left":
+        k = run(lo, a + W * float(r.uniform(0.45, 0.86)), 1)
+        if c - k > 0.30 and r.random() < 0.5:
+            lying(k + 0.02, hi, z, int(r.integers(1, 5)))
+    elif kind == "right":
+        k = run(hi, c - W * float(r.uniform(0.45, 0.88)), -1)
+        if k - a > 0.30 and r.random() < 0.4:
+            lying(lo, k - 0.02, z, int(r.integers(1, 4)))
+    elif kind == "both":
+        m = float(r.uniform(0.30, 0.62))
+        k = run(lo, a + W * m, 1)
+        g = float(r.uniform(0.10, 0.26)) * W
+        if c - k - g > 0.10:
+            q = run(hi, k + g, -1)
+            if q - k > 0.30 and r.random() < 0.5:
+                lying(k + 0.02, q - 0.02, z, 1)
+    elif kind == "few":
+        k = run(lo, a + 0.03 + W * float(r.uniform(0.08, 0.22)), 1) if r.random() < 0.5 else run(hi, c - 0.03 - W * float(r.uniform(0.08, 0.22)), -1)
+    elif kind == "pile":
+        lying(a + W * float(r.uniform(0.02, 0.2)), a + W * float(r.uniform(0.55, 0.98)), z, int(r.integers(4, 9)))
+    elif r.random() < 0.6:
+        lying(a + 0.1 * W, hi, z, 1)
+    if tall and r.random() < 0.42:                            # put down on top of the row: it rests on two books on both sides of its middle
+        for _ in range(12):
+            i = pick()
+            t, h = _BOOKS[i][4], _BOOKS[i][5]
+            x0, x1 = min(q[0] for q in tall), max(q[1] for q in tall)
+            if x1 - x0 < h:
+                break
+            x = float(r.uniform(x0, x1 - h))
+            on = [q for q in tall if q[1] > x and q[0] < x + h]
+            top = max(q[2] for q in on)
+            hit = [(max(q[0], x) + min(q[1], x + h)) / 2 for q in on if q[2] > top - 0.0012]
+            if top + t < room - 0.012 and min(hit) < x + 0.42 * h and max(hit) > x + 0.58 * h:
+                book(b, S.P(x + h, z + top + 0.0002, front - pushed - float(r.uniform(0.0, 0.02))), up, -ax, out, i, min(0.66 * h, depth - 0.07 - pushed), float(r.normal(0, 1)))
+                break
 
 
 def poster(F, a, z, w, name):

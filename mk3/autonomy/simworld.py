@@ -558,6 +558,8 @@ class KinSim(Sim):
             d.qpos[3:7] = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
             d.qvel[:3] = [self.v * c_, self.v * s_, 0]
             d.qvel[3:6] = [0, 0, self.om]
+            for j, y in (("wheelL", 1), ("wheelR", -1)):            # what the encoders count
+                d.qvel[r.m.joint(j).dofadr[0]] = (self.v - y * self.om * W.HW) / W.R
             mujoco.mj_forward(r.m, d)
             self.k += n - 1
             self._after(s)
