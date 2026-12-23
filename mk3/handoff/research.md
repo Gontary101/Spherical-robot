@@ -43,3 +43,15 @@ python -m pytest -q mk3/cad/test_clearance_copy.py
 ```
 
 The mission script prints its own verdict for each scenario. Check the printed metrics even on process exit zero.
+
+## A costly detour at the market
+
+The recorded step from the market to the west end of the lane (step 18) took 412.7 s and 187.1 m. The nominal empty-survey route from `Play.way` between the two waypoints is 13.929 m (straight chord 13.800 m). These two lengths have different information sets. In the mission a barrier actually appears across the lane, and the simulator removes it once the robot takes another route or after 40 s. A planner away from the lane cannot infer its disappearance from an elapsed timer alone. Do not feed the event script to navigation.
+
+A decision to study is whether to stay where the obstruction can be safely observed. Under the restricted hypothesis of an exogenous clearing time U observable from a stationary safe position, put S(t) = P(U > t | current data). Let d be remaining time via the open lane and D the detour time, both fixed forecasts at that position. Waiting at most τ, then committing to the detour if still blocked, costs in expectation
+
+    J(τ) = ∫₀^τ S(t) dt + d + S(τ) (D − d).
+
+This follows by splitting the travel cost on U ≤ τ and adding E[min(U,τ)]. For a differentiable survival curve the marginal cost is S(τ) [1 − h(τ)(D − d)] with h = −S′/S. Search endpoints and all candidate minima, including jumps. A local derivative alone need not give the optimum. In the limiting case of a permanent barrier J = τ + D. Under an exponential residual lifetime the two endpoint choices have costs D and d + E[U]. This supplies falsifiable tests for a planner.
+
+The current scenario explicitly couples the barrier to robot motion. It violates the exogenous model once the robot moves. A proper experiment must separate spontaneous departures from those caused by yielding, treat loss of visibility as censored data, and compare safe waiting, re-observation and immediate rerouting on the same held-out missions. Track delays, effort, human clearances and abandonment. The current trace cannot establish the time a waiting policy would have saved.
