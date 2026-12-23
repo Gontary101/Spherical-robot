@@ -6,7 +6,8 @@ Low-level control of GYRA Mk3, one class used by everything above it (autonomy, 
 
 s: Robot.state() or the estimator's version of it. height(xs, ys): ground heights in world coordinates (vectorised).
 request: None, "fold", "unfold" or "weigh" (next time the arms are folded: shakes itself for 5 s and learns where its centre of mass
-is, see weigh.py; needs level ground). Attributes: mode ("ball", "weigh", "getup", "unfold", "drive", "climb", "fold"), busy (do not
+is, see weigh.py; needs level ground). Nothing below the planner may hold a place in the map: the localisation creeps and jumps, and the
+robot would drive after it. What stands still or backs up is held against the wheels, the gyro and gravity (`_reckon`). Attributes: mode ("ball", "weigh", "getup", "unfold", "drive", "climb", "fold"), busy (do not
 interrupt), limits() -> (v_min, v_max, w_max) allowed now, blocked (reason, when an edge ahead cannot be climbed).
 """
 import math
@@ -56,7 +57,18 @@ class LowLevel:
         self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
         self.ride = RD.Ride(self.wbc.b)
 
+    def _reckon(self, s, dt):
+        """Adds what the robot knows of its movement without any map: way (m the wheels rolled), turned (rad), ground (x, y of both, m)."""
+        n = self.gone
+        if n is None:
+            n = self.gone = [0.0, 0.0, np.zeros(2), s["swing"]]
+        d = W.R * (0.5 * (s["wl"] + s["wr"]) * dt + math.remainder(s["swing"] - n[3], 2 * math.pi))
+        c, sn = math.cos(n[1]), math.sin(n[1])
+        n[0], n[1], n[2], n[3] = n[0] + d, n[1] + s["w"] * dt, n[2] + (c * d - sn * s["vy"] * dt, sn * d + c * s["vy"] * dt), s["swing"]
+        return dict(s, way=n[0], turned=n[1], ground=n[2])
+
     def reset(self):
+        self.gone = None
         self.ride.reset()
         self.wbc.reset()
         self.drive.reset()
@@ -114,6 +126,7 @@ class LowLevel:
         elif request:
             self.want = request
         height = height or FLAT
+        s = self._reckon(s, dt)
         fallen = abs(s["lean"]) > (0.6 if self.caught else self.LOST) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
         if self.mode is None:
             self.wbc.reset()
@@ -159,8 +172,8 @@ class LowLevel:
         if self.mode in ("ball", "unfold", "fold", "weigh"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
         if self.retreat:                                       # it got stuck on an edge: back, then once more
-            x, y, go = self.retreat
-            if v_cmd * go <= 0 or hold or math.hypot(s["pos"][0] - x, s["pos"][1] - y) > C.Climber.BACK:
+            x, go = self.retreat
+            if v_cmd * go <= 0 or hold or abs(s["way"] - x) > C.Climber.BACK:
                 self.retreat = None
             else:
                 v_cmd, w_cmd = -0.2 * go, 0.0
@@ -276,7 +289,7 @@ class LowLevel:
         tau = self.wbc.step(s, r, dt)
         if c.again:
             go = 1 if v_cmd > 0 else -1
-            self.retreat = (s["pos"][0], s["pos"][1], go) if self._free(s, -go, height) else None
+            self.retreat = (s["way"], go) if self._free(s, -go, height) else None
         if c.clear(s, dt) and not self._edge(s, height, c.d):
             self._enter("drive", s)
             self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)

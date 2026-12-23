@@ -251,7 +251,7 @@ class Climber:
         self.ride, self.dride = [None, None], [0.0, 0.0]
         self.phi = 0.0
         self.v = 0.0
-        self.x_hold = None
+        self.x_hold = self.stand = None                        # held while it steps (along the line in the map); while it is told to stand (way, heading)
         self.dz = 0.0
         self.blocked = False
         self.why = ""
@@ -302,6 +302,12 @@ class Climber:
         r = W.Ref()
         r.climbing = True
         r.yaw = self.line[2] - clamp(1.5 * y * self.d, -0.12, 0.12)
+        if abs(v_cmd) > 0.01:
+            self.stand = None
+        elif self.stand is None and abs(s["v"]) < 0.05:
+            self.stand = s["way"], r.yaw - s["yaw"] + s["turned"]
+        if self.stand is not None:                             # told to stand: on the ground, whatever the map says now
+            r.yaw = self.stand[1] - s["turned"] + s["yaw"]
         if pl is None or not (pl.X0 + 0.02 < x < pl.X0 + (pl.N - 3) * P.H):
             return self._stand(s, r, x, dt, height)
         fi = (x - pl.X0) / P.H
@@ -374,7 +380,7 @@ class Climber:
         """No plan yet: stay."""
         if self.x_hold is None:
             self.x_hold, self.v = x + 0.5 * s["v"] * abs(s["v"]), max(abs(s["v"]), 0.1)
-        r.v = clamp(3.0 * (self.x_hold - x), -self.v, self.v)
+        r.v = clamp(3.0 * (self.x_hold - x if self.stand is None else self.stand[0] - s["way"]), -self.v, self.v)
         r.th = -self.phi
         r.lift = [None if self.on[k] else self.q_ref[k] for k in (0, 1)]
         self.v = max(self.v - 1.0 * dt, 0.1)
@@ -466,7 +472,7 @@ class Climber:
                 gap = [b[0], b[0]]
             if b[4] >= P.GAP and gap is not None and abs(b[0] - gap[1]) <= 3:
                 gap[1] = b[0]
-        if self.t_lost > 0.2 or self.hang:
+        if self.t_lost > 0.2 or self.hang or not go and not self.gap:           # (told to stand: with a tip in the air it cannot hold still)
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
         elif d > 0 and self.on[0] and self.on[1] and not P.arm_clear(pl.rr, pl.x0, P.DX, x, s["pos"][2], -s["pitch"], -1.0, W.STOW - s["qR"], 0.012):
             ev[1] = (0.0, path[0], False, True)                # the body leans otherwise than planned: the rear arm comes close to the edge
@@ -532,7 +538,7 @@ class Climber:
         self.v += dv
         if v == 0.0 and self.v < 0.03:
             self.x_hold = x if self.x_hold is None else self.x_hold
-            r.v = clamp(3.0 * (self.x_hold - x), -0.1, 0.1)
+            r.v = clamp(3.0 * (self.x_hold - x if self.stand is None else self.stand[0] - s["way"]), -0.1, 0.1)
         else:
             self.x_hold = None
             r.v, r.a = d * self.v, d * max(dv / dt, -2.5)

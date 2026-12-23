@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stops rented machines that nobody has used for 40 minutes, so that no units are wasted while all agents pause. Log: env/idle.log
+# Stops rented machines that nobody has used for 40 minutes (the graphics card: 20; a new one is ready in 10), so that no units are wasted while all agents pause. Log: env/idle.log
 S=/tmp/claude-0/s/525340786753/scratchpad; declare -A last; for m in speed sim cad; do last[$m]=$(date +%s); done
 while sleep 120; do
   up=0
@@ -19,7 +19,7 @@ print(n)
 P
 )
     [ "$busy" != 0 ] && { last[$m]=$(date +%s); continue; }
-    if [ $(( $(date +%s) - ${last[$m]} )) -gt 2400 ]; then echo "$(date -u +%T) stop $m"; timeout 90 $S/colabcli/c.sh stop -s $m 2>&1 | tail -1; last[$m]=""; fi
+    if [ $(( $(date +%s) - ${last[$m]} )) -gt $([ $m = speed ] && echo 1200 || echo 2400) ]; then echo "$(date -u +%T) stop $m"; timeout 90 $S/colabcli/c.sh stop -s $m 2>&1 | tail -1; last[$m]=""; fi
   done
   [ $up = 0 ] && exit 0
 done

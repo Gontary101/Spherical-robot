@@ -1,14 +1,14 @@
 # Film: how it is made and where it stands
 
 ## Now
-23 December 2026, 00:35 UTC. No final frame exists yet.
+23 December 2026, 00:47 UTC. No final frame exists yet.
 - **Works:** 15 shots, 74.7 s, 1,793 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop about 20 at 64 samples, not measured at 192).
 - **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Both are final and entered: town J6 (commit 8b5924b), workshop of 22 December.
-- **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm; its camera is not looked at yet).
-- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. A recording with a contact of body, core or mast is refused (`scrapes`, written by `record.py` since 23 December: older ones must be made again, the mission too).
-- **Contact and steps** (`verify.py`) on J5: push and ramp 0 violations; home and inside 0 in the final workshop; getup 8, all "pad deeper than calculated" (up to 1.8 mm beyond the last shape in `mk3/out/pad_on_edge.json`): needs shapes for higher load or a softer take. All again on J6 with the takes of c6.
-- **Drafts accepted:** kerb, ramp, push, getup. Inside and home in the final workshop looked at whole, sheet `out/sheet_inside_getup.jpg`, not judged by the coordinator yet.
-- **Next:** `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
+- **Controllers:** c6 (driving) for ramp, push, home, end and the mission; `getup` and `kerb` (120 mm) wait for the one after it (c7), kerb last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm; its camera is not looked at yet).
+- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until their controller is in `autonomy/tools`; `takes.py` then drives with that folder by itself. Refused: body, core or mast touches anything (`scrapes`), a wheel above 2,180 N (`press`). Recordings older than 23 December have neither and must be made again, the mission too.
+- **Contact and steps** (`verify.py`) on J5: push and ramp 0 violations; home and inside 0 in the final workshop; getup 8, all "pad deeper than calculated": it rocks over upright and lands with 2,432 N on one wheel, so the take has to become gentler (control agent); shapes up to 2,200 N for `mk3/out/pad_on_edge.json` are being calculated. All again on J6 with the takes of c6.
+- **Drafts accepted:** kerb, ramp, push, getup's camera, inside, home (workshop of 22 December). Since then the white tapes in `inside` stay in their tray: look at one frame of it.
+- **Next:** `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, the mission's shots, getup, kerb.
 - **Blocked by:** c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
 - **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Worked on 22 December from an empty folder on the T4 (`tools/bare_clone.py`; robot.glb was given) and on 4 cores without a card. Its part for the workshop is new and has not run yet.
 

@@ -1,6 +1,6 @@
 """The counted runs of a release on seeds nobody tuned with: release.py PROCS 'groups' first_seed out.json [runs per case]
 "arrived": did what it was told; "inside": also no limit of the parts exceeded. All with noisy, late sensors, mast up.
-groups: slabs edges (30 mm) edges50 kerbs bridge falls stops turns slopes"""
+groups: slabs edges (30 mm) edges50 kerbs bridge falls stops turns slopes still"""
 import sys; a=sys.argv; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
 import json, multiprocessing as mp
 D=np.degrees; H=[]; o=B.Log.__init__
@@ -39,10 +39,14 @@ def cases(G,s0,n):
             for d in (5,8): J.append(('turn on the spot on %d deg'%d,'slope',(d,.8,20),dict(noise=True,seed=s)))
             for d,y in ((12,0),(12,180),(20,0),(5,90)): J.append(('stand on %d deg, %s'%(d,{0:'front uphill',180:'front downhill',90:'across'}[y]),'slope',(d,0.,20),dict(yaw=B.rad(y),noise=True,seed=s)))
             for d in (12,20): J.append(('climb %d deg and stop'%d,'grade',(d,.5),dict(mu=.8,noise=True,seed=s)))
+    if 'still' in G:
+        for i in range(n or 20):
+            w,(jn,j)=('flat','slope','edge')[i%3],(('0.05 m',(.05,0.)),('0.3 m',(.3,0.)),('1 m',(1.,0.)),('5 deg',(0.,B.rad(5))))[i%4]
+            J.append(('stand still 20 s, %s'%{'flat':'flat','slope':'5 deg','edge':'set down on an edge of 20 mm'}[w],'still',(w,j,s0+i),dict(mu=(.9,.6)[i%2])))
     return J
 def job(x):
     name,f,p,k=x; H.clear(); r=getattr(B,f)('release',name,*p,**k); L=H[-1]; F,w,q=r['loads'],r['wheel'],L.blows()
-    return dict(case=name,seed=k.get('seed',p[0] if f=='street' else 0),ok=r['ok'],value=r['value'],flat=w['flat'][0],flat15=F[0],front=F[1],rear=F[2],side=F[3],edge=w['edge'][0],over=w['edge_n'][0],km=w['km'],body=r['pen_mm'][2],tyre=r['pen_mm'][0],tip=r['tip'][3],pitch=float(D(np.abs(L['pitch']).max())),lean=float(D(np.abs(L['roll']).max())),num=r['num'],ms=[r['ms'],r['ms99']],
+    return dict(case=name,seed=k.get('seed',p[0] if f=='street' else p[2] if f=='still' else 0),ok=r['ok'],value=r['value'],flat=w['flat'][0],flat15=F[0],front=F[1],rear=F[2],side=F[3],edge=w['edge'][0],over=w['edge_n'][0],km=w['km'],body=r['pen_mm'][2],tyre=r['pen_mm'][0],tip=r['tip'][3],pitch=float(D(np.abs(L['pitch']).max())),lean=float(D(np.abs(L['roll']).max())),num=r['num'],ms=[r['ms'],r['ms99']],
         across=q['lasting'],again=q['again'],never=q['never'],blow=q,arm=L.arm(100),arm15=L.arm(15),
         safe=not r['ok'] and not B.fell(L)[1],fall=f=='modes')
 # (in a fall the wheels and the shell take the ground)

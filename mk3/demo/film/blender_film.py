@@ -215,7 +215,7 @@ class Actors:
             o.pass_index = 1 + self.rigid.index(b) if b in self.rigid and self.s.get("explode") is None else 0
             if self.s.get("explode") is not None:
                 X = [float(FS.val(self.s["explode"], min(1, max(0, k / max(1, self.s["n"] - 1))))) for k in range(-1, self.s["n"] + 2)]
-                off = np.array([FS.explode_offset(d, x) for x in X]) + np.array(o.location); add = channels(o)
+                off = np.array([FS.explode_offset(d, x, name) for x in X]) + np.array(o.location); add = channels(o)
                 for i in range(3): add("location", i, np.arange(-1, self.s["n"] + 2), off[:, i])
             self.dynamic.append(o)
         self.detents()

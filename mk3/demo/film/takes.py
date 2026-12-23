@@ -4,17 +4,22 @@ planner (crossing, people, cafe, desk, lane, sensors) is recorded by autonomy/pl
 
     python3 takes.py [unfold,kerb,ramp,push,getup]      -> demo/rec/<name>.json; prints how each one went
 
+Drives with the released controller of the shot ("controller" in film.json, a folder in autonomy/tools). Not released yet: with mk3/control as it is
+now, for drafts only (render.py refuses it at quality final). GYRA_MK3_SNAPSHOT=<folder with control/, sim/, spec.py>: with that one.
+
 Nothing here moves the robot by hand. Outside causes are written into the recording (info.outside): the kick that sends the football.
 """
 import math
 import os
+import subprocess
 import sys
 import time
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__)); MK3 = os.path.join(HERE, "..", "..")
-sys.path[:0] = [os.path.join(MK3, x) for x in ("demo", "sim", "control", "bench", "demo/world", "autonomy", "")]
+HERE = os.path.dirname(os.path.abspath(__file__)); MK3 = os.path.join(HERE, "..", ".."); HOME = os.path.abspath(os.environ.get("GYRA_MK3_SNAPSHOT") or MK3)      # whose controller and model
+sys.path[:0] = [os.path.join(HOME, x) for x in ("sim", "control", "")] + [os.path.join(MK3, x) for x in ("demo", "bench", "demo/world", "autonomy", "")]
+import model  # noqa: E402,F401      before anything that would look for it in mk3/sim
 import campus as C  # noqa: E402
 import filmspec as FS  # noqa: E402
 import layout as L  # noqa: E402
@@ -78,15 +83,24 @@ def run(name, k):
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
     p = d.xpos[m.body("base").id]; W_ = W.result(); info.update(modes=modes, loads=W_); f = os.path.join(HERE, "..", "rec", name + ".json"); why = []
     if R.out["scrapes"]: why.append(f"the body touches: {R.out['scrapes']}")
+    if hard := {a: x for a, x in R.out["press"].items() if x[1] > FS.FLAT[1]}: why.append(f"a wheel is pressed harder than it may be once, {FS.FLAT[1]} N: {hard}")
     if W_["beyond"]: why.append(f"beyond what the parts may carry: {', '.join(W_['beyond'])}")
     if k.get("ends") and (modes[-1][1] != "drive" or p[0] < k["ends"]): why.append(f"not over it: ends in mode {modes[-1][1]} at x {p[0]:.2f}, wanted driving beyond {k['ends']:.2f}")
     R.save(f + ".new"); st = [x for x in steps.recording(FS.load(f + ".new")) if x[1] > x[2]]
     why += [f"{w}: {a:.4f} (limit {lim}) at {t:.2f} s does not fit its speed" for w, a, lim, t in st]; os.replace(f + ".new", f if not why else f[:-5] + "_failed.json")
     print(f"{name:7s} ends at ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}), {modes}, largest pitch {math.degrees(pitch):.1f}, lean {math.degrees(lean):.1f} deg, loose things sink {1e3 * r.deepest:.2f} mm at most, {info.get('outside', '')} ({time.time() - t0:.0f} s)")
     print(f"        N below 15 Hz (once at most / often): front tip {W_['front']}, rear tip {W_['rear']} (515 / 383), sideways {W_['side']} (90), wheel on an edge {W_['edge']} (820 / 600), over the second limit {W_['over']}, at {W_['at']}")
+    print(f"        N on a wheel below 100 Hz (once at most / often {FS.FLAT[1]} / {FS.FLAT[0]}): " + ", ".join(f"{a[-1]} {x[1]} at {x[0]:.2f} s" for a, x in R.out["press"].items()))
     print("        every step fits its speed" if not st else "", *[f"FAILED: {w}, kept as {name}_failed.json" for w in why], sep="\n" if why else "", flush=True); return not why
 
 
 
 if __name__ == "__main__":
-    sys.exit(0 if all([run(n, TAKES[n]) for n in (sys.argv[1].split(",") if len(sys.argv) > 1 else TAKES)]) else 1)
+    names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(TAKES)
+    if os.environ.get("GYRA_MK3_SNAPSHOT"): sys.exit(0 if all([run(n, TAKES[n]) for n in names]) else 1)
+    F, by, ok = FS.film(), {}, True
+    for n in names: by.setdefault(next((s["controller"] for s in F["shots"] if s["rec"] == n), F.get("controller", "c6")), []).append(n)
+    for c, L_ in by.items():                                     # a controller each, a process each
+        home = os.path.join(FS.RELEASED, c); there = os.path.isdir(os.path.join(home, "control")); print(f"{', '.join(L_)}: controller {c}" if there else f"{', '.join(L_)}: {c} IS NOT RELEASED YET, takes for drafts with mk3/control as it is now", flush=True)
+        ok &= subprocess.run([sys.executable, os.path.abspath(__file__), ",".join(L_)], env={**os.environ, "GYRA_MK3_SNAPSHOT": home if there else MK3}).returncode == 0
+    sys.exit(0 if ok else 1)

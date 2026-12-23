@@ -86,6 +86,9 @@ def fit(s):
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
     if "scrapes" not in r: return "made before recordings kept whether the body touches anything"
+    if "press" not in r: return "made before recordings kept how hard the wheels are pressed"
+    hard = [f"{k} {x[1]:,} N at {x[0]:.2f} s" for k, x in r["press"].items() if x[1] > FLAT[1]]
+    if hard: return f"pressed harder than a wheel may be once ({FLAT[1]:,} N): " + ", ".join(hard)
     if r["scrapes"]: return "the body touches: " + ", ".join(f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["scrapes"].items())
     w = claims(s, r) or hasty(s, r)
     if w: return w
@@ -117,6 +120,7 @@ def quantities(s, r, reach=(0.0,)):
                 stands=np.array([float(m == "drive") for m in mode]), sees=np.array([float(len(latest(r.get("points") or [], j) or []) > 0) for j in i]))
 
 
+FLAT = (1440, 2180)                                              # N on one main wheel below 100 Hz: 20,000 times, once (cad/README.md, "The tyre")
 EDGE = (.018, .42)                                               # m, m/s: edges from this height on the controller takes at 0.3 to 0.4 m/s only (control, 22 December; 0.02 for the ripple of the speed)
 
 
@@ -458,8 +462,12 @@ def project(cam, F, P):
     return np.stack([w / 2 + f * q[:, 0] / d, h / 2 - f * q[:, 1] / d], 1), -q[:, 2]
 
 
-def explode_offset(m, X):
+OWN_WAY = {"slide_tape_F": (0.0, 0.0, -.012), "slide_tape_R": (0.0, 0.0, -.012)}      # the white tapes stay between the tray they lie in and the drawers; by the rule below they went through the tray and looked like patches on the floor
+
+
+def explode_offset(m, X, name=""):
     """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes."""
+    if name in OWN_WAY: return X * np.array(OWN_WAY[name])
     c, b = m["centre"], m["body"]; w, a = b.startswith("wheel"), b.startswith(("arm", "tip"))
     sg = lambda v: (v > 0) - (v < 0)
     d = [0.0, c[1] * (3.4 if w else 2.0 if a else 2.4) + (.22 * sg(c[1]) if w else 0), 0.0]

@@ -404,7 +404,7 @@ class Autonomy:
         if way is not None:                                        # as it goes on from what the drops and the ground have left of the command
             U *= [min(abs(v) / max(abs(U[0, 0]), 1e-6), 1.0), min(abs(w) / max(abs(U[0, 1]), 1e-6), 1.0)]
             U[0] = v, w
-        ask = lambda U: fast.apart(x0, U, P, LATENCY, self.FREE, self.QUICK, self.SLOW, V.D, V.c[0], V.c[1], CELL, V.n, BALL, _ARMS)  # noqa: E731
+        ask = lambda U: fast.apart(x0, U, P, LATENCY, self.FREE, self.QUICK, self.SLOW, 0.06, V.D, V.c[0], V.c[1], CELL, V.n, BALL, _ARMS)  # noqa: E731
         self.stopped_by = ""
         for a, b in [(k, k) for k in (1.0, 0.75, 0.5, 0.3, 0.15)] + [(0.0, 1.0), (0.0, 0.5)]:
             if a == 0.0 and abs(w) < 0.05:

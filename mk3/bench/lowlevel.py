@@ -214,11 +214,12 @@ def weighed(mass, scale, payload, com, cg):
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from FALL in any attitude;
     cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
+    doubt: fix -> fix, what the localisation makes of the true pose (t, position, yaw), with noise;
     on: go on after a fall. cargo: key of CARGO, the robot weighs itself too."""
     payload = CARGO[cargo] if cargo else payload
     xml, h = world or WD.flat()
@@ -241,7 +242,11 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
         T, v, w, hold, req = (*p, *(False, None)[len(p) - 3:]) if len(p) < 5 else p
         for k in range(int(T / DT)):
             q = r.state()
-            s = est.update(sen.read(), ll.alpha) if noise else q
+            if noise:
+                z = sen.read()
+                s = est.update(dict(z, fix=doubt(z["fix"])) if doubt and z["fix"] is not None else z, ll.alpha)
+            else:
+                s = q
             a = time.thread_time()
             tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
             ms = 1e3 * (time.thread_time() - a)
@@ -305,6 +310,21 @@ def slope(part, name, a, w, lim, **kw):
     turned = deg(np.unwrap(L["yaw"])[-1] - L["yaw"][i])
     return row(part, name, d.max() < lim and (w == 0 or abs(turned) > 0.6 * abs(deg(w)) * 5), f"drift {d.max():.0f} mm" + (f", turned {turned:.0f}°" if w else ""), L,
                f"< {lim} mm", drift=d.max() * 1e-3)
+
+
+def still(part, name, where, jump, seed, T=20.0, lim=60.0, **kw):
+    """Told to stand for T seconds while the localisation creeps away by 0.16 m in 10 s and jumps once by `jump` (m, rad): how far does the robot
+    really move? where: "flat", "slope" (5 deg, any heading) or "edge" (set down on an edge of 20 mm)."""
+    g = np.random.default_rng(900 + seed)
+    a, b, tj, yaw = *g.uniform(-math.pi, math.pi, 2), g.uniform(3, 12), g.uniform(-math.pi, math.pi)
+    creep, off = 0.016 * np.array([math.cos(a), math.sin(a), 0.0]), jump[0] * np.array([math.cos(b), math.sin(b), 0.0])
+    fix = lambda f: (f[0], np.array(f[1]) + creep * f[0] + (off if f[0] > tj else 0.0), f[2] + math.copysign(jump[1], b) * (f[0] > tj))  # noqa: E731
+    world, x = {"flat": (None, 0.0), "slope": (WD.slope(5), 0.0), "edge": (WD.kerb(0.020), 1.0 + g.uniform(-0.08, 0.08))}[where]
+    L = run([(T, 0, 0)], world, x=x, yaw=yaw, noise=True, seed=seed, doubt=fix, **kw)
+    i = int(0.3 / DT)                                          # (after it has settled from being set down)
+    d, y = 1e3 * np.hypot(L["x"] - L["x"][i], L["y"] - L["y"][i])[i:], deg(np.abs(np.unwrap(L["yaw"])[i:] - np.unwrap(L["yaw"])[i]).max())
+    return row(part, name, len(L.a) >= int(T / DT) and d.max() <= lim, f"moves {d.max():.0f} mm, ends {d[-1]:.0f} mm away, turns {y:.1f}°, fastest {np.abs(L['v'][i:]).max():.2f} m/s", L,
+               f"< {lim:.0f} mm", moved=d.max() * 1e-3)
 
 
 def grade(part, name, a, v, **kw):

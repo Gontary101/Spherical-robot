@@ -73,10 +73,20 @@ given up on purpose, `same.py` compiled against model.py (difference 0), `stay.p
 0 +-4.5, drawn anew at every step, normal distribution, not cut off. A second climb of our own gave -20 +-16 and -18 +-21. The climber feels every riser with its wheels and learns the mean error itself; no constant is
 added, so the mean may be taken out of the map at any time (both ways tested). Very dark or glossy steps: untested. Open risers: not climbed.
 
+**Place: its own count, never the map's pose.** The pose given to `StairClimber.step` is used once, at the start. Then the climber counts its own way from wheel speed, inertia and gyro (`ctl.reckon`). Readings of the map (`look`) must
+be in the same frame and belong to the same pose as the last `step`: only the distance from the robot counts; a reading more than 8 cm off what it has felt is ignored. Reason: until 22 Dec it followed the pose. A correction of
+the localisation by .2 m or more while it waited in a notch made 6 of 6 fall or turn over, .05 m 1 of 2; with the count nothing moves. If the map itself is older than the jump, .2 and .5 m end in a safe stop, .05 m and 5 deg go on.
+`dbg/jump.py` shows it, `test_stairs.py` ends with a test of it and of the rule "never on without having seen the next step" (both fail on the old lines).
+
+**The way back near the top, a limit of the robot.** From below 26 deg of contact angle a crossing must not fail; if it does, the robot arrives at the bottom of the step damaged. Measured on 22 Dec with failures made on purpose at 26 deg:
+40 climbs, each with one or more ways back, 0 to 12 of 40 inside the limits in six variants of the controller, 2 to 7 HARD stops, 1 to 8 rolled back further than one step, 0 to 4 fell sideways; an arm at its root up to 2,045 N, a tread up to 2,680 N (10 climbs before).
+None of the six was clearly better, so none is in. Standing there and calling for help is not possible: between about 8 and 22 deg neither tip reaches a tread that carries it, and from 22 deg on the robot comes down with about .5 m/s,
+more than the friction of the tyres on the nosing (.6 to .8) can stop before the notch. Without failures on purpose it is rare: of 356 climbs begun in the two rehearsals of 22 Dec, 18 had a way back from any angle; 1 of them ended in a HARD stop, 1 in a blow at the line "never", 3 gave up safely.
+
 **Friction.** The test measures the ground under the tyres before the stairs. A wet or polished tread higher up cannot be seen from below. The robot then usually stops safely, but may roll back.
 
 **Limits.** Main wheel on an edge 600 N repeated, 820 N once (540 until 22 Dec, 14 h UTC); on flat tread 1,440 N repeated (cl.py judged with 1,148 until 22 Dec, 20:30 UTC; set right on the wheel's calculation, `cad/README.md`);
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.
 
 **Known.** A 340 mm tread is out of reach (the front tip needs 598 mm, has 583). numba's cache does not notice environment variables inside ctl.py: change constants in the file. Seeds already looked at, not for a
-proof: 700-719, 7000-12399, 13000-13199, 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).
+proof: 700-719, 7000-12399, 13000-13199, 15000-16219, 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).

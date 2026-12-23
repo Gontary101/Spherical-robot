@@ -389,11 +389,11 @@ def _roll(x0, U, dt, go, X):
 
 
 @njit(cache=True)
-def apart(x0, U, P, lead, free, quick, slow, D, cx, cy, cell, n, ball, arms):
+def apart(x0, U, P, lead, free, quick, slow, sure, D, cx, cy, cell, n, ball, arms):
     """May the commands U be given? P (people and moving things): x, y, vx, vy, radius, seen `lead` s ago. Two ways of the robot are looked at, that
     of the commands over 2 s and that of stopping again after the first, against four of each person: walking on, standing, stopping short
     after half a second and after one. free: air to be kept (m) by what moves faster than `quick`, and by everything (`slow`). Nearer than that only
-    what is not nearer than a robot that stops now. After a standing robot would have been walked into, nothing is asked any more: they will stop.
+    what is not nearer than a robot that stops now, also if they are `sure` m to one side of where the tracker has them. After a standing robot would have been walked into, nothing is asked any more: they will stop.
     Returns 0 (yes), 1 (somebody), 2 (the map: the way of stopping ends at a wall), and who."""
     dt, N = 0.05, 40
     S, X = np.empty((N, 5)), np.empty((N, 5))
@@ -418,8 +418,14 @@ def apart(x0, U, P, lead, free, quick, slow, D, cx, cy, cell, n, ball, arms):
                     px, py = P[p, 0] + P[p, 2] * t, P[p, 1] + P[p, 3] * t
                     g0, _ = gap(S[i, 0], S[i, 1], np.cos(S[i, 2]), np.sin(S[i, 2]), px, py, r, ball, arms)
                     g, off = gap(X[i, 0], X[i, 1], np.cos(X[i, 2]), np.sin(X[i, 2]), px, py, r, ball, arms)
-                    if g < g0 - 0.004 and g < (free if (X[i, 3] ** 2 + (off * X[i, 4]) ** 2) ** 0.5 > quick else slow):
-                        return 1, p
+                    if g < (free if (X[i, 3] ** 2 + (off * X[i, 4]) ** 2) ** 0.5 > quick else slow):
+                        ux, uy = px - X[i, 0], py - X[i, 1]          # wherever within `sure` they are
+                        m = sure / max((ux * ux + uy * uy) ** 0.5, 0.1)
+                        for e in (0.0, m, -m):
+                            a, b = px - e * uy, py + e * ux
+                            if (gap(X[i, 0], X[i, 1], np.cos(X[i, 2]), np.sin(X[i, 2]), a, b, r, ball, arms)[0]
+                                    < gap(S[i, 0], S[i, 1], np.cos(S[i, 2]), np.sin(S[i, 2]), a, b, r, ball, arms)[0] - 0.004):
+                                return 1, p
                     clear |= g0 > 0.02
                     if g0 < 0.02 and q and (clear or i > 10):
                         break

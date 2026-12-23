@@ -139,7 +139,7 @@ def hud(F, s, k):
         for g in s["tags"]:
             m = J["nodes"].get(g["node"])
             if not m: print("no node", g["node"]); continue
-            p, q_ = B.get(m["body"], B["base"]); q_ = q_ / np.linalg.norm(q_); w, v = q_[0], q_[1:]; c = np.array(m["centre"]) - np.array(r["home"].get(m["body"], [0, 0, 0])) + FS.explode_offset(m, X); c = c + 2 * np.cross(v, np.cross(v, c) + w * c) + p
+            p, q_ = B.get(m["body"], B["base"]); q_ = q_ / np.linalg.norm(q_); w, v = q_[0], q_[1:]; c = np.array(m["centre"]) - np.array(r["home"].get(m["body"], [0, 0, 0])) + FS.explode_offset(m, X, g["node"]); c = c + 2 * np.cross(v, np.cross(v, c) + w * c) + p
             a = FS.project(cam, F, c)[0][0]; b = g["at"]; c1 = (255, 255, 255, int(200 * f * e)); d.line((*a, *b), fill=c1, width=2); d.ellipse((a[0] - 4, a[1] - 4, a[0] + 4, a[1] + 4), fill=(255, 255, 255, int(255 * f * e))); an = "rs" if g.get("left") else "ls"; o = -12 if g.get("left") else 12
             d.text((b[0] + o, b[1] + 4), g["text"], font=font("Medium", 23), fill=(255, 255, 255, int(255 * f * e)), anchor=an); g.get("sub") and d.text((b[0] + o, b[1] + 32), g["sub"], font=font("Regular", 19), fill=(214, 221, 227, int(255 * f * e)), anchor=an)
     return L if any_ else None

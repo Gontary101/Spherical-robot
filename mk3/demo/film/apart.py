@@ -40,7 +40,7 @@ def cloud(F, s):
     if set(G) != set(N): raise SystemExit(f"robot.glb and robot.json do not have the same parts: {sorted(set(G) ^ set(N))[:5]}")
     for j, n in enumerate(names):
         m = N[n]; p, q = FS.pose(r["B"].get(m["body"], r["B"]["base"]), r["hz"], t); w, u = q[0], q[1:]; turn = lambda c: c + 2 * np.cross(u, np.cross(u, c) + w * c); v = np.unique(np.round(G[n], 3), axis=0)
-        P.append(turn(v - np.array(r["home"].get(m["body"], [0, 0, 0]))) + p); O.append(np.repeat([turn(FS.explode_offset(m, 1.0))], len(v), 0)); I.append(np.full(len(v), j))
+        P.append(turn(v - np.array(r["home"].get(m["body"], [0, 0, 0]))) + p); O.append(np.repeat([turn(FS.explode_offset(m, 1.0, n))], len(v), 0)); I.append(np.full(len(v), j))
     return (*map(np.concatenate, (P, O, I)), names)
 
 
