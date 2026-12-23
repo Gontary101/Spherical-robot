@@ -17,18 +17,31 @@ class LoadPaths(unittest.TestCase):
             # Reverse triangle inequality also covers minima between vertices.
             self.assertGreaterEqual(B.R_RIM_NUT - 3.275 - (B.R_FLANGE[0] + 1), 1.2)
 
-    def test_plate_boss(self):
-        r, h = B.RIM_BOSS
-        boss = B.nut_boss()
-        self.assertTrue(boss.isValid())
-        self.assertAlmostEqual(boss.BoundingBox().xlen, 2 * (r + h), places=4)
-        self.assertAlmostEqual(boss.BoundingBox().ymin, B.YP - h, places=5)
-        self.assertGreaterEqual(r - 3.275, 1.)
-        self.assertGreaterEqual(B.R_SCREW - r - h - B.R_FLANGE[0], .39)
-        self.assertAlmostEqual(B.T_WEB + h - B.H_NUT, 1.)
-        # Disk radius at height v above the land is r+h-sqrt(h²-v²).
-        v = math.pi * (h*(r+h)**2 - math.pi/2*(r+h)*h**2 + 2*h**3/3)
-        self.assertAlmostEqual(boss.Volume(), v, places=5)
+    def test_lower_backing(self):
+        front, rear = B.lower_backing()
+        inner = B.YP - B.H_BACKING
+        for p in (front, rear):
+            self.assertTrue(p.isValid())
+            self.assertEqual(len(p.Solids()), 1)
+            self.assertAlmostEqual(p.BoundingBox().ymin, inner, places=5)
+        # Entire 8 mm diameter land before cutting the hexagonal nut pocket.
+        for a in B.RIM_AT_PLATE:
+            land = B.at_polar(a, B.R_SCREW, 4., inner, B.YP)
+            support = rear if a > 180 else front
+            self.assertLess(land.cut(support).Volume(), 1.e-6, msg=f"seat at {a} deg")
+        self.assertAlmostEqual(B.T_WEB + B.H_BACKING - B.H_NUT, 1.0)
+        grip = B.YO - (inner + B.H_NUT)
+        self.assertAlmostEqual(B.L_RIM_PLATE - grip, 1.5)
+        # Only the material projecting beyond the web must clear the lug
+        # and the full path of its bush as the rear segment is withdrawn.
+        added = rear.intersect(B.box(-300, 0, 50, B.YP, -300, 0))
+        a, r, u = B.PANEL_AT[0]
+        lug = B.at_polar(a, r, 6.2, 48, B.YP - .1)
+        w, (x, z) = B.R_BUSH + .3, B.pxz(r, a)
+        slot = B.at_polar(a, r, w, 51, 66).fuse(
+            B.rot_y(B.box(-25, 0, 51, 66, -w, w), -u).translate(B.Vector(x, 0, z)))
+        self.assertGreater(added.distance(lug), 8.)
+        self.assertGreater(added.distance(slot), 1.)
 
     def test_strip_track(self):
         self.assertEqual(B.STRIP[0], B.R_RIM[2] + 2.)
