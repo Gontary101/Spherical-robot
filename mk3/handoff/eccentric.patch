@@ -1,0 +1,29 @@
+--- a/mk3/cad/body.py
++++ b/mk3/cad/body.py
+@@ -198,11 +198,12 @@
+             .lineTo(root + run, YP).close().revolve(360, (0, 0), (0, 1)).val())
+
+
+-def nut_boss():
++def nut_boss(offset=0.):
+     """Quarter round from the nut land to the web, revolved around the bolt.
+     Leave 0.4 mm radially between the tangent circle and the inner edge.
+     """
+     r, h = RIM_BOSS
++    r += offset
+     mid = h / math.sqrt(2)
+     return (cq.Workplane("XY").moveTo(0, YP - h).lineTo(r, YP - h)
+             .threePointArc((r + h - mid, YP - h + mid), (r + h, YP))
+@@ -216,8 +217,10 @@
+     q = cq.Solid.makeLoft(end, True)
+     q = q.fuse(q.mirror("YZ"), revolve_y(rim_section(0, True)).intersect(sector(200, 300, A_LINE, 180 - A_LINE, y0, y1, 90)),
+                arch_root(f0 + 1, f1).intersect(sector(200, 300, 20.4, 159.6, y0, y1, 60)))
+-    boss = nut_boss()
+-    q = q.fuse(*[boss.translate(Vector(x, 0, z)) for x, z in (pxz(R_SCREW, a) for a in RIM_AT_PLATE)])
++    # Extend the land outwards, retaining both inner radii and the seating plane.
++    bosses = {d: nut_boss(d) for d in (0., 3.)}
++    q = q.fuse(*[bosses[d].translate(Vector(x, 0, z)) for a in RIM_AT_PLATE
++                 for d in [3. if a in (-19.5, 200.) else 0.] for x, z in [pxz(R_SCREW + d, a)]])
+     q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
+     slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
+     o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
