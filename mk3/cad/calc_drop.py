@@ -78,7 +78,7 @@ def reliefs():
         (m * B.FLANGE["deck"], s * (B.YP - B.RAIL - 2), B.ZD[1]) for m in (1, -1) for s in (1, -1)]
 
 
-def pieces(real="L"):
+def pieces(real="L", split_arch=False, drilled=False):
     """real: the plate with its true shape; the other one has its outline and large windows, 5 mm all over, and only passes the load on."""
     P, J, _ = C.built(("wheel", "arm", "body"))
     scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw"))]
@@ -90,7 +90,15 @@ def pieces(real="L"):
         if s != real:
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
-        out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
+        hub = tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0))
+        arch = B.arch() if sg > 0 else B.c2(B.arch())
+        if split_arch and s == real:
+            if drilled:
+                arch = P[f"rim_arch_{s}"].shape
+            # Leave a material boundary. Gmsh fragments the two solids into a conforming mesh.
+            out[f"plate_{s}"] = cq.Compound.makeCompound([solid(q.fuse(hub, *fill).clean()), arch])
+        else:
+            out[f"plate_{s}"] = solid(q.fuse(hub, arch, *fill).clean())
     for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips()) if hasattr(B, "end_strips") else B.belly_pan()), ("deck", B.deck())):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
@@ -103,7 +111,7 @@ def pieces(real="L"):
     h = drive_housing()                                             # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
     out["drive_ring"] = solid(fuse(B.drive_ring(), *[p.cut(wall) for p in pins], B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
     for n, q in out.items():
-        assert len(q.Solids()) == 1, f"{n}: {len(q.Solids())} loose pieces"
+        assert len(q.Solids()) == 1 + int(split_arch and n == f"plate_{real}"), f"{n}: {len(q.Solids())} loose pieces"
     return out, scr, P
 
 
@@ -245,8 +253,10 @@ ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 class Frame:
     """Displacements for any number of loads with one factorization."""
 
-    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST):          # --coarse: a third of the memory, to compare two drawings, not to judge
-        shapes, self.scr, parts = pieces(real)
+    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST, split_arch=False, interface=None, drilled=False):          # --coarse: a third of the memory, to compare two drawings, not to judge
+        if not split_arch and (interface is not None or drilled):
+            raise ValueError("arch diagnostic requires split_arch")
+        shapes, self.scr, parts = pieces(real, split_arch, drilled)
         self.real, self.sg = real, 1 if real == "L" else -1
         fine = [*fine, *((p, FINER) for p in reliefs()), *(((m * 270.2, self.sg * 64.5, -93.9), 3.0) for m in (1, -1)), *((j.seat, last) for n, j in self.scr if abs(j.seat[0]) > (105 if n.startswith("deck") else 120) and (j.seat[1] * self.sg > 0 or n.startswith("pan")))]
         self.G = inertia(parts, True)
@@ -259,6 +269,9 @@ class Frame:
         g = connected_components(sp.csr_matrix((np.ones(len(T) * 9), (np.repeat(T[:, 0], 9), T[:, 1:].ravel())), shape=(len(X),) * 2), False)[1]
         loose = {n: X[np.unique(t[g[t[:, 0]] != np.bincount(g).argmax()])].mean(0).round(1).tolist() for n, t in self.el.items() if (g[t[:, 0]] != np.bincount(g).argmax()).any()}
         assert not loose and len(np.unique(T)) == len(X), f"not joined to the rest: {loose}, nodes without an element: {len(X) - len(np.unique(T))}"
+        self.interface = interface
+        if interface is not None:
+            self.X = X = interface.split(X, self.el)
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.degrees(np.arctan2(X[:, 2], X[:, 0]))
         far = np.unique(self.el["plate_R"])
         a, b, c = (far[np.argmin(np.linalg.norm(X[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
@@ -335,6 +348,8 @@ class Frame:
 
     def solve(self):
         key = hashlib.md5(self.X.tobytes())
+        if self.interface is not None:
+            key.update(self.interface.k.tobytes())
         for f in self.R:
             key.update(f.tobytes())
         self.U, = kept("solution", key.digest(), lambda: [self.solved()])
@@ -344,7 +359,7 @@ class Frame:
         X, T, fr = self.X, np.vstack(list(self.el.values())), self.free
         new = np.full(3 * len(X), -1)
         new[fr] = np.arange(len(fr))
-        K = sp.csr_matrix((len(fr), len(fr)))
+        K = sp.csr_matrix((len(fr), len(fr))) if self.interface is None else self.interface.stiffness(new)
         for q in np.array_split(T, max(1, len(T) // 40000)):
             k = 0
             for L in GAUSS:

@@ -56,7 +56,7 @@ def main(args):
     for r, a in args.focus:
         x, z = B.pxz(r, a)
         fine.append(((x, B.YP + B.T_WEB, z), args.local))
-    ring = R.Ring(R.segments(), screws=screws, h=args.h, fine=fine).places(C.STN)
+    ring = R.Ring(R.segments(), screws=screws, h=args.h, fine=fine).places(C.STN, retain=args.retain)
     print(f"local mesh targets {fine}")
     print(f"nut radius {B.R_RIM_NUT}, h {args.h}, {len(ring.X)} nodes, {len(ring.st)} stations")
     if args.sweep:
@@ -66,6 +66,10 @@ def main(args):
             raise ValueError("expected 480 force vectors")
         N = regrid(ring.st, data["stations"], [r["N"] for r in cases])
         peak, where, k = C.peak_strain(ring, N)
+        if args.retain:
+            direct, direct_where = ring.strain(ring.bent(N[k]))
+            np.testing.assert_allclose(peak, direct, rtol=2e-7, atol=1e-8)
+            print(f"retained {ring.basis.nbytes/1e9:.3f} GB, independent direct solve {direct:.8f}% at {direct_where}")
         r = cases[k]
         if not np.isfinite(peak) or peak <= 0:
             raise ArithmeticError("invalid strain")
@@ -82,6 +86,7 @@ def main(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--retain", action="store_true", help="reuse unit displacement columns to accelerate the sweep at higher memory cost")
     p.add_argument("--h", type=float, default=4.)
     files = p.add_mutually_exclusive_group()
     files.add_argument("--log")
