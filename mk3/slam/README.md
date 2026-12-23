@@ -31,7 +31,18 @@ had looked at before it was frozen. The seven drives run once more with it are m
 Why two faces: coming through a gate the robot sees the far side of a wall that it has mapped from the near side. With one Gaussian per cell the two sides are one surface, and the pose is pulled over by the thickness of the wall. Seen in tuning drive 154
 at the gate of the yard: 15.9 cm off within 2 s, with two faces 2.3 cm.
 
-RESULTS_OF_THE_VERSIONS
+Both on the same three tuning drives with hands on the robot, only where nobody touches it, all faults, told when the wheels carry nothing (slip: how far the pose moves within 2 s against the truth):
+| | 151 round, 358 m | 154 blocks, 407 m | 153 bench, 100 s of it (a) |
+|---|---|---|---|
+| drift over 10 m, rms (95 %), version 1 -> 2 | 0.42 (0.79) -> 0.39 (0.73) % | 0.42 (0.89) -> 0.37 (0.71) % | 1.44 (4.91) -> 1.19 (4.85) % |
+| over 30 m | 0.34 (0.70) -> 0.31 (0.63) % | 0.30 (0.61) -> 0.27 (0.58) % | - |
+| over 100 m | 0.16 (0.32) -> 0.16 (0.31) % | - (cut too often) | - |
+| slip within 2 s: 95 % / 99 % / largest, mm | 23 / 39 / 99 -> 20 / 31 / 51 | 25 / 63 / 135 -> 22 / 38 / 116 | 127 / 249 / 500 -> 93 / 253 / 484 |
+| places with more than 50 mm | 2 -> 1 | 6 -> 4 | 8 -> 8 |
+| ms per scan, median / 99 % (one core of a loaded machine, both at the same time) | 82 / 233 -> 76 / 226 | 90 / 246 -> 89 / 242 | 99 / 303 -> 121 / 441 |
+
+(a) Let fall on a slope at 130 s, the robot toppled and rolled down it for 20 s, up to 100 deg over; all slips above 150 mm that are left are from there and from a later fall. Slips at the gate of 154 (122 mm) and at 54 s (107 mm) and at 436 s of 151 (99 mm)
+are gone with two faces; those at 86 s of 154 (116 mm, while it drove on just after hands had put it down), 230, 469 and 481 s of 154 and 408 s of 151 (51 to 63 mm) are not, and what causes them is not known.
 
 ### Counted test drives (version 1)
 Seven drives with seeds never used for tuning, frozen code, once. Which ones start with half a turn on the spot was decided before any result. No map given beforehand, people and slabs on the way, stairs left out.
