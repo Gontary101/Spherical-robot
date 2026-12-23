@@ -96,9 +96,10 @@ def held(qn, s):
     return o
 
 
-def free(qn, s):
+def free(qn, s, mine=False):
     """Blocks with missing frames that nobody renders. Two machines on one shot: the first goes on from the front, the other comes from the end."""
-    have, h = set() if "--renew" in sys.argv and changed(qn, s) else frames(qn, s["id"]), held(qn, s); return [b for b, k in blocks(s).items() if b not in h and set(k) - have]
+    # mine: this queue is at the shot; a file changed meanwhile counts for the next queue, else the shot never ends.
+    have, h = set() if not mine and "--renew" in sys.argv and changed(qn, s) else frames(qn, s["id"]), held(qn, s); return [b for b, k in blocks(s).items() if b not in h and set(k) - have]
 
 
 def other_card(F, qn, s):
@@ -240,11 +241,11 @@ class Fetch(threading.Thread):
         """The next block of this shot, before the machine has nothing left to do; the machine learns of it through its file todo."""
         have = frames(self.qn, self.s["id"]); B = blocks(self.s); left = [k for b in self.mine for k in B[b] if k not in have]
         while len(left) <= AHEAD * opt("workers", 1) and not os.path.exists(STOP):
-            f = free(self.qn, self.s); b = f and (f[0] if min(self.mine, default=0) <= f[0] else f[-1]); c = claim(self.qn, f"{self.s['id']}.{b:02d}") if f else None
+            f = free(self.qn, self.s, True); b = f and (f[0] if min(self.mine, default=0) <= f[0] else f[-1]); c = claim(self.qn, f"{self.s['id']}.{b:02d}") if f else None
             if not f: break
             if c: self.mine[b] = c; left += [k for k in B[b] if k not in have]
         for b in [b for b in self.mine if not set(B[b]) - have]: self.mine.pop(b).close()      # all of it is here
-        t = " ".join(map(str, sorted(left))) + ("" if free(self.qn, self.s) and not os.path.exists(STOP) else " end"); return t
+        t = " ".join(map(str, sorted(left))) + ("" if free(self.qn, self.s, True) and not os.path.exists(STOP) else " end"); return t
 
     def tell(self):
         t = self.more(); new = set(t.split()) - set((self.told or "").split())
@@ -343,6 +344,7 @@ def main():
             mine = {b: c}
             if shot(F, s, qn, mine): say(f"{s['id']} is complete" if not wanted(s) - frames(qn, s["id"]) else f"{s['id']}: the rest is with other machines")
             elif not os.path.exists(STOP): given.add(s["id"])
+            if qn != "final" and not wanted(s) - frames(qn, s["id"]): given.add(s["id"])      # a draft is made once per queue, also when somebody goes on working at its files meanwhile
             [c.close() for c in mine.values()]; break            # and look at the list again
         if not got:
             lost = (qn == "final" or "--stay" in sys.argv) and any(held(qn, s) for s in rest)      # another machine may still give its blocks back

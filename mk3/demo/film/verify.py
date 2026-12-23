@@ -109,7 +109,7 @@ def check(F, s, every, log):
         for i, p in enumerate(act.people):
             if not crowd and np.hypot(*(np.array(p["arm"].evaluated_get(dg).matrix_world.translation) - (lo + hi) / 2)[:2]) > (hi - lo)[:2].max() / 2 - NEAR + REACH: continue
             for o in p["meshes"]:
-                if o.name.startswith("M_"): m = evaluated(o, dg, f"person{i}", "person"); m.ob = o; P.append(m)
+                if o.name.startswith("M_"): m = evaluated(o, dg, f"person{p.get('i', i)}", "person"); m.ob = o; P.append(m)
         return R, C, P
 
     def self_sets(p):

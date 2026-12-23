@@ -19,11 +19,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "assets")
 LIB, GAITS = os.path.join(A, "people.blend"), os.path.join(A, "gaits.npz")
 
-# avatar, gait clip, idle clip, height scale[, degrees the upper arms are held away from the body, so that sleeves clear the jacket]
-CAST = [("male-adult-07", "g0", "m-idle-look-around-02", 1.00, 3.5), ("female-adult-14", "g1", "f-idle-neutral-01", 0.97, 4.0),
-        ("male-adult-12", "g2", "m-idle-waiting-01", 1.02), ("female-adult-05", "g3", "f-cell-phone-textmessage", 0.98),
-        ("male-adult-02", "g3", "m-idle-neutral-01", 0.99), ("female-adult-09", "g1", "f-idle-look-around-01", 1.00),
-        ("male-adult-08", "g2", "m-gestic-listen-accept-01", 1.01), ("female-adult-13", "g0", "f-gestic-listen-accept-01", 0.98)]
+# avatar, gait clip, idle clip, height scale, degrees the upper arms are held away from the body, so that sleeves clear the jacket: one number, or (walking, standing); found with tools/arms.py
+CAST = [("male-adult-07", "g0", "m-idle-look-around-02", 1.00, (3.5, 11.0)), ("female-adult-14", "g1", "f-idle-neutral-01", 0.97, 4.0),
+        ("male-adult-12", "g2", "m-idle-waiting-01", 1.02, 7.5), ("female-adult-05", "g3", "f-idle-neutral-01", 0.98, 6.0),
+        ("male-adult-02", "g3", "m-idle-neutral-01", 0.99, 12.0), ("female-adult-09", "g1", "f-idle-look-around-01", 1.00, 3.0),
+        ("male-adult-08", "g2", "m-gestic-listen-accept-01", 1.01, 6.0), ("female-adult-13", "g0", "f-gestic-listen-accept-01", 0.98, 3.0)]
 BONES = ["Pelvis", "Spine", "Spine1", "Spine2", "Neck", "Head", "L Clavicle", "L UpperArm", "L Forearm", "L Hand", "R Clavicle", "R UpperArm",
          "R Forearm", "R Hand", "L Thigh", "L Calf", "L Foot", "L Toe0", "R Thigh", "R Calf", "R Foot", "R Toe0"]
 FINGERS = [f"{s} Finger{a}{b}" for s in "LR" for a in "01234" for b in ("", "1", "2")]
@@ -367,7 +367,7 @@ class Walker:
         self.par = {b.name: (b.parent.name if b.parent else None) for b in arm.data.bones}
         self.p0 = {b.name[6:]: np.array(O @ b.head_local) for b in arm.data.bones}
         self.gait, self.idle, self.fing = data[cast[1]], data["i_" + cast[2]], data["f_" + cast[2]]
-        self.abduct = math.radians(cast[4] if len(cast) > 4 else 0)
+        self.abduct = np.radians(np.ones(2) * (cast[4] if len(cast) > 4 else 0))      # walking, standing
         p = self.p0
         self.sole = {}
         for s_ in "LR":                                           # heel and ball on the ground under the rest foot, relative to the ankle
@@ -567,10 +567,10 @@ class Walker:
                 D[s + b] = np.stack([Ri[k] @ between(old[k], new[k]) @ Rz[k] @ M[s + b][k] for k in range(n)])
             D[s + " Foot"] = np.einsum("nij,njk->nik", Ri, fR[s])
             D[s + " Toe0"] = np.einsum("nij,njk->nik", Ri, tR[s])
-        if self.abduct:
+        if self.abduct.any():
             for s, sg in (("L", 1), ("R", -1)):
-                c, z_ = math.cos(self.abduct), math.sin(self.abduct) * sg; A_ = np.array([[c, 0, z_], [0, 1, 0], [-z_, 0, c]])
-                for b in (" UpperArm", " Forearm", " Hand"): D[s + b] = A_.T @ D[s + b]
+                a_ = self.abduct[1] + (self.abduct[0] - self.abduct[1]) * w; c, z_, o_, i_ = np.cos(a_), np.sin(a_) * sg, 0 * a_, 0 * a_ + 1; A_ = np.array([[c, o_, -z_], [o_, i_, o_], [z_, o_, c]]).transpose(2, 0, 1)
+                for b in (" UpperArm", " Forearm", " Hand"): D[s + b] = A_ @ D[s + b]
         B = {}
         for b in BONES:
             p_ = self.par["Bip01 " + b]; Rb = self.rest["Bip01 " + b]; E = np.einsum("ij,njk,kl->nil", self.Or.T, D[b], self.Or)

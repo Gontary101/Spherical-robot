@@ -8,6 +8,7 @@ the first thing it would meet. Cables have no line in the plan: they take the on
 Then every pair is held against each other where it hangs, with the meshes of the CAD. No order of time is shown and nothing moves: it is a drawing, only the lines and their order are the plan's."""
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -21,8 +22,14 @@ import robot_build as RB  # noqa: E402
 OUT = "robot_apart.json"
 GRID = .003                                                       # m: a line is free when nothing lies within one cell of this size beside it
 DOT = .0016                                                       # m between the points that stand for a surface
-GAP = .010, .16, .045                                             # m: at least, share of the group's size across its line, at most
-FREE = .02                                                       # m: so far out goes what has nothing before it
+GAP = .008, .08, .03                                              # m: at least, share of the group's size across its line, at most
+HEAD = .012                                                       # m from the tip of a screw to its hole (a washer: half of that)
+Y, Z = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+# What the plan does not say, because a drawing has all of it at once. Left and right are the same.
+CENTRE = "axle with mast and bays"                                # stays in the middle: left half goes left, right half right
+RING = [("tyre", r"(shell|crown_pad|side_pad)\d+_([LR])", dict(shell=.045, crown_pad=.085, side_pad=.085)), ("rim", r"(plate_rim)_([LR])\d", dict(plate_rim=.04))]      # equal pieces round the axle: each this far (m) out along its own radius, together one group on the axle
+ALONG = [(r"right half", -Y), (r"mast|front bay|bay_R|console|bay_lid|belt panel .", Z), (r"deck.*|belly_pan|.* drawer", -Z), (r"rod_L|rod_R|guide_.*", None)]      # another line than the plan's: up from the axle, down from it, or (None) to the side they are on
+ASIDE = [(r"battery pack .|pack_(top|minus|plus|post\d)_.|lead\d_.", (0, 0, -.10)), (r"computer|comp_(cover|gasket)|clamp", (0, 0, .12)), (r"front drawer", (.12, 0, 0)), (r"rear drawer", (-.12, 0, 0)), (r"belt panel F", (.24, 0, .36)), (r"belt panel R", (-.24, 0, .36)), (r"front bay|console", (.09, 0, 0)), (r"bay_R|bay_lid", (-.09, 0, 0))]      # m: off the axle first, so that each module has air round it
 
 
 def dots(t, rng):
@@ -46,25 +53,48 @@ class Apart:
     def __init__(self):
         self.B = RB.Build(); self.plan = json.load(open(os.path.join(FS.ROBOT, RB.OUT))); self.P, self.U = self.plan["pieces"], self.plan["units"]; rng = np.random.default_rng(1); gone = set(self.P) ^ {n for n in self.B.tri if n[-1] != "~"}
         if gone: raise SystemExit(f"NOT CHECKED: plan and layout are not of the same pieces: {sorted(gone)[:6]}")
-        self.dot = {n: dots(self.B.tri[n], rng) for n in self.P}; self.on = {}; [self.on.setdefault(x["on"], []).append(n) for n, x in self.P.items() if "on" in x]
+        self.dot = {n: dots(self.B.tri[n], rng) for n in self.P}; self.on = {}; [self.on.setdefault(x["on"], []).append(n) for n, x in self.P.items() if "on" in x]; self.B.box = {n: (t.min((0, 1)), t.max((0, 1))) for n, t in self.B.tri.items()}; self.held = self.screws()
 
     def family(self, n): return [n, *(q for m in self.on.get(n, []) for q in self.family(m))]
 
+    def screws(self):
+        """-> {screw, washer or nut: (part it sits on, line away from it, how far)}: a screw stays before its own hole"""
+        B, o = self.B, {}; nut = {B.piece[j["members"][-1]]: j for j in B.J["joints"].values() if len(j["members"]) > 1 and j["members"][-1] in B.piece}
+        for n in self.P:
+            if B.kind[n] != "fastener" or "on" in self.P[n]: continue
+            j = B.joint(n) or nut.get(n); below = re.search("_(nut|nwasher)$", n) or n in nut; M = [B.piece[m] for m in j["members"] if m in B.piece] if j else []; M = [m for m in M if B.kind[m] != "fastener"]; h = (M[-1] if below else M[0]) if M else next((m for m in B.touching(n, 9) if B.kind[m] != "fastener"), None)
+            if h is None: continue
+            d = np.array(j["n"], float) * (1 if below else -1) if j else np.array(self.P[n]["dir"], float); d /= np.linalg.norm(d); v = B.tri[n].reshape(-1, 3) @ d; o[n] = h, d, (HEAD / 2 if "washer" in n else HEAD if below else float(np.ptp(v)) + HEAD)
+        return o
+
     def unit(self, u):
         """-> {piece: way from its place in the robot (m)} for everything in unit u"""
-        G = {}
+        G, B = {}, self.B; side = lambda n: math.copysign(1, B.mid[n][1]) * Y
+        for kind, pat, far in RING:                              # the pieces of a ring, out of whichever unit they are in
+            for S in "LR":
+                M = [n for n in self.P if (m := re.fullmatch(pat, n)) and m[2] == S]
+                if not M or {"tyre": "hemisphere " + S, "rim": "robot"}[kind] != u: continue
+                w = {}
+                for n in M: c = B.mid[n] * [1, 0, 1]; w.update({q: far[re.fullmatch(pat, n)[1]] * c / np.linalg.norm(c) for q in self.family(n)})
+                G[kind, S] = [(max(self.late(n) for n in M), w, side(M[0]), True, kind)]
+        ringed = {n for n in self.P if any(re.fullmatch(p, n) for _, p, _ in RING)}
         for n, x in self.P.items():
-            if x["in"] == u and "on" not in x: d = x.get("dir"); G.setdefault((re.sub(r"\d+", "#", n), None if d is None else tuple(np.round(d, 2)), "t" in x), []).append((x.get("t", 1e9), {q: np.array(x["first"][0]) * x["first"][1] if "first" in x else np.zeros(3) for q in self.family(n)}, d, False))
+            if x["in"] == u and "on" not in x and n not in self.held and n not in ringed: d = x.get("dir"); G.setdefault((re.sub(r"\d+", "#", n), None if d is None else tuple(np.round(d, 2))), []).append((x.get("t", 1e9), {q: np.zeros(3) for q in self.family(n)}, d, False, n))
         for n, x in self.U.items():
-            if x["in"] == u: G[n, None, True] = [(x["t"], self.unit(n), x["dir"], True)]
+            if x["in"] == u and (w := self.unit(n)): G[n, None] = [(x["t"], w, x["dir"], True, n)]
         at, Q = {}, []
-        for (name, _, moves), L in sorted(G.items(), key=lambda g: -min(x[0] for x in g[1])):
-            w = {k: v for x in L for k, v in x[1].items()}; c = np.concatenate([self.dot[n] + v.astype(np.float32) for n, v in w.items()]); best = None
-            for d in [L[0][2]] if L[0][2] is not None else RB.AXES:
-                if not moves: best = (0, np.zeros(3)); break
-                d = np.array(d, float); d /= np.linalg.norm(d); one = self.dot[next(iter(L[0][1]))] if not L[0][3] else c; flat = one - np.outer(one @ d.astype(np.float32), d); s = max(out(c, Q, d), 0 if L[0][3] else FREE - GAP[0]) + float(np.clip(GAP[1] * np.linalg.norm(np.ptp(flat, axis=0)), GAP[0], GAP[2])); best = min(best or (9e9, 0), (s, d), key=lambda x: x[0])
+        for _, L in sorted(G.items(), key=lambda g: (g[1][0][4] != CENTRE, -min(x[0] for x in g[1]))):
+            w = {k: v for x in L for k, v in x[1].items()}; name = L[0][4]; w.update({q: w[h] + d * s for q, (h, d, s) in self.held.items() if h in w and q not in w})
+            w = {k: v + next((np.array(a) for p, a in ASIDE if re.fullmatch(p, name)), np.zeros(3)) for k, v in w.items()}; c = np.concatenate([self.dot[n] + v.astype(np.float32) for n, v in w.items()]); best = None; line = next(((d if d is not None else side(name)) for p, d in ALONG if re.fullmatch(p, name)), L[0][2])
+            for d in [line] if line is not None else [side(name), Z, -Z]:
+                d = np.array(d, float); d /= np.linalg.norm(d); one = c if L[0][3] else self.dot[name]; flat = one - np.outer(one @ d.astype(np.float32), d); s = out(c, Q, d) if Q else -1.0; s = max(s, 0) + float(np.clip(GAP[1] * np.linalg.norm(np.ptp(flat, axis=0)), GAP[0], GAP[2])) if s > 0 else 0.0; best = min(best or (9e9, 0), (s, d), key=lambda x: x[0])
             for n, v in w.items(): at[n] = v + best[0] * best[1]; q = self.dot[n] + at[n].astype(np.float32); a, b = q.min(0), q.max(0); Q.append((q, np.array([[(a, b)[i][0], (a, b)[j][1], (a, b)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])))
+        if not Q: return at
         q = np.concatenate([b for _, b in Q]); lo, hi = q.min(0), q.max(0); print(f"  {u}: {len(at)} pieces, {'  '.join(f'{x:.2f}' for x in hi - lo)} m", flush=True); return at
+
+    def late(self, n):
+        """When a piece leaves the robot in the plan (s before the end)"""
+        x = self.P[n]; return x.get("t", 1e9)
 
     def check(self, at):
         """Every pair of pieces where they hang, thinner by RB.THIN: those that go through each other. A pair that has kept its place to each other is as in the CAD."""

@@ -183,6 +183,18 @@ def nearest(F, s):
     return best
 
 
+def unseen_people(F, s, reach=6.0):
+    """Persons of the recording that a shot does not put on stage: never in the picture, nor within `reach` (their shadow) of anything in it, nor within 3 m of the robot. {number: smallest distance to the camera}"""
+    r = shot_rec(s); P = r.get("people") or [[]]; out = {}; a = np.linspace(0, 2 * np.pi, 16, endpoint=False); D = np.array([(0, 0, h) for h in (0, .6, 1.2, 1.85)] + [(q * math.cos(b), q * math.sin(b), 0) for q in (.5, 2, 4, reach) for b in a])
+    for i in range(len(P[0])):
+        far, here = 99.0, False
+        for k in [*range(0, s["n"], 4), s["n"] - 1]:
+            c = camera(F, s, k); t = float(rec_time(F, s, k)); p = np.array(P[min(int(round(t * r["hz"])), len(P) - 1)][i][:3], float); d = (p + D - c["pos"]) @ c["R"]; z = -d[:, 2]; ok = z > .05
+            here |= bool((ok & (np.abs(d[:, 0]) < z * 18 / c["lens"] * 1.15) & (np.abs(d[:, 1]) < z * 10.125 / c["lens"] * 1.15)).any()) or np.hypot(*(p - pose(r["B"]["base"], r["hz"], t)[0])[:2]) < 3; far = min(far, float(np.linalg.norm(p - c["pos"])))
+        if not here: out[i] = far
+    return out
+
+
 def number(x):
     """A number, or an expression with names of world/layout.py: "X_STAIR + 0.6", "X_WALL - 1", "DESK.x0". So the film follows the world."""
     if not isinstance(x, str): return x
