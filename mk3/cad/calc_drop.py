@@ -697,6 +697,8 @@ class Report:
         """Pull and shear in the screws between plates and sheets, and what they do to the sheets: since the ends stand off, flanges and screws carry all of it. Friction is not counted as a help."""
         fr, X, p4, out = self.fr, self.fr.X, C.preload(4, "8.8"), []
         for n, j in fr.scr:
+            if n.startswith("deck") and (j.grade != "10.9" or j.T * 1000 / (.2 * j.d) != p4):
+                raise ValueError("update screw allowables and preload")
             pl = fr.el["plate_L" if j.seat[1] > 0 else "plate_R"]
             q = np.unique(pl)
             q = q[(abs(abs(X[q, 1]) - 60) < 1e-3) & (np.hypot(X[q, 0] - j.seat[0], X[q, 2] - j.seat[2]) < R_DISC + .01)]
@@ -704,14 +706,14 @@ class Report:
             out.append((n, F[1] * np.sign(j.seat[1]), np.hypot(F[0], F[2])))        # forces of the plate's elements: pulled inward by the sheet = the plate takes in an outward force
         for what, k, allow, name in (("pull", 1, p4, f"the preload of {p4:.0f} N"), ("across", 2, 370 * 8.78, "yield of the shank in shear, 3249 N")):
             n = max(out, key=lambda t: t[k].max())
-            self.line(f"M4 8.8 of the sheets, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {name}", allow / max(n[k].max(), 1e-9), need)
+            self.line(f"M4 joints at the lower 8.8 rating, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {name}", allow / max(n[k].max(), 1e-9), need)
         deck = [q for q in out if q[0].startswith("deck")]
         # Align the force components by screw and case, including after slip.
         vm = np.array([bolt_vm(p4, t, v, need) for _, t, v in deck])
         i, j = np.unravel_index(vm.argmax(), vm.shape)
-        self.line(f"deck M4 8.8 combined, {deck[i][0]}, {cases[j][0]}, external loads x{need:g}, "
-                  f"nominal preload {p4:.0f} N: {vm[i, j]:.1f} MPa of 640",
-                  640. / max(vm[i, j], 1e-9), 1.)
+        self.line(f"deck M4 10.9 combined, {deck[i][0]}, {cases[j][0]}, external loads x{need:g}, "
+                  f"nominal preload {p4:.0f} N: {vm[i, j]:.1f} MPa of 900",
+                  900. / max(vm[i, j], 1e-9), 1.)
         # Through thread, discount two pitches for the entrance and screw end.
         # Half circumference shear-area screen. Add full external pull to preload.
         le, d, sy = B.RAIL - 2 * .7, 3.3, C.SY[metal("deck")]

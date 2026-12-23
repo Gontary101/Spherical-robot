@@ -331,6 +331,7 @@ def _ends(n):
 
 
 RAIL = 7.0
+DECK_BOLT = dict(grade="10.9", T=2.9, tap_first_wall=True, head="FHCS", L=12)  # keep the lower preload on the aluminium
 
 
 def deck():
@@ -436,7 +437,7 @@ def frame(k):
         f(f"pan_screw_{{s}}{i}", x, -169.0, "belly_pan")
     for i, x in enumerate(DECK_X):
         k.screw2(f"deck_screw_{{s}}{i}", 4, (x, YO, -79.), (0, -1, 0), ["plate_{L}", "deck"],
-                 tags="LR", L=12, tap_first_wall=True, **dict(kw, end="tap"))
+                 tags="LR", step="B1 frame", tool_len=60, **DECK_BOLT)
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)

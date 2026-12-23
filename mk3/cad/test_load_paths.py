@@ -37,8 +37,12 @@ class LoadPaths(unittest.TestCase):
             parts[name] = B.Part(name, B.box(-155, 155, *limits, -100, -60), "base", "alu_dark", rho="al")
             for i, x in enumerate(B.DECK_X):
                 joints.append(B.Joint(f"deck_screw_{side}{i}", 4, (x, sign * B.YO, -79.), (0, -sign, 0),
-                                      [name, "deck"], head="FHCS", grade="8.8", L=12, tap_first_wall=True))
-        B.kernel.apply_joints(parts, joints)
+                                      [name, "deck"], **B.DECK_BOLT))
+        fast = B.kernel.apply_joints(parts, joints)
+        self.assertEqual(len(fast), 14)
+        for bolt in fast:
+            self.assertEqual(bolt.spec["grade"], "10.9")
+            self.assertEqual(bolt.spec["torque_Nm"], 2.9)
         for j in joints:
             self.assertTrue(j.info["through_tapped"])
             self.assertEqual(j.info["engagement"], 7.)

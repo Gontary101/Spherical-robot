@@ -478,7 +478,7 @@ def apply_joints(parts: dict, joints: list[Joint]) -> list[Part]:
         s = screw_solid(j.head, d, j.info["L"] + washer_t, head_seat, n)
         new.append(Part(j.name, s, mem[0].body, "steel", mass=screw_mass(j.head, d, j.info["L"]), kind="fastener",
                         spec=dict(type="screw", std=STD[j.head], head=j.head, d=d, L=j.info["L"], grade=j.grade,
-                                  torque_Nm=TORQUE[j.grade][d] if mat not in ("pa12", "insert") else None,
+                                  torque_Nm=j.T if j.T is not None else (TORQUE[j.grade][d] if mat not in ("pa12", "insert") else None),
                                   threadlocker="Loctite 243" if mat not in ("pa12",) else None,
                                   joint=j.name, step=j.step)))
         j.info.update(seat=[round(c, 3) for c in seat], n=[round(c, 4) for c in n], d=d, head=j.head, end=j.end,
