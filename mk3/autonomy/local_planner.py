@@ -48,7 +48,14 @@ class View:
         e = edge > 0
         self.D = _dist(tall)
         self.Dw = _dist(tall | e) if e.any() else self.D             # edges are walls until the planner crosses one on purpose (stack._cross)
-        low = terrain.low[si, sj]
+        # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
+        filled = close_gaps(known, 3)
+        out = ~filled & (self.D > 0.10)
+        self.unseen = _dist(out)
+        maybe = out & (terrain.look[si, sj] > 0)                     # a ray should have shown it and did not: a drop, unless the next looks say otherwise
+        if maybe.any():
+            self.unseen = np.minimum(self.unseen, _dist(maybe) - self.MAYBE)
+        low = terrain.held(si, sj, terrain.low[si, sj] | maybe, t)   # for feet and tyres a rim already
         self.Dl = _dist(low) - self.BEYOND
         if low.any():                                               # nearer than a metre the robot's own body hides the rim: from then on only odometry carries it
             ts = ndi.maximum_filter(np.where(known, emap.t_seen[si, sj], -1e9), 5)
@@ -69,16 +76,7 @@ class View:
         self.rough, self.gx, self.gy, self.sx, self.sy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.sx, terrain.sy, terrain.tw0, terrain.tw45)]
         d = terrain.doubt[si, sj]
         self.doubt = _dist(d) if d.any() else None                   # may be an edge too high to roll over: to be looked at from nearer
-        # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
-        known = close_gaps(known, 3)
-        out = ~known & (self.D > 0.10)
-        self.unseen = _dist(out)
-        maybe = out & (terrain.look[si, sj] > 0)                     # a ray should have shown it and did not: a drop, unless the next looks say otherwise
-        if maybe.any():
-            d = _dist(maybe)
-            self.unseen = np.minimum(self.unseen, d - self.MAYBE)
-            self.Dl = np.minimum(self.Dl, d - self.BEYOND)           # for feet and tyres a rim already: the drop layer loses it for a second when the robot comes near fast
-        self.bad, self.bad_e = ~known | tall, ~known | tall | e            # where no wheel may go: without / with edges
+        self.bad, self.bad_e = ~filled | tall, ~filled | tall | e            # where no wheel may go: without / with edges
         # where somebody could step out from: not looked into for a second, room for a person, larger than a gap between rays
         hid = ~close_gaps(emap.t_free[si, sj] > t - 1.0, 2) & (self.D > R_PED)
         hid = ndi.maximum_filter(ndi.minimum_filter(hid.astype(np.uint8), 5), 5).astype(bool)

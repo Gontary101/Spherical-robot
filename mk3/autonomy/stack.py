@@ -312,6 +312,7 @@ class Autonomy:
         s["yaw"], s["t"] = self.yaw, s.get("t", self.t)
         room = (math.hypot(self.terrain.sx[i, j], self.terrain.sy[i, j]) < fast.ACROSS[0] and self.t - s["t"] < 6.0
                 and min(self.view.clearance(x, y, a, edges=True) for a in np.arange(0.0, math.pi, 0.2)) > 0.10
+                and self._circle() > RESERVE + self.DRIFT
                 and all(math.hypot(q[1] - x, q[2] - y) > self.SWEEP + 0.75 for q in self.movers))
         if room and s["left"] > 0.05:
             self._say("start", "half a turn before the map begins", left=round(math.degrees(s["left"])))
@@ -325,6 +326,13 @@ class Autonomy:
         self._say("start", "turned: the map begins" if room else "no room for the half turn: off without it, slower for 20 s")
         self._out(0.0, 0.0, hold=True)
         return True
+
+    DRIFT = 0.03                                                   # m the axle wanders in a turn on the spot (control/: up to 26 mm)
+
+    def _circle(self):
+        """Room between the circle that the feet sweep in a turn on the spot and the nearest drop."""
+        a = np.linspace(0.0, 2 * math.pi, 48, endpoint=False)
+        return float(self.view.rim(self.pos[0] + FOOT * np.cos(a), self.pos[1] + FOOT * np.sin(a))[0].min())
 
     SWEEP, SPIN = 0.53, 1.5                                        # m from the axle to the tips of its arms; rad/s
 
@@ -553,6 +561,21 @@ class Autonomy:
         near = min((math.hypot(q[0] + t * q[2] - self.pos[0], q[1] + t * q[3] - self.pos[1]) - q[4] for q in self._crowd() for t in (0.0, 0.5, 1.0)), default=9.0)
         return bool(self.view is not None and near > self.SWEEP + self.SLOW and self.view.clearance(self.pos[0], self.pos[1], self.yaw) > 0.0)
 
+    def _aside(self, off):
+        """It stands at its goal in the middle of a task, and somebody is about to brush past its arms: a hand's breadth or two along its own
+        axis, if that gives them more air and there is room. (Not where it has been sent to stay: people come to it there.)"""
+        soon = (0.0, 0.5, 1.0)
+        now = self._air(ahead=soon)
+        if now >= self.SLOW or off > 0.5:
+            return False
+        c, s, room = math.cos(self.yaw), math.sin(self.yaw), self._free()
+        air, v = max((self._air(self.pos[0] + d * c, self.pos[1] + d * s, self.yaw, ahead=soon), 1.5 * d) for d in (-0.25, 0.25) if room[d < 0] > abs(d)) if max(room) > 0.25 else (now, 0.0)
+        if air < now + 0.05:
+            return False
+        self._say("yield", "making room for somebody who comes close", person=round(now, 2))
+        self._out(v, 0.0)
+        return True
+
     def _air(self, x=None, y=None, th=None, ahead=(0.0,)):
         """Air between the robot's outline at a pose (where it is) and whoever is nearest, now or in so many seconds."""
         x, y, th = (*self.pos[:2], self.yaw) if x is None else (x, y, th)
@@ -625,6 +648,8 @@ class Autonomy:
             return self._carried()
         if d < self.goal["r"] + 0.05 and (h_goal is None or abs(wrap(h_goal - self.yaw)) < 0.12):
             self.arrived = True
+            if self._aside(d):
+                return
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)
             return

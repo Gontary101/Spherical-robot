@@ -1,4 +1,4 @@
-"""Looks at the soft things of drape.npz alone, in soft light: <bpy python> tools/drape_view.py <out folder> scarf jacket ..."""
+"""Looks at the soft things of drape.npz alone, in soft light: <bpy python> tools/drape_view.py <out folder> jacket cover0 ..."""
 import math
 import os
 import sys
@@ -11,7 +11,7 @@ sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "cloud"
 import drape  # noqa: E402
 drape.OUT = os.path.abspath(os.environ.get("DRAPE_VIEW", drape.OUT))
 
-VIEW = dict(scarf=((-1.7, 0.6, -0.1), (-0.05, 0, -0.42), 50), jacket=((-2.2, 0.9, 0.0), (-0.05, 0, -0.45), 50), bag=((-1.1, 0.55, 0.55), (0.0, 0, 0.19), 50), cover0=((3.6, -3.0, 1.5), (0, -0.3, 0.6), 35), cover1=((3.6, 3.0, 1.5), (0, 0.3, 0.6), 35),
+VIEW = dict(jacket=((-2.2, 0.9, 0.0), (-0.05, 0, -0.45), 50), cover0=((3.6, -3.0, 1.5), (0, -0.3, 0.6), 35), cover1=((3.6, 3.0, 1.5), (0, 0.3, 0.6), 35),
             table1=((-1.0, -2.2, 0.35), (0.8, 0.4, -0.3), 40), table2=((-1.0, -2.2, 0.35), (0.8, 0.4, -0.3), 40), table3=((-1.0, -2.2, 0.35), (0.8, 0.4, -0.3), 40))
 if os.environ.get("FROM"):                                   # FROM="x y z  x y z  lens": another place to look from
     q = [float(v) for v in os.environ["FROM"].split()]

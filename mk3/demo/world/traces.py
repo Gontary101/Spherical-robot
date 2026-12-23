@@ -5,6 +5,7 @@ import math
 
 import bpy
 import mathutils
+from mathutils.bvhtree import BVHTree
 import numpy as np
 
 import bl

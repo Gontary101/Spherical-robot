@@ -47,7 +47,7 @@ def drive_housing():
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     q = []
-    for n, k, zs in (("belly_pan", "pan", (-173.5, -163.5)), ("deck", "deck", (-81.5, -74.5))):
+    for n, k, zs in (("belly_pan", "pan", (-173.5, -161.0)), ("deck", "deck", (-81.5, -74.5))):
         e0, e1, z = B.FLANGE[k] + 2 * B.RELIEF[k] + 1.5, B.X_END[k] - 1.5, B.BEND[k][2]
         q += [(n, 1, m * x, u) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
         q += [(n, 1, m * x, z) for x in np.linspace(e0, e1, 2 if e1 - e0 < 10 else 3).tolist() for m in (1, -1)]           # ends beyond the flange, with their strip

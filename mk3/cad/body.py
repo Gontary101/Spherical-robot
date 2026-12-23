@@ -248,7 +248,7 @@ def bent(n, top):
 
 
 def belly_pan():
-    return solid(bent("pan", -161.0).cut(*_ends("pan")).clean())        # ends as at the deck
+    return solid(bent("pan", RUNNER[1] + .5).cut(*_ends("pan")).clean())        # ends as at the deck
 
 
 def _ends(n):
@@ -1151,6 +1151,7 @@ def seams(k):
 # ------------------------------------------------------------------------------------------------ belly drawers (front coordinates)
 DX = (4.0, 150.0)
 DY = 56.0
+RUNNER = (-164.5, -159.0)              # z of the strips on which the drawers slide along the flanges of the pan: above its press nuts, which stand 1 mm into their way
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
 Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the arm open; 6 mm to the plate, whose rim gives up to 5 mm there when the wheel lands on it
@@ -1166,7 +1167,7 @@ SPEC.update({
     "latch_case": dict(PRINT, price=9.0),
     "latch_cover": dict(PRINT, price=5.0),
     "latch_ball": dict(pn="ball plunger, smooth body 4 x 6, for pressing in, 6 N", supplier="Ganter GN 614 / Halder EH 22080", price=2.5),
-    "drawer_runner": dict(pn="UHMW-PE sheet 1.5 mm with adhesive, 12 x 36", supplier="McMaster", price=1.0),
+    "drawer_runner": dict(pn="UHMW-PE sheet 1.5 mm with adhesive, 5.5 x 36", supplier="McMaster", price=1.0),
     "slide_tape": dict(pn="UHMW-PE film tape 0.5 mm, 100 wide", supplier="McMaster", price=9.0),
     "imu": dict(pn="DAMIAO DM-IMU-L1 (BMI088, USB / CAN)", supplier="DAMIAO", price=35.0, verified=True, source="vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g"),
 })
@@ -1261,7 +1262,7 @@ def drawers(k):
             k.screw(f"latch_screw_{t}{i}", 3, (sg * (X_BOLT - 4.7), sg * y, z), (sg, 0, 0), [f"latch_cover_{t}", f"latch_case_{t}", f"drawer_{t}"], end="pem", head="BHCS", L=12, tool_len=60, step="D drawers on the bench")
         k.screw(f"knob_screw_{t}", 3, (sg * (X_LATCH + 16), sg * Y_KNOB, Z_KNOB), (-sg, 0, 0), [f"latch_{t}", f"latch_shaft_{t}"], head="FHCS", L=10, step="D drawers on the bench")
         for i, (a, m) in enumerate((a, m) for a in (10.0, 88.0) for m in (1, -1)):
-            k.add(f"drawer_runner{i}_{t}", f(box(a, a + 36, *sorted((m * DY, m * (DY + 1.5))), -173, -161.5)), key="drawer_runner", render="nylon_light", mass=0.0006, kind="consumable")
+            k.add(f"drawer_runner{i}_{t}", f(box(a, a + 36, *sorted((m * DY, m * (DY + 1.5))), *RUNNER)), key="drawer_runner", render="nylon_light", mass=0.0006, kind="consumable")
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
         k.add(f"cargo_label_{t}", f(box(x0 + TS, x0 + TS + .1, -24, 24, -163, -133)), key="cargo_label", render="nylon_light", mass=0.0003, kind="consumable")        # on the inner wall: seen as soon as it is pulled out
     k.link2("latch_shaft_{s}", "latch_crank_{s}", "riveted over")

@@ -1,10 +1,12 @@
 """Soft things, hung up and dropped once in Blender's cloth solver and then kept: drape.npz (in the repository) holds the shapes at rest, build_scene.py only
 reads them.
 
-    <bpy python> drape.py [jacket scarf bag cover0 cover1 ...]      makes these again (a few minutes each) and writes drape.npz
+    <bpy python> drape.py [jacket cover0 cover1 table1 ...]      makes these again (a few minutes each) and writes drape.npz
 
-Every thing is simulated in its own frame (metres, z up, floor or peg at the origin) against simple solid bodies: peg and wall, floor and the front of the desk,
-books in the bag, the car under its cover. After the last frame the speed and the stretch are printed: below 3 mm/s and 4 % it counts as hanging still."""
+Every thing is simulated in its own frame (metres, z up, floor or peg at the origin) against simple solid bodies: peg and wall, the car under
+its cover, the boards of a stall. A scarf and a bag with books were tried too and did not come out well: they are not
+in the scene. After the last frame the speed and the stretch are printed: jacket and
+table cloths hang still (below 5 mm/s), the covers' hems still tremble on their rubber band (0.1 m/s) when their shape is taken."""
 import math
 import os
 import sys
@@ -113,37 +115,6 @@ def run(o, seconds=3.0, mass=0.06, tension=40.0, shear=15.0, bend=0.5, damp=8.0,
 
 
 # ------------------------------------------------------------------ things
-def scarf():
-    """Over a turned peg that sticks out of the wall along -x (wall x = 0, peg along x at z = 0), one end longer than the other."""
-    r = np.random.default_rng(5)
-    lathe("peg", [(0.01, 0.0085), (-0.056, 0.0085), (-0.060, 0.014), (-0.068, 0.0155), (-0.075, 0.012), (-0.077, 0.001)], gap=0.0015)
-    box("wall", (0.0, -0.8, -1.4), (0.05, 0.8, 0.5))
-    nu, nv, wide, ln = 45, 241, 0.29, 1.62                    # across, along
-    u, s = np.linspace(-0.5, 0.5, nu) * wide, np.linspace(0, ln, nv) - 0.70
-    V = np.zeros((nu, nv, 3))
-    f = r.uniform(0, 6.28, 6)
-    # gathered in pleats: the way across the cloth is wound up in a wave whose length fits on the peg
-    for j, t in enumerate(s):
-        d = max(0.0, abs(t) - 0.03)
-        o = d / (d + 0.10)
-        w = 0.026 + 0.062 * o                                 # half width it takes here
-        x = np.linspace(-1, 1, nu)
-        need = math.sqrt(max((wide / (2 * w)) ** 2 - 1, 0.01))
-        k = 3.0
-        a = 2 * w / (2 * math.pi * k) * need * 1.25
-        fold = a * np.sin(math.pi * k * x + f[0] + 0.6 * o) * (1 + 0.15 * np.sin(5 * x + f[1]))
-        th = np.clip(t / 0.030, -1, 1) * math.pi / 2
-        R = 0.024 + a
-        V[:, j, 0] = -0.036 - 0.02 * o + w * x * (1 - 0.35 * o)
-        V[:, j, 1] = math.sin(th) * (R + 0.03 * o) + fold * math.sin(th) + w * x * 0.5 * o
-        V[:, j, 2] = math.cos(th) * R - d + fold * math.cos(th) + 0.01
-    V[..., 0] = np.minimum(V[..., 0], -0.008)
-    o = new("scarf", V.reshape(-1, 3), grid(nu, nv))
-    P = run(o, 4.0, mass=0.05, tension=35, shear=12, bend=0.25, own=0.0015, gap=0.002, air=1.0, quality=6)
-    U, S = np.meshgrid(u, s, indexing="ij")
-    return P, grid(nu, nv), np.stack([U.ravel(), S.ravel()], 1), dict(nu=nu, nv=nv)
-
-
 def flat(outline, step, holes=()):
     """Triangulated plane figure: corners, triangles."""
     P = []
@@ -221,68 +192,6 @@ def jacket():
     print("  jacket: pinned", len(pin))
     P = run(o, 5.0, mass=0.09, tension=45, shear=18, bend=2.2, own=0.003, gap=0.003, air=1.2, pin=pin, quality=7)
     return P, F, UV, dict(back=back.astype(np.int8))
-
-
-def bag():
-    """Cotton bag with three books and a jumper in it, on the floor (z = 0), leaning against the desk (plane x = 0.085), handles fallen over."""
-    box("floor", (-1, -1, -0.05), (1, 1, 0.0))
-    box("desk", (0.085, -1, -0.01), (0.20, 1, 1.0))
-    r = np.random.default_rng(12)
-
-    def book(name, c, half, tilt, turn, z):
-        V = np.array([(x, y, w) for w in (-1, 1) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]) * half
-        a, t = tilt, turn
-        Ry = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
-        Rz = np.array([[math.cos(t), -math.sin(t), 0], [math.sin(t), math.cos(t), 0], [0, 0, 1]])
-        V = V @ Ry.T @ Rz.T
-        V[:, 2] -= V[:, 2].min()
-        return solid(name, V + np.array([*c, z]), [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], gap=0.003, rub=4.0)
-    book("b0", (0.026, 0.012), (0.016, 0.120, 0.080), 0.16, 0.03, 0.006)
-    book("b1", (-0.012, -0.010), (0.013, 0.100, 0.070), 0.20, -0.05, 0.006)
-    book("b2", (-0.046, 0.020), (0.012, 0.082, 0.058), 0.30, 0.10, 0.006)
-    nu, nv, W, H = 122, 66, 0.360, 0.390                      # round it (closed), up
-    a = np.linspace(0, 2 * math.pi, nu, endpoint=False)
-    V = np.zeros((nu, nv, 3))
-    for j, t in enumerate(np.linspace(0, 1, nv)):
-        d = 0.074 * min(1.0, (t / 0.10 + 0.02)) ** 0.5       # half depth: a seam at the bottom, open at the top
-        # an oval whose way round stays 2 W
-        w = W / 2 * (1 - 0.30 * (d / 0.074) ** 2)
-        c, s = np.cos(a), np.sin(a)
-        V[:, j] = np.stack([d * np.sign(s) * np.abs(s) ** 0.8, w * np.sign(c) * np.abs(c) ** 0.55, np.full(nu, 0.0035 + H * t * (0.98 if t > 0.1 else 1))], 1)
-    V[..., 0] += -0.006 + 0.05 * (V[..., 2] / H) ** 1.5
-    V[..., 0] = np.minimum(V[..., 0], 0.081)
-    V += r.normal(0, 0.0004, V.shape)
-    F = np.array([(i * nv + j, ((i + 1) % nu) * nv + j, ((i + 1) % nu) * nv + j + 1, i * nv + j + 1) for i in range(nu) for j in range(nv - 1)])
-    # the seam at the bottom: front and back corners pairwise, closed by springs
-    E = [(i * nv, ((nu - i) % nu) * nv) for i in range(1, nu // 2)]
-    V = V.reshape(-1, 3)
-    parts, UV = [len(V)], [np.stack(np.meshgrid(np.arange(nu) * 2 * W / nu, np.linspace(0, H, nv), indexing="ij"), -1).reshape(-1, 2)]
-    for sg in (-1, 1):                                        # handles: bands of 26 mm, 0.52 m long, sewn on 0.05 m deep
-        n, m = 105, 5
-        s = np.linspace(0, 1, n)
-        y0, y1 = 0.080, -0.080
-        up = np.sin(math.pi * s) ** 0.75
-        C = np.stack([np.full(n, sg * 0.060), y0 + (y1 - y0) * s, H + 0.012 + 0.170 * up], 1)
-        C[:, 0] += 0.05 + (0.004 * sg if sg > 0 else -0.004)
-        T = np.gradient(C, axis=0)
-        T /= np.linalg.norm(T, axis=1, keepdims=True)
-        side = np.cross(T, (1, 0, 0))
-        B = C[:, None] + side[:, None] * (np.linspace(-0.013, 0.013, m))[None, :, None]
-        B[..., 0] = np.minimum(B[..., 0], 0.081)
-        o0 = len(V)
-        V = np.vstack([V, B.reshape(-1, 3)])
-        F = np.vstack([F, grid(n, m, o0)])
-        UV.append(np.stack(np.meshgrid(s * 0.52, np.linspace(0, 0.026, m), indexing="ij"), -1).reshape(-1, 2) + (3 + sg, 0))
-        parts.append(len(V))
-        for e, y in ((0, y0), (n - 1, y1)):
-            for k in range(m):
-                p = V[o0 + e * m + k]
-                q = np.linalg.norm((V[:nu * nv] - p) * (1, 1, 0.6), axis=1) + 9 * (np.sign(V[:nu * nv, 0] - 0.05 - 0.0) != sg) * (np.abs(V[:nu * nv, 2] - H) < 0.06)
-                E.append((o0 + e * m + k, int(np.argmin(q))))
-    o = new("bag", V, F, E)
-    P = run(o, 4.5, mass=0.05, tension=40, shear=20, bend=0.45, own=0.0018, gap=0.0025, sew=6.0, air=1.0, quality=7)
-    P[:, 2] = np.maximum(P[:, 2], 0.0004)
-    return P, F, np.vstack(UV), dict(parts=np.array(parts), nu=nu, nv=nv)
 
 
 def cover(k):
@@ -393,7 +302,7 @@ def cloth(name):
     return P, grid(nu, nv), np.stack([u, v], -1).reshape(-1, 2), {}
 
 
-THINGS = dict(table1=lambda: cloth("table1"), table2=lambda: cloth("table2"), table3=lambda: cloth("table3"), scarf=scarf, jacket=jacket, bag=bag, cover0=lambda: cover(0), cover1=lambda: cover(1))
+THINGS = dict(table1=lambda: cloth("table1"), table2=lambda: cloth("table2"), table3=lambda: cloth("table3"), jacket=jacket, cover0=lambda: cover(0), cover1=lambda: cover(1))
 
 
 def pack(F):

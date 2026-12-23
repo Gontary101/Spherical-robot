@@ -112,7 +112,7 @@ def close_gaps(a, r):
 
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
-    LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
+    LAYERS = dict(tall=(bool, False), low_t=(np.float32, -1e9), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
                   tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0), z1=(np.float32, 0.0), ramp=(bool, False), ramp_way=(np.float32, 0.0),
                   drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
@@ -120,6 +120,14 @@ class Terrain:
     PIT, PROVEN = 4, 20.0                   # cells in a quarter of a metre; s
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
+
+    HOLD = 1.0                              # s
+
+    def held(self, si, sj, rim, t):
+        """Cells that are, or were within the last second, a drop or what may be one. Seen from another angle in a turn, or from near at speed, the layer
+        loses a rim for up to half a second, and a gate that looks tick by tick lets the foot go on meanwhile."""
+        q = self.low_t[si, sj] = np.where(rim, t, self.low_t[si, sj])
+        return q > t - self.HOLD
 
     RIM = 0.15                              # m of ground along a drop that neither wheel nor foot uses: it may crumble, and the map is not exact
 

@@ -472,13 +472,20 @@ def moves(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
 
 
 def pieces(tri):
-    """A merged mesh (n triangles x 3 corners x 3) taken into its single bodies: [(middle, numbers of its triangles)], sorted by place."""
+    """A merged mesh (n triangles x 3 corners x 3) taken into its single bodies: [(middle, numbers of its triangles)], sorted by place.
+    A screw that ends flush with its press nut shares corners with it: the two follow each other in the file and each is closed by itself."""
     _, i = np.unique(tri.reshape(-1, 3).round(5), axis=0, return_inverse=True); f = i.reshape(-1, 3); l = np.arange(i.max() + 1)
     while True:                                                   # every corner takes the lowest number of its triangles until nothing changes
         n = l.copy(); np.minimum.at(n, f.ravel(), np.repeat(l[f].min(1), 3)); n = n[n]
         if (n == l).all(): break
         l = n
-    g = l[f[:, 0]]; o = [((tri[k].reshape(-1, 3).min(0) + tri[k].reshape(-1, 3).max(0)) / 2, k) for k in (np.flatnonzero(g == u) for u in np.unique(g))]
+    g = l[f[:, 0]]; o = []
+
+    def closed(k):
+        e = np.sort(np.vstack([f[k][:, :2], f[k][:, 1:], f[k][:, ::2]]), 1); return (np.unique(e, axis=0, return_counts=True)[1] % 2 == 0).all()
+    for u in np.unique(g):
+        k = np.flatnonzero(g == u); r = np.split(k, np.flatnonzero(np.diff(k) > 1) + 1); o += r if len(r) > 1 and all(closed(x) for x in r) else [k]
+    o = [((tri[k].reshape(-1, 3).min(0) + tri[k].reshape(-1, 3).max(0)) / 2, k) for k in o]
     return sorted(o, key=lambda x: tuple(x[0].round(4)))
 
 

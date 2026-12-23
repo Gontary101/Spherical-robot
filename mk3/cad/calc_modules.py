@@ -255,7 +255,7 @@ def drawer_model(h):
             pads.append(S_.add((n & (X[:, 2] < B.DZ[0] + .01) & (np.hypot(X[:, 0] - a, X[:, 1] - b) < 6)).astype(float), e[2]))
     for a in (*np.arange(14.0, 45, 10), *np.arange(92.0, 123, 10)):       # runners at the flanges
         for sg in (1, -1):
-            pads.append(S_.add((n & (abs(X[:, 1] - sg * B.DY) < .01) & (np.hypot(X[:, 0] - a, X[:, 2] + 167) < 6)).astype(float), -sg * e[1]))
+            pads.append(S_.add((n & (abs(X[:, 1] - sg * B.DY) < .01) & (abs(X[:, 0] - a) < 5) & (abs(X[:, 2] - sum(B.RUNNER) / 2) < 3)).astype(float), -sg * e[1]))
     S_.solve()
     m1 = own + sum(w / w.sum() * CARGO / 4 for w in wall.values())
 
