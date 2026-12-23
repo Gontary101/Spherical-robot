@@ -11,9 +11,12 @@ Depth of a pair: triangles of both meshes that cross (BVH overlap) give the cand
 vertex of one mesh behind the surface of the other. Limits (m) are in LIMIT. Pairs that touch by design in the stowed pose (press
 fits, bearings, threads) count only what comes on top of that.
 """
+import ctypes
+import gc
 import json
 import os
 import sys
+import time
 
 import bpy
 import numpy as np
@@ -45,12 +48,22 @@ def displaced():
     return sorted(m.name for m in bpy.data.materials if m.users and m.displacement_method != "BUMP" and m.node_tree and any(n.type == "OUTPUT_MATERIAL" and n.inputs["Displacement"].is_linked for n in m.node_tree.nodes))
 
 
+def lighten(act):
+    """What stands still is known now (surroundings()): out of Blender with it and with all pictures. Half the memory, and every frame is ready sooner."""
+    dyn = set(act.dynamic) | {c for o in act.loose for c in [o, *o.children_recursive]}; keep = {o for o in bpy.data.objects if o.type != "MESH" or o in dyn or o.modifiers or o.animation_data or o.parent or o.children or o.data.shape_keys or any(k in o for k in ("rig", "fly", "cloth", "dented"))}
+    bpy.data.batch_remove([o for o in bpy.data.objects if o not in keep]); bpy.data.batch_remove([m for m in bpy.data.meshes if not m.users]); bpy.data.batch_remove(list(bpy.data.images)); bpy.context.view_layer.update(); trim()
+
+
+def trim(libc=ctypes.CDLL("libc.so.6") if sys.platform == "linux" else None): gc.collect(); libc and libc.malloc_trim(0)      # what was freed goes back to the machine
+
+
 def check(F, s, every, log):
     q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world; bad = []; home = {}; worst = {}
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
     if s.get("explode") is not None:                             # drawn apart on purpose; but nothing may jump, and no part may go through another one
         L = steps.film(F, s, S, act) + apart.check(F, s) + apart.pairs(); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
         log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
+    if s["scene"] == "campus": lighten(act)
     print(s["id"], len(env), "world meshes,", sum(len(m.tri) for m in env), "triangles", flush=True)
 
     def note(pair, d, lim, where, k):
@@ -96,8 +109,9 @@ def check(F, s, every, log):
     dt = 1 / F["fps"] * s["speed"]; import layout as L
     ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
     still, tyre, skin, gap = {}, [], [], (9.0, "", 0)
+    t0 = time.time()
     for k in range(min(s["n"], BF.opt("frames", s["n"]))):
-        forget(env); full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
+        forget(env); k % every or trim(); full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
             if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
@@ -146,7 +160,7 @@ def check(F, s, every, log):
             S.frame_set(k + 1); dg = bpy.context.evaluated_depsgraph_get(); n2 = evaluated(m.ob, dg, "", "").v[:q_["n"]][q_["sole"]]; g2 = L.ground(n2[:, 0], n2[:, 1]) if s["scene"] == "campus" else 0 * n2[:, 0]
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
-        print(f"  {s['id']} {k}: {len(bad)} violations so far; {int(open('/proc/self/statm').read().split()[1]) * 4096 / 1e9:.2f} GB", flush=True)
+        print(f"  {s['id']} {k}: {len(bad)} violations so far; {int(open('/proc/self/statm').read().split()[1]) * 4096 / 1e9:.2f} GB, {time.time() - t0:.0f} s", flush=True)
     if s["n"] <= BF.opt("frames", s["n"]) and not sink:         # nothing jumps between the frames looked at: every object, at three moments of every exposure
         for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")

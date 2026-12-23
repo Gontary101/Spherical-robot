@@ -22,7 +22,7 @@ import shapely
 
 YP, YO = I.PL_IN, I.PL_OUT
 T = 2.0                                # bent cross members
-TP, TD = 1.5, 3.0                      # pan, deck: the ends of the deck take the push of the wheel's edge on the rim in a hard landing (calc_drop.py)
+TP, TD = 1.5, 3.0                      # pan, deck: 3 mm for the push of the wheel's edge on the rim in a hard landing (calc_drop.py)
 ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
 ZD = (-88.5, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
@@ -39,7 +39,6 @@ SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 3 mm", price=29.0),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
-    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut, bevel 1.5 x 45 where it ends on the sheet; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="ends flush with the sheet towards the plate", price=2.0),
 }
 
 
@@ -217,7 +216,7 @@ def side_plate():
     return solid(s.cut(*w).clean())
 
 
-PAN_X = (-132.0, -112.0, -70.0, 0.0, 70.0, 112.0, 132.0)          # the last two share what the plate, leaning on the ear, pulls at the sheet: one alone was too much for its flange
+PAN_X = (-132.0, -112.0, -70.0, 0.0, 70.0, 112.0, 132.0)          # the last two share what the leaning plate pulls at the end of the flange
 DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 
@@ -225,7 +224,8 @@ DECK_F = 138.0                         # end of its flanges: 12 mm past the last
 FLANGE = {"pan": 141.0, "deck": DECK_F}
 BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
 RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
-EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates, which lean on it; radius of the inner corner
+OFF = 1.5                              # mm between the plates and the sheets beyond their flanges. In a hard landing the plates lean over: on these ends they pushed with 1 kN and bent the last band of sheet beside the bend (calc_drop.py)
+EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates; radius of the inner corner
 
 
 def relief(n, more=0.0):
@@ -244,7 +244,7 @@ def bent(n, top):
     corner = [box(*sorted((m * (end - 4), m * (end + 1))), YP - t - 1, YP + 1, top - 4, top + 1).cut(cyl(4.0, (m * (end - 4), YP - t - 1, top - 4), (m * (end - 4), YP + 1, top - 4))) for m in (1, -1)]
     f = f.cut(*corner)
     r = relief(n)
-    gap = [box(-end, end, YP - ro, YP + 1, z0 - 1, z0 + t + 1), r, r.mirror("YZ")]
+    gap = [box(-end, end, YP - ro, YP + 1, z0 - 1, z0 + t + 1), r, r.mirror("YZ"), *[box(*sorted((m * end, m * 200)), YP - OFF, YP + 1, z0 - 1, z0 + t + 1) for m in (1, -1)]]
     s = box(-a, a, -YP, YP, z0, z0 + t).cut(*gap, *map(c2, gap))
     return s.fuse(f, c2(f))
 
@@ -260,26 +260,8 @@ def _ends(n):
 
 
 def deck():
-    """At its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too."""
     s = bent("deck", -72.0)                 # the windows leave 28 mm at the ends
     return solid(s.cut(*[extrude_xz(rrect((a + b) / 2, 0, b - a, 76, 6.0), 70, 99).rotate(Vector(0, 0, 0), Vector(1, 0, 0), -90) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
-
-
-STRIP, STRIP_R = (124.0, 2.0, 32.0), 7.0                        # x, thickness, |y| from; radius of its corners on the sheet
-
-
-def end_strips():
-    """Bonded under the ends of the pan: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with 1 kN (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a
-    wedge and peel. Round and bevelled where they end on the sheet: a square step there collects stress in sheet and glue. The deck, 3 mm thick, needs none."""
-    (a, t, y), b, z, end, r = STRIP, X_END["pan"], BEND["pan"][2], FLANGE["pan"], STRIP_R
-    y1 = YP - sum(BEND["pan"][:2]) - 2
-    s = fuse(box(a + r, b, y, y1, z - t, z), box(a, b, y + r, y1 - r, z - t, z), *[cyl(r, (a + r, v, z - t), (a + r, v, z)) for v in (y + r, y1 - r)])
-    s = solid(s.clean())
-    e = [q for q in s.Edges() if q.BoundingBox().zmax < z - t + .01 and q.BoundingBox().xmin < b - 1]
-    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + RELIEF["pan"], b, y1 - 3, YP, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
-    s = solid(s.clean())
-    r = s.mirror("XZ")
-    return s, c2(s), r, c2(r)
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -351,9 +333,6 @@ def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
-    for t, q in zip(("FL", "RR", "FR", "RL"), end_strips()):
-        k.add(f"pan_strip_{t}", q, key="sheet_strip", rho="al")
-        k.link(f"pan_strip_{t}", "belly_pan", "structural acrylic")
     k.both("rim_arch", arch(), "LR", rho="al")
     k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
     for i, (x, z) in enumerate(arch_points()):

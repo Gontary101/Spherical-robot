@@ -136,6 +136,7 @@ BEND = 12                                                        # steps in whic
 
 # ------------------------------------------------------------------------------------------------- the plan
 AXES = [np.array(a, float) for a in ((0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1))]
+SLANT = [np.array(a) / np.linalg.norm(a) for a in np.ndindex(3, 3, 3) for a in [np.array(a) - 1.0] if np.abs(a).sum() > 1]      # and between them, for cables
 TURN = np.diag([-1.0, -1, 1])                                    # the layout is written in the workshop's axes, the robot stands turned by 180 deg
 
 
@@ -206,7 +207,7 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 2]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 3]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; return [tuple(x) for x in d["bad"]]
         bad = self.order(); json.dump({"of": key, "list": self.list, "riders": self.riders, "bad": bad}, open(f, "w")); return bad
 
@@ -227,12 +228,20 @@ class Build:
                 if K and (len(K) == len(H) or not found and n == left[-1]): home[n] = next(u for u in sorted(U, key=lambda u: len(inside[u])) if all(h in inside[u] for h in K)); found.append(n); break
             if not found: home[left[0]] = "robot"; found = left[:1]
             for n in found: left.remove(n); [inside[u].add(n) for u in U if home[n] == u or inside[home[n]] < inside[u] or home[n] in {q for q, _ in self.listed(u)}]
+        for _ in range(4):
+            bad = self.sorted_in(U, new, home, inside); move = {e: n for n, e in bad if self.Q.get(n) and e in home and home[e] != n and n not in (tried := vars(self).setdefault("tried", {}).setdefault(e, []))}
+            if not move: break
+            for e, n in move.items(): self.tried[e].append(n); home[e] = n; inside[n].add(e)
+        return bad
+
+    def sorted_in(self, U, new, home, inside):
+        """The order in every unit, with the pieces `new` in the units home[..] -> what is in the way of what"""
         bad = []
         for u in U:
             E = {n for n in new if home[n] == u}; R = set(inside[u]); L = self.listed(u); o = []; ways = {}
             for n in E:
                 j = self.J["joints"].get(re.sub("_(washer|nut|nwasher)$", "", n)); D = [-np.array(j["n"], float)] if j else AXES + ([] if self.kind[n] == "fastener" else [np.array([math.copysign(.0, 1), math.copysign(1, self.mid[n][1]), 0])])
-                ways[n] = [(d, self.blockers(n, d, R)) for d in D] if j else sorted(((d, self.blockers(n, d, R)) for d in AXES), key=lambda x: (len(x[1]), -abs(x[0][1])))
+                ways[n] = [(d, self.blockers(n, d, R)) for d in D] if j else sorted(((d, self.blockers(n, d, R)) for d in AXES + SLANT), key=lambda x: (len(x[1]), -abs(x[0][1])))
 
             def clear():
                 again = True
@@ -289,7 +298,7 @@ class World:
 
 
 DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8, 2.3)      # s: how much later a piece tries again
-TRY = 60                                                         # ways that are tried for one piece
+TRY = 140                                                        # ways that are tried for one piece
 
 
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
@@ -318,14 +327,18 @@ def schedule(B, free=False):
 
     def beside(v, T, d): E = np.linalg.svd(d[None])[2][1:]; a, b = T.reshape(-1, 3) @ E.T, v @ E.T; return bool(((b.min(0) < a.max(0) + .015) & (b.max(0) > a.min(0) - .015)).all())
 
+    def past(n, h, d):
+        """How far n goes along d (in the robot's axes) until it is beyond h."""
+        v, w = (B.hull(q) if q not in B.wire else B.wire[q][0] for q in (n, h)); return max(float(np.ptp(v @ d)), float((w @ d).max() - (v @ d).min()) if beside(w, v, d) else 0)
+
     def leaves(m): return P[P[m]["on"]].get("t", 1e9) if "on" in P[m] else P[m].get("t", 1e9)      # when it leaves its unit
 
     def fly(n, u, m, t, c=0):
         """One piece out of unit u from moment t on; c: which way round (0: the straight one)."""
         p = P[n]; R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h, push = (2.0, 1.0, 0) if c == 0 else (2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3], .5 + .22 * ((c - 1) // len(ROUND)))
-        p.update({"in": u}, t=round(t, 4), s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist()); L = (.12 if "on" in p else run(n, u, d, t)) + (.012 if screw else .02); p["L"] = round(L / float(go(k * .3)), 4)
+        p.update({"in": u}, t=round(t, 4), s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist()); L = (past(n, p["on"], d) if "on" in p else run(n, u, d, t)) + (.012 if screw else .02); p["L"] = round(L / float(go(k * .3)), 4)
         base = pose(plan, p["on"], t) if "on" in p else None; at = B.mid[n] + d * L + frame(plan, u, np.array([t]))[0] if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v)); p["T"] = round(.62 + .3 * far + L / 1.6, 3); p["H"] = round(min(.6, h * (.18 + .25 * far)), 3); p["by"] = [0, 0, 0]
-        if "on" in p: p["L"] = round(min(L, .1 + .1 * c) / float(go(k * .3)), 4)
+        if "on" in p: p["L"] = round((L + .04 * c) / float(go(k * .3)), 4)
         if c:                                                    # round what stands in the straight way: off the middle of its unit, or to one side, or over it, or under it
             mid = frame(plan, u, np.array([t]))[0]; x = at + v * np.clip((mid - at) @ v / max(v @ v, 1e-9), .2, .8); out = x - mid; out = out / np.linalg.norm(out) if np.linalg.norm(out) > .02 else d; side = np.cross(v, [0, 0, 1.0]); side /= max(np.linalg.norm(side), 1e-9)
             w = dict(out=out, line=d if base is None else qrot(base[1], d[None])[0], left=side, right=-side, up=np.array([0, 0, 1.0]), down=np.array([0, 0, -1.0]), leftup=(side + [0, 0, 1]) / 1.4, rightup=([0, 0, 1] - side) / 1.4)[ROUND[(c - 1) % len(ROUND)]] * push * min(1, .25 + .4 * far); p["by"] = w.round(4).tolist()
@@ -395,13 +408,13 @@ def schedule(B, free=False):
             best, i_, c, mid = None, 0, 0, (T.min((0, 1)) + T.max((0, 1))) / 2; seat.clear(); lines.clear()
             for q in M: P[q]["in"] = n
             L_ = max([float(np.ptp(T.reshape(-1, 3) @ d))] + [min(.9, float((B.hull(q) @ d).max() - (T.reshape(-1, 3) @ d).min())) for q in members(u) if q not in M and leaves(q) > 1e8 and P[q]["in"] == u and q not in B.wire and beside(B.hull(q), T, d)]) + .03
-            for go_ in range(1 if free else 40):
+            for go_ in range(1 if free else TRY):
                 w = DELAY[i_]; h = .15 * (c % 3); x = U[n] = dict({"in": u}, t=round(t + w, 4), T=round(.8 + L_ / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L_, 4), at=(at + [0, 0, h]).round(4).tolist())
                 if c: o = np.cross(d, [0, 0, 1.0]); o = o / np.linalg.norm(o) if np.linalg.norm(o) > .1 else np.array([1.0, 0, 0]); x["by"] = (dict(out=d, line=d, down=np.array([0, 0, -1.0]), left=o, right=-o, up=np.array([0, 0, 1.0]), leftup=(o + d) / 1.4, rightup=(d - o) / 1.4)[ROUND[(c - 1) % len(ROUND)]] * (.35 + .25 * ((c - 1) // len(ROUND)))).round(4).tolist()
                 bad = None if free else clash(n, M); best = best or (dict(U[n]), bad)
                 if not bad: break
-                y = P.get(bad[1]); moving = y and leaves(bad[1]) - .05 < bad[0] < leaves(bad[1]) + y.get("T", 1) or y and y["in"] != u and y["in"] != "robot"; c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i_ += c == 0
-                if i_ == len(DELAY): break
+                y = P.get(bad[1]); moving = y and leaves(bad[1]) - .05 < bad[0] < leaves(bad[1]) + y.get("T", 1) or y and y["in"] != u and y["in"] != "robot"; c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i_ += (1 if moving else 3) * (c == 0)
+                if i_ >= len(DELAY): break
             if bad: U[n] = best[0]; stuck.append((n, best[1])); w = 0
             if os.environ.get("TALK"): print(f"  UNIT {n} of {u}: {'NOT FREE' if bad else 'free'} at r = {U[n]['t']:.2f}, asked {t:.2f}, try {go_ + 1}, first in the way {best[1]}, last {bad}", flush=True)
             if W: [W.put(q) for q in M]
@@ -412,8 +425,8 @@ def schedule(B, free=False):
             w = DELAY[i_]; fly(n, u, m, t + w, c); bad = None if free else clash(n); best = best or (dict(P[n]), bad)
             if not bad: break
             other = P.get(bad[1]); moving = other and "t" in other and other["t"] - .05 < bad[0] < other["t"] + other["T"]      # something on its way: wait; something that stands: go round it
-            c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i_ += c == 0
-            if i_ == len(DELAY): break
+            c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i_ += (1 if moving else 3) * (c == 0)
+            if i_ >= len(DELAY): break
         if bad: P[n].clear(); P[n].update(best[0]); stuck.append((n, best[1])); w = 0
         if os.environ.get("TALK"): print(f"    {n} of {u}: {'NOT FREE' if bad else 'free'} at r = {P[n]['t']:.2f}, asked {t:.2f}, try {go_ + 1}, first in the way {best[1]}, last {bad}", flush=True)
         if W: [W.put(q) for q in [n] + stuckon.get(n, [])]

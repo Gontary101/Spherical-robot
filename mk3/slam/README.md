@@ -115,7 +115,25 @@ stuck until 113 s. The push has no part in it. The robot stops before the ramp, 
 now climbs only where the planner allows the height). Seed 255 gave the same course. So 256 replaces it with another way, the round, which stays 17 m away from the ramp, and the pushes at 50, 80 and 262 s; at 80 s least is upright around the robot on level ground
 (about 550 points of a scan within 12 m, 1400 elsewhere). Way and pushes were chosen before the recording, from older drives.
 
-RESULTS_OF_THE_CUT
+**The 24 cases, counted 23 Dec (version 2, frozen before; each run once)**
+
+| 12 events each | cut after, at most | loops taken, false | knew its place again | by one loop, wrong | farthest off while it says it knows | did not find it, and said so |
+|---|---|---|---|---|---|---|
+| not told, LiDAR open | 0.8 s | 67, **0** | 8 | 5, 0 | 0.34 m | 4 |
+| not told, LiDAR covered | 0.8 s | 25, **0** | 2 | 1, 0 | 0.34 m | 10 |
+| told (signal taken from the simulation), open | 0.3 s | 72, **0** | 8 | 4, 0 | 0.26 m | 4 |
+| told, covered | 0.3 s | 36, **0** | 2 | 1, 0 | 0.32 m | 10 |
+
+- All marks for the cut and for false loops are met: 0 false of 200 loops in 12 runs, and of 270 pieces that passed the single test none was at a wrong place. Until the cut the pose was at most 0.05 m off. Every joining was right; the 11 by one loop were at most 0.08 m wrong.
+- Finding its place again is the weak side. When it was found, LiDAR open: after 1.5, 1.7, 3.3, 4.5, 10, 10, 35 and 40 m (3 to 76 s) not told; 1.5 to 35 m told.
+- Not found with the LiDAR open: 251 at 100 s (carried 8 m) and at 170 s (put back turned), 253 at 60 s (carried 30 m) and at 150 s (dropped), until the next event or the end, 31 to 79 m. In the first and the third the robot drove at most 1 m of the next 45 m within 3 m
+  of ground it knew; in the other two it drove its first 10 m in a row over known ground just before the next event. So in none of the four was there much to find; in use the robot must turn back to known ground instead of driving on.
+- LiDAR covered while carried: the place is found again in 2 of 12. No scan joins the two sides, and IMU and wheels alone lose metres to tens of metres in the hands, so there is no guess that could be a witness.
+  In 4 of the 10 the robot later drove 10 m in a row over ground it knew and did not recognise it with three loops; why, has not been looked into. That is a limit.
+- Cuts that belong to no event, the same in all four runs of a drive: 252 at 43 and 45 s, getting up from its fall at the loading ramp (38 s, leaning 83 deg; not one of the 12 events); 253 at 269 s, hanging with one wheel on a kerb for 5 s, leaning 10 deg, that wheel turning backwards while the robot moved.
+- 251 to 253 were driven by the older controller (c5) in the town of commit 9ee9379.
+
+RESULTS_OF_THE_60_MIN
 
 ### Tuning drives (373 m daily round there and back; 274 m other streets)
 | | round | other streets |

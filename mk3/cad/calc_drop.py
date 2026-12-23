@@ -26,12 +26,11 @@ from base import *
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.7 kg from 0.22 m, 39.7 kg from 0.20 m, half a percent above what calc_wheel.py asks; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
 RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
-NEED, PUSH, SEAM, OWN, LIFT, OVER = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
+NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
 LIFE_AL = {"al": (310.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
 R_DISC, SLIT = 4.5, 0.1
-GLUE = .5 * 26.9, .5 * 10.5                                          # MPa, N/mm: half (heat, age, a hand's work) of 3M's typical shear and roller peel on aluminium for DP8410NS (3,900 psi, sheet of 2016; 60 lb/in, of 2014; read in extracts)
 LAST, FINER = 2.0, 1.2                                              # mm, elements at the deck's outer screws on the plate that carries the arm, as in calc_plate.py; and for the check with a finer mesh
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
 COVER = dict(n=12, pcd=115.2, As=3.39, y=53.0)                      # front cover on the housing: 12 x M2.5 x 12, measured in the maker's STEP file; the maker states neither their grade nor the alloy
@@ -47,13 +46,13 @@ def drive_housing():
 
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
-    q = []
-    for n, k, zs in (("belly_pan", "pan", (-173.5, -161.0)), ("deck", "deck", (-81.5, -74.5))):
-        e0, e1, z = B.FLANGE[k] + 2 * B.RELIEF[k] + 1.5, B.X_END[k] - 1.5, B.BEND[k][2]
-        q += [(n, 1, m * x, u) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
-        q += [(n, 1, m * x, z) for x in np.linspace(e0, e1, 2 if e1 - e0 < 10 else 3).tolist() for m in (1, -1)]           # ends beyond the flange, with their strip
-    q += [(n, -sg, -x, z) for n, sg, x, z in q]
-    return q
+    q = [(n, 1, m * x, u) for n, k, zs in (("belly_pan", "pan", (-173.5, -161.0)), ("deck", "deck", (-81.5, -74.5))) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
+    return q + [(n, -sg, -x, z) for n, sg, x, z in q]
+
+
+def ends():
+    """Edges of pan and deck beyond their flanges: they stand B.OFF from the plates and must never touch them."""
+    return [(n, sg, m * x, B.BEND[k][2]) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in np.linspace(B.FLANGE[k] + 2 * B.RELIEF[k] + 1, B.X_END[k] - .5, 3).tolist() for m in (1, -1) for sg in (1, -1)]
 
 
 def reliefs():
@@ -74,11 +73,10 @@ def pieces(real="L"):
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", (B.belly_pan(), *B.end_strips())), ("deck", (B.deck(),))):
+    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck())):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
-        q = [solid(v.cut(*slit).clean()) for v in q]
-        out[n] = compound(q) if q[1:] else q[0]                     # the strips stay solids of their own: bond() needs the face between them and the pan in the mesh
+        out[n] = solid(q.cut(*slit).clean())
     pins = [B.mast_pin(m, n) for m in (1, -1) for n in (1, -1)]
     wall = fuse(*[box(*sorted((m * B.X_LUG, m * B.XB[1])), -5, 5, -60, 60) for m in (1, -1)])
     out["mast_box"] = solid(B.mast_box().fuse(*B.lug_pads(), *[p.intersect(wall) for p in pins]).cut(*[box(*sorted((sg * (B.X_LUG - 1), sg * (B.X_LUG + SLIT))), -27, 27, *sorted((b * 26, b * 43))).cut(
@@ -242,20 +240,8 @@ class Frame:
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.degrees(np.arctan2(X[:, 2], X[:, 0]))
         far = np.unique(self.el["plate_R"])
         a, b, c = (far[np.argmin(np.linalg.norm(X[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
-        self.free = fr = np.setdiff1d(np.arange(3 * len(X)), [3 * a, 3 * a + 1, 3 * a + 2, 3 * b + 1, 3 * b + 2, 3 * c + 1])        # six supports that see no force: the loads are balanced
-        new = np.full(3 * len(X), -1)
-        new[fr] = np.arange(len(fr))
-        K = sp.csr_matrix((len(fr), len(fr)))
-        for q in np.array_split(T, max(1, len(T) // 40000)):
-            k = 0
-            for L in GAUSS:
-                H, J = strain(X, q, L)
-                k = k + np.einsum("eki,kl,elj,e->eij", H, ELAST, H, J / 24, optimize=True)
-            dof = new[(3 * q[:, :, None] + np.arange(3)).reshape(len(q), 30)]
-            i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
-            m = (i >= 0) & (j >= i)
-            K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
-        self.K, self.R, self.key, self.pads = K, [], {}, []
+        self.free = np.setdiff1d(np.arange(3 * len(X)), [3 * a, 3 * a + 1, 3 * a + 2, 3 * b + 1, 3 * b + 2, 3 * c + 1])        # six supports that see no force: the loads are balanced
+        self.R, self.key, self.pads = [], {}, []
         cross = np.vstack([self.el["belly_pan"], self.el["deck"]])
         wt = {"cross": body_weights(X, cross), "axle": body_weights(X, self.el["drive_ring"]), "mast_box": body_weights(X, self.el["mast_box"])} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
         q = np.unique(self.el["mast_box"])
@@ -335,15 +321,27 @@ class Frame:
         for f in self.R:
             key.update(f.tobytes())
         self.U, = kept("solution", key.digest(), lambda: [self.solved()])
-        self.K = None
 
     def solved(self):
         from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
+        X, T, fr = self.X, np.vstack(list(self.el.values())), self.free
+        new = np.full(3 * len(X), -1)
+        new[fr] = np.arange(len(fr))
+        K = sp.csr_matrix((len(fr), len(fr)))
+        for q in np.array_split(T, max(1, len(T) // 40000)):
+            k = 0
+            for L in GAUSS:
+                H, J = strain(X, q, L)
+                k = k + np.einsum("eki,kl,elj,e->eij", H, ELAST, H, J / 24, optimize=True)
+            dof = new[(3 * q[:, :, None] + np.arange(3)).reshape(len(q), 30)]
+            i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
+            m = (i >= 0) & (j >= i)
+            K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
         U = np.zeros((3 * len(self.X), len(self.R)))
         ps = PyPardisoSolver(mtype=2)
-        ps.factorize(self.K)
+        ps.factorize(K)
         for i in range(0, len(self.R), 32):                         # all loads at once took 41 GB
-            U[self.free, i:i + 32] = ps.solve(self.K, np.asfortranarray(np.stack([f.ravel()[self.free] for f in self.R[i:i + 32]], 1)))
+            U[self.free, i:i + 32] = ps.solve(K, np.asfortranarray(np.stack([f.ravel()[self.free] for f in self.R[i:i + 32]], 1)))
         ps.free_memory(everything=True)
         return U.reshape(len(self.X), 3, -1)
 
@@ -575,7 +573,7 @@ class Report:
         self.done[title] = cases, need, blows
         v = self.fr.stress(self.T, W)
         print(f"\n{title}")
-        self.bond(W, cases, need)
+        self.clear(W, cases)
         for n in ("belly_pan", "deck"):                             # what the end of the sheet alone is tried with
             big = {}
             for k, (m, _, x, z) in enumerate(pads()):
@@ -609,35 +607,26 @@ class Report:
                       f"{np.quantile(top[near < 3], .9):.0f} MPa; other places: " + ", ".join(f"{top[o]:.0f} at {self.c[q[o]].round(0).astype(int).tolist()}" for o in far[1:]), flush=True)
         return W
 
-    def bond(self, W, cases, need, cell=4.0):
-        """Glue between the pan and the strips under its ends: force on every 4 x 4 mm. Glued rigidly, so the peaks at the ends are higher than with a soft film."""
-        fr, z = self.fr, B.ZB[0]
-        T = fr.el["belly_pan"]
-        T = T[fr.X[T[:, :4], 2].mean(1) < z]
-        q = np.unique(T)
-        q = q[abs(fr.X[q, 2] - z) < 1e-4]
-        at = np.full(len(fr.X), -1)
-        at[q] = np.arange(len(q))
-        u = (fr.U[T] @ W).reshape(len(T), 30, -1)
-        F = np.zeros((len(q), 3, W.shape[1]))
-        for L in GAUSS:
-            H, J = strain(fr.X, T, L)
-            f = np.einsum("eik,ij,ejl,elw,e->ekw", H, ELAST, H, u, J / 24, optimize=True).reshape(len(T), 10, 3, -1)
-            m = at[T] >= 0
-            np.add.at(F, at[T][m], f[m])
-        t = np.vstack([T[(at[T[:, i]] >= 0).all(1)][:, i] for i in ([0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3])])
-        p = fr.X[t]
-        ar, ct = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2, p.mean(1)
-        key = lambda x: np.floor(x[:, :2] / cell).astype(int) + (45, 20)
-        A, S = np.zeros((90, 40)), np.zeros((90, 40, 3, W.shape[1]))
-        np.add.at(A, tuple(key(ct).T), ar)
-        np.add.at(S, tuple(key(fr.X[q]).T), F)
-        ok = A > .4 * cell ** 2
-        tau, sig = np.hypot(S[ok][:, 0], S[ok][:, 1]) / A[ok][:, None], abs(S[ok][:, 2]) / A[ok][:, None] * cell
-        for what, v, allow, unit in (("shear", tau, GLUE[0], "MPa"), ("across, as peel", sig, GLUE[1], "N/mm")):
-            i = np.unravel_index(v.argmax(), v.shape)
-            c = (np.argwhere(ok)[i[0]] - (44.5, 19.5)) * cell
-            self.line(f"glue of the pan's strips, {what}: {v[i]:.1f} of {allow:.1f} {unit} at {c.round(0).astype(int).tolist()}, {cases[i[1]][0]}", allow / max(v[i], 1e-9), need)
+    def clear(self, W, cases):
+        """What is left between the plates and the ends of pan and deck when all have bent."""
+        fr, X, low = self.fr, self.fr.X, (9e9,)
+        if not hasattr(self, "edge"):
+            self.edge = []
+            for n, sg, x, z in ends():
+                p, e = np.unique(fr.el["plate_" + "LR"[sg < 0]]), np.unique(fr.el[n])
+                p = p[abs(X[p, 1] - sg * B.YP) < 1e-3]
+                p, y = p[np.argsort(np.hypot(X[p, 0] - x, X[p, 2] - z))[:6]], (X[e, 1] * sg)
+                e = e[(abs(X[e, 0]) > B.FLANGE["pan" if n[0] == "b" else n] + .1) & (X[e, 0] * x > 0) & (y > B.YP - B.OFF - .01)]
+                e = e[np.argsort(abs(X[e, 0] - x))[:6]]
+                assert len(e) == 6 and np.hypot(X[p, 0] - x, X[p, 2] - z).max() < 12, (n, sg, x, z)
+                self.edge.append((n, sg, x, p, e))
+        for n, sg, x, p, e in self.edge:
+            g = B.OFF + sg * (fr.U[p, 1] @ W).min(0) - sg * (fr.U[e, 1] @ W).max(0) if sg > 0 else B.OFF - (fr.U[p, 1] @ W).max(0) + (fr.U[e, 1] @ W).min(0)
+            low = min(low, (float(g.min()), n, sg, x, cases[int(g.argmin())][0]))
+        g, n, sg, x, c = low
+        self.bad += g < FREE
+        self.least = min(getattr(self, "least", low), low)
+        print(f"   smallest gap between a plate and the end of a sheet, {B.OFF:g} mm as drawn: {g:.2f} mm at {n}, x {x:.0f}, side {'LR'[sg < 0]}, {c} (needs {FREE}){'' if g >= FREE else '   LOW'}", flush=True)
 
     def tower(self, W, what):
         """How far mast box and bays, which stand on the axle, move against pan and deck: at the corners of the bays and at the LiDAR's head."""
