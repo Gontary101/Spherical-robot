@@ -28,6 +28,8 @@ import arm as A
 import body as B
 import calc_body as C
 import iface as I
+import mesher
+from assemble import MODULES
 import sweep as W
 from base import *
 
@@ -52,7 +54,7 @@ TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) 
 # ------------------------------------------------------------------------------------------------ unit loads
 class Plate:
     def __init__(self, h=7.0):
-        P, J, _ = C.built(("wheel", "arm", "body"))
+        P, J, _ = C.built(MODULES)   # same assembly and cut order as the frame release
         sh = solid(P["plate_L"].shape.intersect(box(-400, 30, 0, 100, -400, 400)).fuse(tube(44.0, 59.0, (C0[0], 45, 0), (C0[0], 60, 0))))      # nothing is stressed beyond the clamped hub
         at = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0 and j.seat[0] < 30]
         near = lambda r: np.min([np.hypot(x - a, z - b) for a, b in at], axis=0) < r
@@ -61,39 +63,46 @@ class Plate:
             x, y, z = self.P.T
             self.top = (y < 45.01) & (np.hypot(x - C0[0], z) < 60)
             self.ok = ~(near(9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - C0[0], z) < 60))      # not judged: under the screw heads and the two rings
-            self.run(ids, T, ids[(near(5.5) | (np.hypot(x, z) < 58)) & (y < 60.01)], tmp)
-        self.inv, A = {}, rigid(self.P[self.top] - C0)
-        self.C = np.array([np.linalg.lstsq(A, u[self.top].reshape(-1), rcond=None)[0] for u in self.U]).T      # motion of the ring (mm, rad) per unit load
+            fit, loads = ring_modes(self.P[self.top] - C0)
+            self.run(ids, T, ids[(near(5.5) | (np.hypot(x, z) < 58)) & (y < 60.01)], tmp, loads)
+        self.inv = {}
+        self.C = fit @ self.U[:, self.top].reshape(6, -1).T  # motion of the ring (mm, rad) per unit load
 
     def mesh(self, sh, h, tmp):
         cq.exporters.export(cq.Workplane(obj=sh), f"{tmp}/p.step")
-        gmsh.initialize(["-nt", "1"], interruptible=False)
-        for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", h / 5), ("Mesh.MeshSizeFromCurvature", 12), ("Mesh.HighOrderOptimize", 1)):
-            gmsh.option.setNumber(k, v)
-        gmsh.model.occ.importShapes(f"{tmp}/p.step")
-        gmsh.model.occ.synchronize()
-        gmsh.model.mesh.generate(3)
-        gmsh.model.mesh.setOrder(2)
-        tags, X, _ = gmsh.model.mesh.getNodes()
-        et, _, en = gmsh.model.mesh.getElements(3)
-        T = en[list(et).index(11)].reshape(-1, 10).astype(int)[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
-        gmsh.finalize()
+        # Match calc_drop: straight-sided quadratic tetrahedra on thin walls.
+        # Retry failed surface triangulations on the unchanged solid.
+        try:
+            volumes, way = mesher.fill(lambda: gmsh.model.occ.importShapes(f"{tmp}/p.step"), h, h / 5, 12)
+            if len(volumes) != 1 or volumes[0][0] != 3:
+                raise ValueError(f"expected a single plate solid, got {volumes}")
+            gmsh.model.mesh.setOrder(2)
+            tags, X, _ = gmsh.model.mesh.getNodes()
+            et, elements, en = gmsh.model.mesh.getElements(3)
+            if list(et) != [11] or not len(elements[0]):
+                raise ValueError(f"expected quadratic tetrahedra, got types {et}")
+            jac = gmsh.model.mesh.getElementQualities(elements[0], "minDetJac")
+            if not np.isfinite(jac).all() or jac.min() <= 0:
+                raise ValueError("invalid plate element Jacobian")
+            # With straight edges the derivative is constant and volume = det(J)/6.
+            print(f"plate mesh {way}: {len(jac)} elements, minimum det(J) {jac.min():.6g}, "
+                  f"volume {jac.sum()/6:.2f} mm3 (CAD {sh.Volume():.2f})", flush=True)
+            T = en[0].reshape(-1, 10).astype(int)[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
+        finally:
+            if gmsh.isInitialized():
+                gmsh.finalize()
         ids, pos = np.unique(T), np.full(int(tags.max()) + 1, -1)
         pos[tags.astype(int)] = np.arange(len(tags))
         self.P = X.reshape(-1, 3)[pos[ids]]
         return ids, T
 
-    def run(self, ids, T, hold, tmp):
-        n, r = ids[self.top], self.P[self.top] - C0
-        L = [np.tile(np.eye(3)[k] / len(n), (len(n), 1)) for k in range(3)]
-        for a in np.eye(3):                                         # 1 N m about a: tangential, growing with the radius
-            q = r - np.outer(r @ a, a)
-            L.append(np.cross(a, q) * 1000 / (q * q).sum())
+    def run(self, ids, T, hold, tmp, loads):
+        n = ids[self.top]
         with open(f"{tmp}/p.inp", "w") as o:
             o.write("*NODE,NSET=ALL\n" + "".join(f"{i},{q[0]:.6f},{q[1]:.6f},{q[2]:.6f}\n" for i, q in zip(ids, self.P)))
             o.write("*ELEMENT,TYPE=C3D10,ELSET=E\n" + "".join(f"{k + 1}," + ",".join(map(str, t)) + "\n" for k, t in enumerate(T)))
             o.write("*MATERIAL,NAME=M\n*ELASTIC\n71700,0.33\n*SOLID SECTION,ELSET=E,MATERIAL=M\n*BOUNDARY\n" + "".join(f"{i},1,3\n" for i in hold))
-            for f in L:                                             # times 100: more digits in the result file
+            for f in loads:                                         # times 100: more digits in the result file
                 o.write("*STEP\n*STATIC\n*CLOAD,OP=NEW\n" + "".join(f"{i},{k + 1},{100 * v[k]:.9g}\n" for i, v in zip(n, f) for k in range(3) if abs(v[k]) > 1e-15) + "*EL FILE\nS\n*NODE FILE\nU\n*END STEP\n")
         q = subprocess.run(["ccx", "p"], cwd=tmp, capture_output=True, text=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
         if q.returncode or "*ERROR" in q.stdout:
@@ -136,6 +145,20 @@ def rigid(r):
         A[k::3, k] = 1
     A[0::3, 4], A[0::3, 5], A[1::3, 3], A[1::3, 5], A[2::3, 3], A[2::3, 4] = r[:, 2], -r[:, 1], -r[:, 2], r[:, 0], r[:, 1], -r[:, 0]
     return A
+
+
+def ring_modes(r):
+    """Least-squares rigid motion and the six work-conjugate nodal loads.
+
+    If B maps nodal displacement to ring translation and rotation, virtual
+    work gives nodal loads B.T @ wrench. B @ rigid(r) = I ensures the exact
+    resultant even on an asymmetric mesh. Moments are specified in N m.
+    """
+    A = rigid(r)
+    if np.linalg.matrix_rank(A) != 6:
+        raise ValueError("the actuator nodes do not constrain all six rigid modes")
+    fit = np.linalg.pinv(A)
+    return fit, (np.array([1., 1., 1., 1000., 1000., 1000.])[:, None] * fit).reshape(6, -1, 3)
 
 
 # ------------------------------------------------------------------------------------------------ statics of the arm
