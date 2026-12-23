@@ -1,0 +1,110 @@
+"""Film inventory tests on simulation fixtures only. No Blender or hardware needed."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import preflight as P
+
+FS = P.FS
+
+
+class PlanTests(unittest.TestCase):
+    def test_selected_timeline_with_empty_live_folder(self):
+        plan = FS.plan(Path(FS.HERE, "film.json"))
+        shots = P.planned(plan, set(), {})
+        ids = [s["id"] for s in shots]
+        self.assertEqual(ids[:7], ["r_parts", "r_assembly", "r_drive", "r_arm", "r_pack", "r_clear", "r_section"])
+        self.assertEqual(ids[7:11], ["home", "wide", "zebra", "kerb_low"])
+        self.assertNotIn("kerb", ids)
+        self.assertEqual(ids[-2:], ["lane", "end"])
+        self.assertEqual(len(shots), 21)
+        self.assertEqual(P.duration(shots, plan["fps"])["frames"], 2659)
+        self.assertEqual(P.duration(shots, 24, {"getup", "stairs"}), dict(frames=2256, seconds=94., in_range=True))
+        self.assertEqual(P.duration(shots, 24, {"getup", "stairs", "lane"})["seconds"], 88.)
+        self.assertTrue(all(s["source"] == "missing" for s in shots))
+
+    def test_specific_live_then_generic_then_archive(self):
+        f = dict(fps=24, shots=[dict(id="desk", rec="trip", dur=1)])
+        archive = {"round_desk": "old"}
+        for live, expected in [({"round_desk", "trip_desk", "trip"}, "round_desk"),
+                               ({"trip", "trip_desk"}, "trip_desk"), ({"trip"}, "trip"), (set(), "round_desk")]:
+            row, = P.planned(f, live, archive)
+            self.assertEqual(row["rec"], expected)
+            self.assertEqual(row["source"], "live" if live else "archive")
+
+    def test_fallback_only_when_primary_unavailable(self):
+        f = dict(fps=24, shots=[dict(id="a", rec="first", dur=1), dict(id="b", rec="other", only_without="a", dur=2)])
+        for live, expected in [(set(), "a"), ({"other"}, "b"), ({"other", "first"}, "a")]:
+            self.assertEqual([s["id"] for s in P.planned(f, live, {})], [expected])
+
+    def test_no_live_or_archive_extraction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tar = Path(folder, "old.tar.xz")
+            legacy = json.dumps(dict(info={}, press={w: [0., 0., 0.] for w in ("wheelL", "wheelR")})).encode()
+            with tarfile.open(tar, "w:xz") as stream:
+                item = tarfile.TarInfo("unfold.json")
+                item.size = len(legacy)
+                stream.addfile(item, io.BytesIO(legacy))
+            self.assertIn("100 Hz", P.archived(Path(folder))["unfold"])
+            self.assertEqual(list(Path(folder).iterdir()), [tar])
+
+    def test_controller_checked_without_freeze(self):
+        good = dict(table={"base": [1.]}, masses={"base": [1.]})
+        with patch.object(FS, "_released", side_effect=[good, dict(good, table={"base": [2.]})]):
+            self.assertIn("mass table", P.controller("c6"))
+        with patch.object(FS, "_released", return_value=good):
+            self.assertIsNone(P.controller("c6"))
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.plan = self.folder / "plan.json"
+        s = dict(id="home", rec="unfold", scene="studio", dur=80, camera={})
+        self.plan.write_text(json.dumps(dict(fps=24, shots=[s])))
+        self.enterContext(patch.multiple(FS, REC=tmp.name, OUT=tmp.name, ROBOT=tmp.name,
+                                         FROZEN=str(self.folder / "freeze.json"), WORKSHOP=str(self.folder / "studio.blend")))
+        self.enterContext(patch.object(P, "archived", return_value={"unfold": "stale loads"}))
+        self.enterContext(patch.object(P, "controller", return_value="stale controller"))
+        self.enterContext(patch.dict(P.os.environ, FILM=str(self.plan)))
+
+    def run_report(self, status):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(P.main(), status)
+        return json.loads(output.getvalue())
+
+    def test_blocked_is_nonzero_and_creates_nothing(self):
+        report = self.run_report(1)
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["shots"][0]["source"], "archive")
+        self.assertIn("stale controller", report["blockers"])
+        self.assertIn("no motion proof in joints.json", report["blockers"])
+        self.assertTrue(any("not frozen" in issue for issue in report["blockers"]))
+        self.assertEqual(list(self.folder.iterdir()), [self.plan])
+
+    def test_live_stale_loads_even_when_cad_unavailable(self):
+        (self.folder / "unfold.json").write_text(json.dumps(dict(info={}, hz=1, t=[0.], people=[[]])))
+        report = self.run_report(1)
+        self.assertEqual(report["shots"][0]["source"], "live")
+        self.assertIn("missing loads on the main wheels (record.py)", report["blockers"])
+        self.assertIn("shot runs beyond recorded samples", report["blockers"])
+
+    def test_unreadable_live_data_is_incomplete(self):
+        (self.folder / "unfold.json").write_text("{")
+        report = self.run_report(3)
+        self.assertEqual(report["status"], "incomplete")
+        self.assertTrue(any("JSONDecodeError" in error for error in report["errors"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

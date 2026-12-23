@@ -461,7 +461,7 @@ def main():
     os.makedirs(os.path.join(tree, "mk3", "out"), exist_ok=True)
     Path(tree, "mk3/out/freeze.md").write_text(text)
     with open(os.path.join(tree, "mk3/out/freeze.json"), "w") as f:
-        json.dump(dict(commit=com, steps=state, margins=factors, missing=miss, wanting=rows, files=new, verdict=verdict), f, indent=1)
+        json.dump(dict(commit=com, inputs=S["inputs"], steps=state, margins=factors, missing=miss, wanting=rows, files=new, verdict=verdict), f, indent=1)
     print("\n" + text)
     if "--copy" in a and not reasons:
         new = [f for f in new if not re.match(r"mk3/release/(parts|stl|dxf)/|.*gyra_mk3\.step", f)]      # they are in the zips
