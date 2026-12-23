@@ -59,8 +59,19 @@ class Robot:
             P.setdefault((x.name, y.name), (x, y, []))[2].append((i, j))
         for k, (x, y, ij) in P.items():
             if k in self.home and not deep: continue
-            ij = np.array(ij); y_ = pierce.Surface.__new__(pierce.Surface); y_.tri, y_.n, y_._rim = y.tri[ij[:, 1]] @ R.T + t, y.n[ij[:, 1]] @ R.T, False; z = np.arange(len(ij)); q = pierce.out(x, y_, ij[:, 0], z), pierce.out(y_, x, z, ij[:, 0]); w = max(q, key=lambda e: e[0]); o[k] = float(w[0]), None if w[1] is None else np.round(w[1], 3).tolist()
+            ij = np.array(ij); y_ = pierce.Surface.__new__(pierce.Surface); y_.tri, y_.n, y_._rim = y.tri[ij[:, 1]] @ R.T + t, y.n[ij[:, 1]] @ R.T, False; z = np.arange(len(ij)); w = max(pierce.out(x, y_, ij[:, 0], z), pierce.out(y_, x, z, ij[:, 0]), key=lambda e: e[0]); d = float(w[0])
+            if d > LIMIT and not deep: d = min(d, self.apart(x, y, R, t, np.concatenate([x.n[ij[:, 0]], -y_.n])))       # (edges that only graze something round make it look deeper than it is)
+            o[k] = d, None if w[1] is None else np.round(w[1], 3).tolist()
         return o
+
+    def apart(self, x, y, R, t, n, best=1.0):
+        """The shortest shift of y (m) that takes the two parts out of each other: what is meant by how deep they are in each other. n: normals where they cross, out of x"""
+        m = n.mean(0); L = [m, *n[np.unique(np.linspace(0, len(n) - 1, 6).astype(int))], *np.eye(3), *-np.eye(3)]; L = [v / np.linalg.norm(v) for v in L if np.linalg.norm(v) > 1e-6]; r = fcl.CollisionRequest()
+        for d in (.00025, .0005, .001, .0015, .002, .003, .004, .006, .008, .012, .016, .024):
+            for v in L:
+                y.ob.setTransform(fcl.Transform(R, t + v * d)); hit = fcl.collide(x.ob, y.ob, r, fcl.CollisionResult())
+                if not hit: y.ob.setTransform(fcl.Transform(R, t)); return d
+        y.ob.setTransform(fcl.Transform(R, t)); return best
 
 
 def check(r, robot, t0=0.0, t1=1e9):
@@ -98,11 +109,18 @@ def report(r, robot, t0=0.0, t1=1e9):
 
 
 def test():
-    """A 3 mm rod on an arm goes through a 2 mm wall and out again within one sixtieth of a second: has to be found, how fast ever; and it passes 5 mm beside a post: must not be."""
-    wrong = 0
-    for name, post, there in (("an arm at 20 rad/s through a wall", .0, True), ("the same arm 5 mm beside it", .0085, False)):
-        R = Robot.__new__(Robot); R.G, R.s = {}, {}; R.add("wall", "base", pierce.box((.3, post - .001, .05), (.302, post + .001, .1))); R.add("rod", "armF", pierce.rod(.003, 0, .4, y=0.0)); R.ready(); n = 30; q = np.linspace(-3, 3, n); P = [[0, 0, 0, math.cos(x / 2), 0, math.sin(x / 2), 0] for x in q]
-        r = dict(hz=60, t=list(range(n)), home=dict(base=[0, 0, 0], armF=[0, 0, 0]), mast=[0.0] * n, bodies=dict(base=[0, 0, 0, 1, 0, 0, 0] * n, armF=sum(P, []))); bad, looks = check(r, R); ok = bool([1 for d, *_ in bad.values() if d > LIMIT]) == there; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} {name}: {1e3 * max([d for d, *_ in bad.values()] or [0]):.2f} mm in {looks} looks, {'has to be found' if there else 'has to pass'}")
+    """What is known beforehand: a rod on an arm that goes through a wall and out again within a sixtieth of a second has to be found, however fast it is; 5 mm beside it, not. Two arms that go through each other
+    likewise, also where each of them has been looked at against the body before. A bar pressed 0.4 mm into a round one is 0.4 mm deep, not what its end is behind the round one's surface."""
+    turn = lambda q: [0, 0, 0, math.cos(q / 2), 0, math.sin(q / 2), 0]; n = 30; go, wrong = np.linspace(-3, 3, n), 0; still = [0, 0, 0, 1, 0, 0, 0] * n; rod = lambda y: pierce.rod(.003, 0, .4, y=y); post = lambda y: pierce.box((.3, y - .001, .05), (.302, y + .001, .1)); far = pierce.box((-.1, -.1, .5), (.1, .1, .51))
+    for name, parts, ways, lo, hi in (
+            ("an arm at 20 rad/s through a wall", dict(base=post(0), armF=rod(0)), dict(armF=sum(map(turn, go), [])), LIMIT, 1),
+            ("the same arm 5 mm beside it", dict(base=post(.0085), armF=rod(0)), dict(armF=sum(map(turn, go), [])), 0, .0001),
+            ("two arms through each other", dict(base=far, armF=rod(0), armR=rod(.002) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), LIMIT, 1),
+            ("two arms 2 mm beside each other", dict(base=far, armF=rod(0), armR=rod(.005) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), 0, .0001),
+            ("a bar pressed 0.4 mm into a round one", dict(base=pierce.rod(.034, -.1, .1, n=96), mast=pierce.box((-.004, -.05, .018), (.004, .05, .022))), dict(mast=-.0014), .0002, .0006)):
+        R = Robot.__new__(Robot); R.G, R.s = {}, {}; [R.add(b, b, t) for b, t in parts.items()]; R.ready(); m = ways.pop("mast", 0.0)
+        bad, looks = check(dict(hz=60, t=list(range(n)), home={b: [0, 0, 0] for b in parts}, mast=[m * i / (n - 1) for i in range(n)], bodies=dict(dict(base=still), **ways)), R); d = max([x[0] for x in bad.values()] or [0]); ok = lo <= d <= hi; wrong += not ok
+        print(f"{'ok   ' if ok else 'WRONG'} {name}: {1e3 * d:.2f} mm in {looks} looks, {f'has to be {1e3 * lo:.1f} mm or more' if hi == 1 else f'has to be {1e3 * lo:.1f} to {1e3 * hi:.1f} mm'}")
     return wrong
 
 

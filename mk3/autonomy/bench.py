@@ -10,7 +10,7 @@ scenario, 416 in all. TUNED lists the blocks that development has seen.
     python mk3/autonomy/bench.py --report mk3/out/nav_final.json --mk2 <Mk2's episodes on the same seeds, from rl/diagnose_nav.py>
     python mk3/autonomy/bench.py --only "maze" --kin --episodes 4            # kinematic surrogate, for tuning only
 """
-import argparse
+import argparse, platform
 import hashlib
 import json
 import math
@@ -52,6 +52,8 @@ def code_id():
 
 
 CODE = code_id()
+# a seed repeats to the last digit only on the same kind of processor (tools/repeattest.py), so every result says where it was made
+CPU = next((l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), platform.machine()) if os.path.exists("/proc/cpuinfo") else platform.machine()
 KERB_MM = Caps.kerb_mm                                             # what missions may cross; the worlds made of kerbs ask for more
 
 
@@ -93,7 +95,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "fall"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
-    rec = dict(scenario=scenario, code=CODE, kerb_mm=Caps.kerb_mm, ramp_rules="GYRA_NORULES" not in os.environ, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
+    rec = dict(scenario=scenario, code=CODE, cpu=CPU, kerb_mm=Caps.kerb_mm, ramp_rules="GYRA_NORULES" not in os.environ, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), shoulder=round(sim.shoulder, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
                track=track, ramp={k: round(float(v), 1) for k, v in sim.ramp.items()}, touches=len(au.touches), lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),

@@ -89,6 +89,9 @@ class Recorder:
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
         # what must never touch anything: the body between the wheels, the mast. {"belly / kerb": [first time, last time (s), deepest (m)]}; empty: it never did
         self.out["scrapes"] = {}; self._mine = m.body_rootid == m.body("base").id; self._hull = [i for i in (mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("belly", "core", "mast")) if i >= 0]
+        # everything the robot touches, itself as well, at every physics step, not only at the moments that are kept: {"armF / kerb": [first time, last time (s), deepest (m)]}.
+        # Tyres, pads and rollers give way, there it is how far; what is hard may not be deeper than what the film allows (film/filmspec.py, fit)
+        self.out["touch"] = {}; self._name = [m.geom(i).name or m.body(m.geom_bodyid[i]).name or f"geom{i}" for i in range(m.ngeom)]
         # how hard each main wheel is pressed onto whatever it stands on: {"wheelL": [time (s) and N of the largest load below 100 Hz, N of the largest at any physics step]}
         self.out["press"] = {"wheelL": [0.0, 0.0, 0.0], "wheelR": [0.0, 0.0, 0.0]}; self._load = np.zeros(2); self._at = self.t0; self._tyre = np.full(m.ngeom, -1)
         for i, (w, c) in enumerate((("wheelL", "capL"), ("wheelR", "capR"))):
@@ -131,6 +134,9 @@ class Recorder:
                 x, y = G[j][::-1] if hull[j, 1] else G[j]
                 if self._mine[m.geom_bodyid[y]]: continue
                 k = f"{m.geom(x).name} / {m.geom(y).name}"; q = self.out["scrapes"].setdefault(k, [round(d.time - self.t0, 3), 0.0, 0.0]); q[1] = round(d.time - self.t0, 3); q[2] = round(max(q[2], -float(e.contact.dist[j])), 5)
+            for j in np.flatnonzero(self._mine[m.geom_bodyid[G]].any(1) & (e.contact.dist < 0)):
+                x, y = G[j] if self._mine[m.geom_bodyid[G[j, 0]]] else G[j][::-1]; now = round(d.time - self.t0, 3)
+                q = self.out["touch"].setdefault(f"{self._name[x]} / {self._name[y]}", [now, now, 0.0]); q[1] = now; q[2] = round(max(q[2], -float(e.contact.dist[j])), 5)
         now, f = np.zeros(2), np.zeros(6)
         for j in np.flatnonzero((self._tyre[e.contact.geom] >= 0).any(1)) if e.ncon else ():
             x, y = e.contact.geom[j] if self._tyre[e.contact.geom[j, 0]] >= 0 else e.contact.geom[j][::-1]

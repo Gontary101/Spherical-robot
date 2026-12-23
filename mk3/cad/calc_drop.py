@@ -34,6 +34,7 @@ R_DISC, SLIT = 4.5, 0.1
 LAST, FINER = 2.0, 1.2                                              # mm, elements at the deck's outer screws on the plate that carries the arm, as in calc_plate.py; and for the check with a finer mesh
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
 COVER = dict(n=12, pcd=115.2, As=3.39, y=53.0)                      # front cover on the housing: 12 x M2.5 x 12, measured in the maker's STEP file; the maker states neither their grade nor the alloy
+NUT = 5.4, 7.9                                                      # mm, hole in the sheet and head of a press nut M4 (PEM CLS-M4)
 LENGTH = 0.10                                                       # mm left between axle and frame, at worst: shims in steps of 0.1 (+-0.05), as much again for the two measurements
 WARM, HALF = 50.0, B.YP                                           # K, drives at their limit on a long stair while the frame is cold; mm, half the length between the plates
 SY_CAST = 140.0                                                    # MPa, housing taken as the weakest usual die-cast aluminium (EN AC-46000: 140)
@@ -657,7 +658,7 @@ class Report:
         print(f"   {text}    SF {sf:.2f} (needs {need}){'' if sf >= need else '   LOW'}{more}")
 
     def screws(self, W, cases, need):
-        """Pull and shear in the screws between plates and sheets."""
+        """Pull and shear in the screws between plates and sheets, and what they do to the sheets: since the ends stand off, flanges and screws carry all of it. Friction is not counted as a help."""
         fr, X, p4, out = self.fr, self.fr.X, C.preload(4, "8.8"), []
         for n, j in fr.scr:
             pl = fr.el["plate_L" if j.seat[1] > 0 else "plate_R"]
@@ -668,6 +669,12 @@ class Report:
         for what, k, allow, name in (("pull", 1, p4, f"the preload of {p4:.0f} N"), ("across", 2, 370 * 8.78, "yield of the shank in shear, 3249 N")):
             n = max(out, key=lambda t: t[k].max())
             self.line(f"M4 8.8 of the sheets, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {name}", allow / max(n[k].max(), 1e-9), need)
+        for sheet, t in (("pan", B.TP), ("deck", B.TD)):
+            own, y = [q for q in out if q[0].startswith(sheet)], C.SY["al5052"]
+            for what, k, allow, name in (("across on the wall of the press nut's hole", 2, NUT[0] * t * y, f"{NUT[0]} x {t:g} mm at the yield of the sheet"),
+                                         ("pull of the press nut through the sheet", 1, min(math.pi / 4 * (NUT[1] ** 2 - NUT[0] ** 2), math.pi * NUT[1] * t / 3 ** .5) * y, "yield under its head and round it")):
+                n = max(own, key=lambda q: q[k].max())
+                self.line(f"{sheet}, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {allow:.0f} N, {name}", allow / max(n[k].max(), 1e-9), need)
         slip = np.array([t[2] - C.MU * np.clip(p4 - np.clip(t[1], 0, None), 0, None) for t in out]).max(1)
         print(f"      friction is passed in {int((slip > 0).sum())} of {len(out)} screws for some milliseconds: check them after such a drop")
 

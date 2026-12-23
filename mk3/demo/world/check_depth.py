@@ -21,13 +21,14 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bl  # noqa: E402
 
-NEW = r"trace_|hung_jacket|undergrowth|ivy_terrace|terrace_wall|rampwall|south_wall|stair_cheek|car\d|stall\d_cloth|cone[13]$|stall\d_pumpkins"
+NEW = r"trace_|hung_jacket|undergrowth|ivy_terrace|terrace_wall|rampwall|south_wall|stair_cheek|car\d|stall\d_cloth|cone[13]$|stall\d_pumpkins|weed_packed|weed_rim|zebra_kerbs"
 SOFT = re.compile(r"plant\d|weed|fallen_leaves|fly_|undergrowth|ivy_|tree\d|lit_|cigarette|planter_bed|prop_leaves|park_tree")
 ROOMS = re.compile(r"lobby_shell|main_building|house|passage_inside|earth|far_")
 # first thing, second thing ("object" or "object[material]", regular expressions), limit in mm, reason
 PURPOSE = [
     (r"(wall\d?|cheek\d)\[wall_old_j", r"(wall\d?|cheek\d)\[(wall_old_|coping|wholly)", 99, "mortar: the stones are bedded in it"),
     (r"wall_joints|trace_joints|stairs_mortar", r"wall|cheek|stairs|joints|kerb|setts|square_|pavement_", 45, "mortar of the wide joints, it grips round the stones"),
+    (r"zebra_kerbs", r"kerb_joints|pavement_bed|earth|zebra_kerbs", 99, "stones and sand of the lowered kerbs, laid in their bed"),
     (r"weed_rim", r"wall|cheek|stairs|joints", 45, "earth packed against the foot of the wall"),
     (r"weed\d+\[", r"wall|cheek|joints", 45, "a weed that grows out of the joint between wall and ground; its leaves give way"),
     (r"undergrowth", r"park_wall\[(lawn|earth|soil)|park_ground|earth", 99, "bushes, rooted in the soil"),

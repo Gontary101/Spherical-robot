@@ -440,6 +440,8 @@ class Sim:
         ok &= dist > 0.1
         dist = dist + r.normal(0, 0.02, n)
         ok &= r.random(n) > 0.02
+        if f.get("mirror"):
+            self._mirror(f["mirror"], o, D @ R.T, dist, ok)
         if f["lidar_spurious"] > 0:
             sp = r.random(n) < f["lidar_spurious"]
             dist[sp], ok[sp] = r.uniform(0.3, 3.0, sp.sum()), True
@@ -447,6 +449,27 @@ class Sim:
             a0, wd = f["lidar_sector"]
             ok &= np.abs((az - a0 + np.pi) % (2 * np.pi) - np.pi) >= wd / 2
         return D[ok] * dist[ok, None] + [0, 0, up]
+
+    def _mirror(self, q, o, D, dist, ok):
+        """Water or polish on level ground (z = 0): `share` of the rays that end there go on from it as from a mirror and come back from what they meet,
+        so the point lies below the floor, as deep as that is high. The others: back from the floor, or (`rest` False) not at all, as on still water.
+        q: box (x, y, half, half) or None = everywhere; share; rest; ceiling (m) or None = the sky, which returns nothing. The robot itself is seen in it too."""
+        P = o + D * dist[:, None]
+        on = ok & (np.abs(P[:, 2]) < 0.08) & (D[:, 2] < -0.02)
+        if q["box"] is not None:
+            on &= (np.abs(P[:, 0] - q["box"][0]) < q["box"][2]) & (np.abs(P[:, 1] - q["box"][1]) < q["box"][3])
+        go = on & (self.rng.random(len(D)) < q["share"])
+        if not q["rest"]:
+            ok[on & ~go] = False
+        g = np.zeros(1, np.int32)
+        for k in np.flatnonzero(go):
+            t = -o[2] / D[k, 2]
+            d = D[k] * [1, 1, -1]
+            m = mujoco.mj_ray(self.r.m, self.r.d, np.array([*(o + D[k] * t)[:2], 0.004]), d, np.array([1, 1, 0, 0, 0, 0], np.uint8), 1, -1, g)
+            top = q["ceiling"] / d[2] if q["ceiling"] else np.inf
+            m = min(m if m >= 0 else np.inf, top)
+            ok[k] = t + m < 25.0
+            dist[k] = min(t + m, 99.0) + self.rng.normal(0, 0.02)
 
     def depth(self, front):
         """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.28 - 3 m, in the body frame. Errors: see Glass."""
@@ -465,6 +488,9 @@ class Sim:
         o = np.array([sg * CAM_X, CAM_Y, CAM_Z])
         s = self.s
         dist, ok = self._cast(s["pos"] + s["R"] @ o, D @ s["R"].T, n, 6.0, self.r.bid["base"])      # (its glass is flush with the hull, whose shape for contacts is coarser)
+        if f.get("mirror") and not f["mirror"].get("camera", True):          # still water: the camera has nothing to match on
+            P, b = s["pos"] + s["R"] @ o + D @ s["R"].T * dist[:, None], f["mirror"]["box"] or (0, 0, 99, 99)
+            ok &= ~((np.abs(P[:, 2]) < 0.03) & (np.abs(P[:, 0] - b[0]) < b[2]) & (np.abs(P[:, 1] - b[1]) < b[3]))
         z, ok = self.glass(front, np.where(ok, dist / L, 9.0), D @ s["R"].T * L[:, None], s)
         return D[ok] * (z * L)[ok, None] + o
 
