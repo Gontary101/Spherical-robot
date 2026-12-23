@@ -150,6 +150,10 @@ extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 
 
 The numerical examples above predate the change of flange, fastener circle and root. Keep the tests but measure the forces and strains again. In particular, keep the 18 through-arch holes on **233.5 mm radius**. The square tube stays centred at 236.5. Using its centre for the holes opens the nut pockets into the flexible web. Inspect the printed ligaments and pocket floors, and check radial runout with the ring assembled. Test the arch wall, nut retention and polymer creep under sustained preload before relying on these joints.
 
+On each side keep the nine lower nut seats at r 234 mm. Each flat land has a radius of 4.3 mm and blends into the web with R1.3. The thinnest nominal pocket floor there is 1.0 mm. Inspect sectioned samples before applying preload.
+
+Under the lip the light line occupies radii 283 to 285 mm. Its outer face and the inside face of the preformed carbon arc share a nominal radius of 285 mm. Allow 0.1 mm axially for mounting tape on the arc. Verify actual laminate, silicone and tape thicknesses together, including runout. Leave the PA12 intact at the ends of the arc. A recessed strip failed the refined landing calculation. See the [redesign study](../handoff/redesign.md).
+
 ### Machined deck
 
 Do not use the former sheet-metal drawing for this candidate. Mill the channel from stress-relieved 7075-T651 plate. Require certified minima of 430 MPa yield and 490 MPa tensile for the relevant stock thickness and directions. Check through-thickness properties and corrosion protection. Rough both faces in stages and measure flatness and rail spacing unclamped before finishing. The 300 × 120 mm channel has a 4 mm web, 7 mm rails, inside R4, outside R7. Keep the IMU datum and four windows.
@@ -178,5 +182,5 @@ After a fall from higher up, or tumbled or switched off from more than 0.06 m, o
 
 **A segment of the shell:** saw it out along its seams, clean the laps, bond a new one in.
 
-**A segment of the printed rim:** wheel off, plug of the light line apart in the bowl, light line and carbon strip out of the groove together. Then the segment's own screws. The belt panel stays on. New mounting
+**A segment of the printed rim:** wheel off, plug of the light line apart in the bowl, peel the light line and carbon arc together from under the lip. Then the segment's own screws. The belt panel stays on. New mounting
 tape under the strip afterwards.
