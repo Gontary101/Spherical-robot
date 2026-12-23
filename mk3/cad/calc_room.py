@@ -13,7 +13,6 @@ import math
 import multiprocessing
 import os
 import sys
-import tempfile
 from unittest import mock
 
 import numpy as np
@@ -48,14 +47,11 @@ class Frame:
 
     def __init__(self):
         import calc_drop as D
-        shapes, _, parts = D.pieces()
         with mock.patch.dict(D.B.CARGO, {k: 0.0 for k in D.B.CARGO}):       # empty: the higher drop
-            self.G = D.inertia(parts, True)
-        with tempfile.TemporaryDirectory(prefix="room_") as tmp:
-            X, T, own = D.mesh(shapes, tmp)
-        T, names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
-        el = {n: T[own == k] for k, n in enumerate(names)}
-        el["cross"] = T[np.isin(own, [k for k, n in enumerate(names) if n in ("belly_pan", "deck")])]
+            F = D.Frame()
+        X, self.G, el = F.X, F.G, dict(F.el)
+        T = np.vstack(list(el.values()))
+        el["cross"] = np.vstack([el["belly_pan"], el["deck"]])
         self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
         nu = D.NU
         C_ = np.zeros((6, 6))

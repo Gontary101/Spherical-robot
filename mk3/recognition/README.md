@@ -261,7 +261,7 @@ A ball of 22 cm lies somewhere in the quarter. The robot looks round at the stai
 | seed | with names: result | time | nearest to the ball | without names: the same round |
 |---|---|---|---|---|
 | 0 | not found: a place it took for a ball was not reached in 45 s, then three times "everything around it is closed" | 193 s, not back | 17.1 m | @@W0@@ |
-| 1 | **false ball** reported at a flower tub of the café | 107 s | 19.2 m | @@W1@@ |
+| 1 | **false ball** reported beside a flower tub of the café | 107 s | 19.2 m | @@W1@@ |
 | 2 | **false ball** reported without having reached it | 105 s | 20.0 m | @@W2@@ |
 | 3 | **false ball** reported between the café tables | 64 s | 36.8 m | @@W3@@ |
 | 4 | found, 0.06 m off | 24 s | 1.1 m | @@W4@@ |

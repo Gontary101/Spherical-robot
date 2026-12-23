@@ -159,7 +159,7 @@ class Actors(BF.Actors):
             v = bmesh.ops.create_cube(b, size=1)["verts"]
             for q in v: q.co = [a[2 * i] if q.co[i] < 0 else a[2 * i + 1] for i in range(3)]
             bmesh.ops.bevel(b, geom=list({e for q in v for e in q.link_edges}), offset=.0008, segments=2, affect="EDGES", profile=.5)
-        m = bpy.data.meshes.new("stand"); b.to_mesh(m); b.free(); m.materials.append(RM.material("battery", "stand")); o = bpy.data.objects.new("stand", m); self.col.objects.link(o); p, q = R["B"]["base"][0][:3], R["B"]["base"][0][3:7]; o.location = p; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = q; self.parts["stand"] = o; self.meta["stand"] = dict(self.meta["plate_L"], body="stand", look="battery")
+        m = bpy.data.meshes.new("stand"); b.to_mesh(m); b.free(); RM.LOOK["stand"] = dict(c=(.011, .011, .0115), m=0, r=.78, grain=(.0003, .00001), spec=.22); m.materials.append(RM.material("stand", "stand")); o = bpy.data.objects.new("stand", m); self.col.objects.link(o); p, q = R["B"]["base"][0][:3], R["B"]["base"][0][3:7]; o.location = p; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = q; self.parts["stand"] = o; self.meta["stand"] = dict(self.meta["plate_L"], body="stand", look="battery")
         P = [(J[n][6], np.array(J[n][7]), self.meta[n]["body"]) for n in self.parts if n in J and J[n][6]] + [(J[n][6], np.array(J[n][7]), J[n][1]) for n in {k.split("#")[0] for k in self.parts} if n in J and n not in self.parts and J[n][6]]; far = []
         for k in range(0, len(R["t"]), 8):
             c = np.zeros(3); u = np.array(R["B"]["base"][0][3:7]) * [1, -1, -1, -1]
@@ -272,6 +272,8 @@ class Actors(BF.Actors):
         for e, v, x in self.glow: e.default_value = v * float(FS.val(x, u))
         for i, l in enumerate(self.s.get("lamps", [])):          # "dim": keys 0 .. 1, a hand on the dimmer of the lamp
             if "dim" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.energy = l["power"] * float(FS.val(l["dim"], u))
+        for n, v in self.s["show"].get("house", {}).items():     # a net before one of the workshop's own lights, out of the picture: share of its light that comes through
+            d = bpy.data.objects[n].data; d["full"] = d.get("full", d.energy); d.energy = d["full"] * float(FS.val(v, u))
         if k == 0:
             for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
                 if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
