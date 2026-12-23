@@ -38,7 +38,7 @@ PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 3 mm", price=29.0),
-    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut, bevel 1.5 x 45 where it ends on the sheet; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="ends 0.5 mm short of the sheet towards the plate", price=2.0),
+    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut, bevel 1.5 x 45 where it ends on the sheet; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="filed flush with the pan towards the plate after bonding, then both edges broken 0.5 mm", price=2.0),
     "end_shim": dict(material="stainless foil 1.4310, 0.05 to 0.5 mm, assortment", process="cut with shears", finish="none", price=0.6,
                      fit="chosen at assembly with a feeler gauge, both halves screwed: gap left between shim and sheet 0 to 0.05 mm; it goes in by hand, never pushes the plate away"),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
@@ -229,7 +229,7 @@ RELIEF = {"pan": 2.0, "deck": 3.0}       # radius
 # Ends of pan and deck beyond their flanges: a bearing, not a gap that happens. When the wheel's edge lands on the rim, only the sheet in its own plane can take the push of the plate; on the flange it is a lever
 # that opens the bend (calc_drop.py). Cut OFF short of the plate; a shim chosen at assembly and bonded to the plate fills that up to FIT, smallest and largest gap in the calculation. Assembly asks for half of it.
 OFF, FIT = 0.3, (0.0, 0.10)
-BROKEN = {"pan": 0.3, "deck": 0.5}       # edges of these ends, both sides: so the force enters near the middle of the thickness
+BROKEN = {"pan": 0.5, "deck": 0.5}       # edges of these ends, both sides: so the force enters near the middle of the thickness
 EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards; radius of the inner corner
 
 
@@ -274,25 +274,36 @@ STRIP, STRIP_R = (124.0, 2.0, 32.0), 7.0                        # x, thickness, 
 
 def end_strips():
     """Bonded under the ends of the pan: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with 1 kN (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a
-    wedge and peel. Round and bevelled where they end on the sheet: a square step there collects stress in sheet and glue. 0.5 mm short of the plate: the pan bears on
-    it, not they. The deck, 3 mm thick, needs none."""
+    wedge and peel. Round and bevelled where they end on the sheet: a square step there collects stress in sheet and glue. Filed flush with the pan towards the
+    plate: both bear on it, 3.5 mm thick. The deck, 3 mm thick, needs none."""
     (a, t, y), b, z, end, r = STRIP, X_END["pan"], BEND["pan"][2], FLANGE["pan"], STRIP_R
     y1 = YP - sum(BEND["pan"][:2]) - 2
     s = fuse(box(a + r, b, y, y1, z - t, z), box(a, b, y + r, y1 - r, z - t, z), *[cyl(r, (a + r, v, z - t), (a + r, v, z)) for v in (y + r, y1 - r)])
     s = solid(s.clean())
     e = [q for q in s.Edges() if q.BoundingBox().zmax < z - t + .01 and q.BoundingBox().xmin < b - 1]
-    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + RELIEF["pan"], b, y1 - 3, YP - .5, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
+    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + RELIEF["pan"], b, y1 - 3, YP - OFF, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
     s = solid(s.clean())
     r = s.mirror("XZ")
     return s, c2(s), r, c2(r)
+
+
+def shim_at(n):
+    """|x| of a shim's ends: beside the relief and 2 mm before the free corner of the sheet, which would be crushed."""
+    return FLANGE[n] + 2 * RELIEF[n] + .5, X_END[n] - 2.0
+
+
+def edge(n):
+    """z of the edge that bears: at the pan sheet and strip, filed flush."""
+    t, z = BEND[n][0], BEND[n][2]
+    return z - (STRIP[1] if n == "pan" else 0.0), z + t
 
 
 def end_shims():
     """{name: shape} between the plates and the ends of pan and deck, on the plates."""
     out = {}
     for n in ("pan", "deck"):
-        t, z = BEND[n][0], BEND[n][2]
-        s = box(FLANGE[n] + 2 * RELIEF[n], X_END[n], YP - OFF, YP, z - 1, z + t + 1)
+        a, z = edge(n)
+        s = box(*shim_at(n), YP - OFF, YP, a - .8, z + .8)
         out |= {f"{n}_{q}": f for q, f in zip(("FL", "RR", "FR", "RL"), (s, c2(s), s.mirror("XZ"), c2(s.mirror("XZ"))))}
     return out
 

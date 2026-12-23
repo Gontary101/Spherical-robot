@@ -228,9 +228,15 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
     measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
   - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
   - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
-- **Ends of pan and deck**: beyond the last screw the flange ends in a round relief (radius 2.5 and 3.5 mm, down to the bend line), and only the flat end of the sheet goes on to the plate. It takes the push of the plate,
-  1 to 1.5 kN when the wheel's edge lands on the rim: no lever there, no sharp corner. The pan, 1.5 mm, has a 2 mm strip bonded under each end; the strip stays 2 mm clear of the bend, because over it the bond would
-  end in a wedge and peel. Two screws side by side hold the plate against that lever. Narrow notches with the strip running under the bend failed in calc_drop.py.
+- **Ends of pan and deck** (8 places) bear on their own plate. Beyond the flange, which ends in a round relief (radius 2 and 3 mm, down to the bend line), the flat sheet goes on for 7.5 mm (pan) and 9.5 mm (deck). When the
+  wheel's edge lands on the rim it takes the push of the plate in its own plane; without it the plate turns on the flange's end and opens the bend (calculated: 0.24 to 0.41 of 1.15).
+  - Fit: gap 0 to 0.05 mm when built; calculated with 0 and with 0.10 mm. The sheet is cut 0.3 mm short of the plate, the bend may be 0.2 mm off, and a shim (`end_shim`) chosen on the finished frame takes up what is left.
+  - Before bending break both edges of these ends with a file, 0.3 mm at the pan and 0.5 mm at the deck: then the force enters near the middle of the thickness and not at an edge.
+  - Shims last, on the frame with both halves screwed to their torque, axle in, drawers out, frame standing free on its lower edges. Feeler gauge from the open end between sheet and plate, pan from below, deck from the drawer's room:
+    find the thickest blade that goes in by hand, cut a shim 5 mm high of that thickness and as long as the end, put it in with one drop of structural acrylic on the plate's side.
+  - Check: a blade of 0.05 mm must not go in between shim and sheet, anywhere along the end. The shim must never have to be pushed in: too thick it bends the plate towards the wheel. Write the eight thicknesses down; look again
+    with the same blade after the drop test.
+  - The pan, 1.5 mm, has a 2 mm strip bonded under each end. It stays 2 mm clear of the bend, because over it the bond would end in a wedge and peel, and 0.5 mm clear of the plate: the pan bears, not the strip.
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - The plate that carries an arm is judged on the whole frame, where pan and deck give, for both arms (calc_drop.py). calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside the

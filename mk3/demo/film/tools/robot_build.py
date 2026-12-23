@@ -397,7 +397,7 @@ def schedule(B, free=False):
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
             c = c + 1 if not moving and c < 3 * len(ROUND) else 0; i += (1 if moving else 2) * (c == 0)
             if i >= len(DELAY): break
-        if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1])); w = 0
+        if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1], bad)); w = 0
         if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, first in the way {best[1]}, last {bad}", flush=True)
         return w
 
@@ -426,33 +426,41 @@ def schedule(B, free=False):
                 lines.clear(); fly(g, u, dict(how="slide", dir=d), h["t"] + w * h["T"], c); seat.clear(); bad = None if free else clash(g); best = best or (dict(P[g]), bad)
                 if g in WATCH: print(f"    {g} at {w} of its host's way, along {d}, way {c}: {bad}")
                 if not bad: break
-            if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1])); talk and print(f"  {g} on {n}: NOT FREE, first in the way {best[1]}, last {bad}", flush=True)
+            if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1], bad)); talk and print(f"  {g} on {n}: NOT FREE, first in the way {best[1]}, last {bad}", flush=True)
             if W: W.put(g)
     step = {True: ((.1, .13), (.045, .07), (0, .035)), False: ((.1, .06), (.045, .035), (0, .02))}; after = {}; sub = []; done = 0
     for s_ in B.soft:
         for c, g in (list(s_), list(s_)[::-1]) if len(s_) == 2 else ():      # a cable goes before what holds it
             if c in B.wire: after.setdefault(g, []).append(c)
 
-    def apart_(u, t0):
-        """All of unit u, from the moment t0 on -> when it is done"""
+    def waits(n, before):
+        """Unit in whose neighbourhood a piece finds no way, and that comes apart later: then the piece and the rest of its unit wait for it."""
+        b = stuck[-1][2] if stuck and stuck[-1][0] == n else None; v = P.get(b[1].rstrip("~"), {}) if b else {}; i = next((i for i in range(k + 1, len(sub)) if "t" not in v and sub[i][0] == v.get("in")), None)
+        if i is None or v["in"] == before["in"] or (n, v["in"]) in late: return None
+        late[n, v["in"]] = 1; stuck.pop(); P[n].clear(); P[n].update(before); return i
+
+    def apart_(u, t0, start=0):
+        """All of unit u, from the moment t0 on, or what is left of it -> when it is done"""
         nonlocal done
         clock = dict(L=t0, R=t0); last = None
-        for n, m in B.items(u):
+        for no, (n, m) in enumerate(B.items(u)):
+            if no < start: continue
             M = members(n) if B.Q.get(n) else [n] + stuckon.get(n, []); y0, y1 = min(B.tri[q][..., 1].min() for q in M), max(B.tri[q][..., 1].max() for q in M); S = "LR" if u != "robot" or y0 < -.02 and y1 > .02 else "L" if y1 > .02 else "R"
             kind = (m["how"], m.get("step"), tuple(np.round(m["dir"], 3)), S) if m["how"] != "slide" else (m["what"], S); same = last and last[0] == kind; t = last[1] if same else max(clock[k] for k in S)      # screws of one step go together
             t = max([t] + [P[c]["t"] + P[c]["T"] for q in M for c in after.get(q, []) if "t" in P[c] and c not in M]); seat.clear(); lines.clear(); done += 1
-            if B.Q.get(n): w = unit(n, u, m, t); sub.append((n, U[n]["t"] + .45 * U[n]["T"], NEXT * len(sub) if u == "robot" else 0)); size = 1
+            if B.Q.get(n): w = unit(n, u, m, t); sub.append((n, U[n]["t"] + .45 * U[n]["T"], NEXT * len(sub) if u == "robot" else 0, 0)); size = 1
             else:
-                w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: clash(n), t); size = B.rad[n]
+                before = dict(P[n], **{"in": u}); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: clash(n), t); size = B.rad[n]
+                if u != "robot" and (i := waits(n, before)) is not None: sub.insert(i + 1, (u, 0, 0, no)); talk and print(f"  {n} and the rest of {u} wait for {sub[i][0]}", flush=True); break
                 if W: W.put(n)
                 pads(n, u)
             last = (kind, t); g = next(x for a, x in step[u == "robot"] if size >= a)
             for k in S: clock[k] = max(clock[k], t + g + min(w, .1) * (not same))
             if done % 50 == 0: print(f" {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
         return max(clock.values())
-    T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
-    while k < len(sub): n, t, x = sub[k]; apart_(n, max(T1 - OVER + x, t)); k += 1
-    plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b in stuck)); return plan
+    k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
+    while k < len(sub): n, t, x, no = sub[k]; seat.clear(); lines.clear(); apart_(n, max(T1 - OVER + x, t, *(P[q]["t"] for q, _ in B.items(n)[:no] if "t" in P.get(q, {}))), no); k += 1
+    plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return plan
 
 
 # ------------------------------------------------------------------------------------------------- the proof
