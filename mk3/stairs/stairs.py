@@ -1,3 +1,4 @@
+# OLD, DO NOT USE: wrong centre of mass, its numbers are not valid. The present state is in next/ (not proven either), see ../handoff/stairs.md
 """
 Stairs up, rest to rest: on every tread the robot stands still in the notch (both tyres against the riser, both tips down), then crosses one nosing in one go.
 

@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 """result33.py folder: tables of the one proof (proof33.sh), ready for handoff/stairs.md. Every climb begun counts, nothing is left out."""
 import sys,os,re,numpy as np; from cl import judge,why,LIM; from byc import mass
 D=sys.argv[1]; S=[q for q in ('p1','p2','p3','p4','n','ht','hc','j') if os.path.exists('%s/%s.npy'%(D,q))]; A={q:np.load('%s/%s.npy'%(D,q)) for q in S}

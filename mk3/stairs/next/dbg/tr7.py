@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 "tr7.py seed[:high] ...: every way back: what the crossing before it was like, from 1.2 s before the turn"
 import sys; import os
 from roll_p import *

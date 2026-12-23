@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 """Fast rollouts: MuJoCo stepped from compiled code. One Sim per stair geometry; masses, friction, start are changed in place."""
 import sys,os,re,math,ctypes,glob
 HERE=os.path.dirname(os.path.abspath(__file__)); MK=os.path.join(HERE,'mk3') if os.path.isdir(os.path.join(HERE,'mk3')) else os.path.dirname(os.path.dirname(HERE))

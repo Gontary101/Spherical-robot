@@ -98,7 +98,7 @@ Last cause: it arrives in the notch at .43 m/s, and the notch does not hold that
 
 So the rate alone is no alarm: 151 of 156 such lifts went well. All three together leave 15 false alarms in 1,403 lifts. **This line was drawn after looking at these very climbs: a hint, not a result.** A false stop costs something too (section "Go / no-go"; measured with the wrong centre of mass).
 **To try first:** do not lift the arm while that sum is above the line; keep both arms down and let the nose come back. And at the second try change something: in 33901 and 33081 the arm lifted even earlier than at the first. New seeds from 36000; everything below 35400 has been seen.
-The speed scale is not the cause: it was +.6 % in 33901, and 56 of the 201 climbs compared here had 2 % or more either way.
+The error of the wheels' distance makes it likelier but is not needed for it: +2.1 to +3.0 % in four of the five climbs known to stall (33286, 33081, 30169, 30387), only +.6 % in 33901. And 32 of the 200 climbs of p1 and n had +2 % or more; one of them (33081) failed.
 
 ## Two larger stairs, written down BEFORE the start
 23 Dec 14:43 UTC, asked for by the coordinator, to be run after the proof with the same frozen code; nothing tuned for these sizes, the result is published as it is. Command: `bash geo35.sh <folder> 2`.

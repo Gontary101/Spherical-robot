@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 """byc.py files.npy ...: the climbs of cl.py / dbg/hold.py by total mass, and every climb above the limit along an arm at its root: tip, step, moment, friction, mass"""
 import sys,numpy as np; from cl import judge,why; W600=600/570
 def mass(sd,load):

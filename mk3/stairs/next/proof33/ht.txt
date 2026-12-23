@@ -1,0 +1,40 @@
+34000 asked step 6, in the notch       | stands after 2.7 s, +11 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  483 tip  317 wheel  229 body 0.0 over 0.12 | mu 0.88 load 2 
+34001 refused at the bottom, mu 0.61
+34002 asked step 1, in the notch       | stands after 2.1 s, +175 mm along, moves 21 mm while it waits | ok  7+0.00 ways back 0 | tread  374 tip  302 wheel  180 body 0.0 over 0.03 | mu 0.75 load 0 
+34003 asked step 4, in the notch       | stands after 1.4 s, +20 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  343 tip  318 wheel  196 body 0.0 over 0.02 | mu 0.77 load 4 
+34004 refused at the bottom, mu 0.66
+34005 asked step 6, in the notch       | stands after 2.4 s, +49 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  468 tip  321 wheel  243 body 0.0 over 0.05 | mu 0.78 load 4 
+34006 asked step 4, in the notch       | stands after 0.4 s, +3 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  447 tip  302 wheel  284 body 0.0 over 0.05 | mu 0.83 load 2 
+34007 asked step 4, in the notch       | stands after 1.5 s, +3 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  499 tip  329 wheel  229 body 0.0 over 0.08 | mu 0.90 load 4 
+34008 asked step 4, in the notch       | stands after 2.1 s, +52 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 2 | tread  357 tip  323 wheel  284 body 0.0 over 0.02 | mu 0.81 load 4 
+34009 asked step 1, in the notch       | stands after 1.3 s, +11 mm along, moves 1 mm while it waits | ok  7+0.00 ways back 1 | tread  469 tip  342 wheel  239 body 0.0 over 0.03 | mu 0.84 load 2 
+34010 refused at the bottom, mu 0.67
+34011 asked step 2, in the notch       | stands after 0.6 s, +14 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  361 tip  312 wheel  262 body 0.0 over 0.01 | mu 0.77 load 2 
+34012 refused at the bottom, mu 0.60
+34013 asked step 1, in the notch       | stands after 1.9 s, +122 mm along, moves 43 mm while it waits | ok  7+0.00 ways back 0 | tread  879 tip  302 wheel  211 body 0.0 over 0.04 | mu 0.70 load 2 
+34014 asked step 1, in the notch       | stands after 1.3 s, +80 mm along, moves 24 mm while it waits | ok  7+0.00 ways back 0 | tread  372 tip  321 wheel  222 body 0.0 over 0.04 | mu 0.79 load 4 
+34015 asked step 7, in the notch       | stands after 1.0 s, +4 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  332 tip  305 wheel  184 body 0.0 over 0.02 | mu 0.72 load 2 
+34016 asked step 3, in the notch       | stands after 2.2 s, +28 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 1 | tread  374 tip  295 wheel  172 body 0.0 over 0.02 | mu 0.73 load 0 
+34017 asked step 5, in the notch       | stands after 2.0 s, +3 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 1 | tread  524 tip  310 wheel  281 body 0.0 over 0.09 | mu 0.84 load 2 
+34018 refused at the bottom, mu 0.63
+34019 asked step 1, in the notch       | stands after 0.0 s, -0 mm along, moves 1 mm while it waits | ok  7+0.00 ways back 1 | tread  485 tip  288 wheel  195 body 0.0 over 0.04 | mu 0.82 load 0 
+34020 asked step 3, in the notch       | stands after 1.2 s, +4 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 1 | tread  515 tip  327 wheel  249 body 0.0 over 0.03 | mu 0.89 load 4 
+34021 asked step 5, in the notch       | stands after 1.3 s, +10 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  400 tip  294 wheel  204 body 0.0 over 0.05 | mu 0.78 load 0 
+34022 asked step 1, in the notch       | stands after 1.4 s, +57 mm along, moves 39 mm while it waits | ok  7+0.00 ways back 3 | tread  545 tip  324 wheel  281 body 0.0 over 0.04 | mu 0.80 load 4 
+34023 asked step 5, crossing           | stands after 2.5 s, +277 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 1 | tread  478 tip  296 wheel  168 body 0.0 over 0.03 | mu 0.73 load 0 
+34024 refused at the bottom, mu 0.64
+34025 refused at the bottom, mu 0.61
+34026 asked step 1, in the notch       | stands after 0.7 s, +77 mm along, moves 22 mm while it waits | ok  7+0.00 ways back 1 | tread  525 tip  304 wheel  208 body 0.0 over 0.04 | mu 0.65 load 4 
+34027 asked step 3, in the notch       | stands after 1.2 s, +20 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  456 tip  310 wheel  276 body 0.0 over 0.01 | mu 0.82 load 2 
+34028 asked step 6, in the notch       | stands after 1.9 s, +32 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  362 tip  313 wheel  249 body 0.0 over 0.14 | mu 0.88 load 2 
+34029 asked step 7, in the notch       | stands after 0.6 s, +5 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  330 tip  305 wheel  194 body 0.0 over 0.01 | mu 0.81 load 0 
+34030 asked step 5, in the notch       | stands after 0.3 s, -0 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 1 | tread  358 tip  301 wheel  212 body 0.0 over 0.03 | mu 0.82 load 0 
+34031 refused at the bottom, mu 0.62
+34032 asked step 1, in the notch       | stands after 2.4 s, +54 mm along, moves 19 mm while it waits | ok  7+0.00 ways back 0 | tread  750 tip  306 wheel  245 body 0.0 over 0.06 | mu 0.81 load 4 
+34033 asked step 3, in the notch       | stands after 0.4 s, +3 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  396 tip  306 wheel  179 body 0.0 over 0.05 | mu 0.69 load 4 
+34034 asked step 4, in the notch       | stands after 1.7 s, -1 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  384 tip  293 wheel  225 body 0.0 over 0.03 | mu 0.76 load 0 
+34035 asked step 5, in the notch       | stands after 2.8 s, +37 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  370 tip  293 wheel  205 body 0.0 over 0.02 | mu 0.71 load 0 
+34036 asked step 5, in the notch       | stands after 0.9 s, +0 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  400 tip  331 wheel  269 body 0.0 over 0.08 | mu 0.77 load 0 
+34037 asked step 1, in the notch       | stands after 2.4 s, -3 mm along, moves 1 mm while it waits | ok  7+0.00 ways back 0 | tread  621 tip  318 wheel  225 body 0.0 over 0.12 | mu 0.88 load 0 
+COUNT asked 30, stood 30 (the rest was on the landing or did not get there) | after s: median 1.4 most 2.8 | along mm: median 13 most 277, back most -3 | moved while it waited, most 43 mm
+COUNT refused 8, begun 30, to the end 30, inside every limit 30 | {'': 30}

@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 """cl.py up|down|back rise tread table n seed0 [w] [name=value ...]: randomised climbs in full MuJoCo, one short line each, judged against every hard limit.
 env BEGUN=100: n is not used, seeds are drawn upward from seed0 until 100 climbs have BEGUN (refusals at the bottom are counted apart, no seed is left out). SAVE keeps 3 more columns: seed, true friction, cargo.
 env N: number of steps (7), STIFF: factor on the tyres' stiffness, SUB: physics steps per control step, TYREC: folder for recordings of the tyres at the edges, QUIET: last line only"""

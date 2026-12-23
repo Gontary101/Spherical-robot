@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 """Stairs up: from rest to rest, one nosing at a time. Planar references over the contact angle of the wheel on the nosing it climbs."""
 import math, numpy as np
 from numba import njit

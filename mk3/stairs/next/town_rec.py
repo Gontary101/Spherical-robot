@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 """town_rec.py seed set out.json: one seed of the proof once more on the town's staircase, recorded for the film (demo/record.py). Same friction, start and errors of sensors and map as the seed drew.
 NOT the same: the town's steps are exact (the proof's are up to 5 mm uneven), and the robot has the film's masses without cargo. So it is judged by itself: first compiled with every limit, then in the town."""
 import sys,os,json,math,hashlib,re,time; HERE=os.path.dirname(os.path.abspath(__file__)); REPO='/home/user/Spherical-robot/mk3'; seed,st,dst=int(sys.argv[1]),sys.argv[2],sys.argv[3]

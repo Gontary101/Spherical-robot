@@ -1,0 +1,39 @@
+34100 asked step 3, crossing, 34 % done | stands after 2.7 s, +245 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  508 tip  317 wheel  220 body 0.0 over 0.06 | mu 0.82 load 4 
+34101 asked step 5, crossing, 2 % done | stands after 6.1 s, +308 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  718 tip  314 wheel  207 body 0.0 over 0.09 | mu 0.88 load 2 
+34102 asked step 7, crossing, 85 % done | stands after -1.0 s, +932 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  511 tip  317 wheel  218 body 0.0 over 0.05 | mu 0.79 load 4 
+34103 asked step 2, crossing, 65 % done | stands after 2.6 s, +169 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  469 tip  291 wheel  227 body 0.0 over 0.04 | mu 0.80 load 0 
+34104 refused at the bottom, mu 0.66
+34105 asked step 3, crossing, 31 % done | stands after 2.6 s, +259 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  423 tip  302 wheel  195 body 0.0 over 0.05 | mu 0.77 load 2 
+34106 asked step 4, crossing, 25 % done | stands after 2.8 s, +260 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  353 tip  312 wheel  269 body 0.0 over 0.01 | mu 0.82 load 0 
+34107 asked step 2, crossing, 58 % done | stands after 3.6 s, +196 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  428 tip  338 wheel  233 body 0.0 over 0.02 | mu 0.79 load 2 
+34108 refused at the bottom, mu 0.68
+34109 asked step 4, crossing, 2 % done | stands after 4.4 s, +313 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 2 | tread  541 tip  298 wheel  215 body 0.0 over 0.02 | mu 0.77 load 2 
+34110 asked step 7, crossing, 22 % done | stands after -1.0 s, +1095 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  391 tip  324 wheel  212 body 0.0 over 0.04 | mu 0.81 load 4 
+34111 asked step 5, crossing, 90 % done | stands after 2.6 s, +106 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  395 tip  308 wheel  193 body 0.0 over 0.03 | mu 0.67 load 4 
+34112 asked step 1, crossing, 6 % done | stands after 3.2 s, +312 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  393 tip  315 wheel  216 body 0.0 over 0.08 | mu 0.85 load 2 
+34113 asked step 1, crossing, 24 % done | stands after 2.7 s, +277 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  508 tip  329 wheel  190 body 0.0 over 0.11 | mu 0.87 load 4 
+34114 asked step 4, crossing, 15 % done | stands after 3.1 s, +297 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  436 tip  301 wheel  206 body 0.0 over 0.05 | mu 0.68 load 2 
+34115 asked step 2, crossing, 15 % done | stands after 2.9 s, +298 mm along, moves 1 mm while it waits | ok  7+0.00 ways back 0 | tread  434 tip  290 wheel  175 body 0.0 over 0.04 | mu 0.74 load 0 
+34116 asked step 5, crossing, 82 % done | stands after 2.7 s, +117 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  369 tip  302 wheel  188 body 0.0 over 0.02 | mu 0.74 load 2 
+34117 asked step 3, crossing, 97 % done | stands after 3.5 s, +88 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  439 tip  316 wheel  202 body 0.0 over 0.08 | mu 0.87 load 4 
+34118 asked step 1, crossing, 20 % done | stands after 3.3 s, +279 mm along, moves 1 mm while it waits | ok  7+0.00 ways back 0 | tread  807 tip  297 wheel  234 body 0.0 over 0.07 | mu 0.87 load 0 
+34119 asked step 2, crossing, 89 % done | stands after 2.8 s, +106 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  430 tip  322 wheel  228 body 0.0 over 0.02 | mu 0.81 load 4 
+34120 asked step 2, crossing, 75 % done | stands after 2.4 s, +151 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  361 tip  318 wheel  187 body 0.0 over 0.03 | mu 0.82 load 4 
+34121 asked step 5, crossing, 77 % done | stands after 2.7 s, +132 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  317 tip  298 wheel  195 body 0.0 over 0.04 | mu 0.67 load 2 
+34122 asked step 5, crossing, 92 % done | stands after 2.6 s, +96 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  366 tip  309 wheel  200 body 0.0 over 0.08 | mu 0.84 load 0 
+34123 asked step 1, crossing, 31 % done | stands after 3.0 s, +254 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  422 tip  332 wheel  227 body 0.0 over 0.02 | mu 0.85 load 4 
+34124 refused at the bottom, mu 0.68
+34125 asked step 4, crossing, 21 % done | stands after 4.2 s, +276 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  406 tip  336 wheel  205 body 0.0 over 0.03 | mu 0.87 load 4 
+34126 asked step 5, crossing, 21 % done | stands after 3.0 s, +288 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  347 tip  304 wheel  178 body 0.0 over 0.04 | mu 0.74 load 0 
+34127 asked step 5, crossing, 80 % done | stands after 2.7 s, +129 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  443 tip  316 wheel  214 body 0.0 over 0.05 | mu 0.76 load 4 
+34128 asked step 1, crossing, 42 % done | stands after 2.4 s, +236 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 2 | tread  584 tip  317 wheel  251 body 0.0 over 0.09 | mu 0.73 load 4 
+34129 asked step 4, crossing, 29 % done | stands after 4.0 s, +268 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  420 tip  314 wheel  216 body 0.0 over 0.03 | mu 0.73 load 4 
+34130 refused at the bottom, mu 0.76
+34131 asked step 7, crossing, 82 % done | stands after -1.0 s, +946 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  470 tip  298 wheel  205 body 0.0 over 0.03 | mu 0.75 load 2 
+34132 refused at the bottom, mu 0.63
+34133 asked step 7, crossing, 26 % done | stands after -1.0 s, +1089 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 0 | tread  414 tip  288 wheel  198 body 0.0 over 0.02 | mu 0.70 load 0 
+34134 refused at the bottom, mu 0.66
+34135 refused at the bottom, mu 0.63
+34136 asked step 2, crossing, 28 % done | stands after 4.1 s, +264 mm along, moves 0 mm while it waits | ok  7+0.00 ways back 1 | tread  380 tip  317 wheel  284 body 0.0 over 0.08 | mu 0.80 load 4 
+COUNT asked 30, stood 26 (the rest was on the landing or did not get there) | after s: median 2.8 most 6.1 | along mm: median 256 most 313, back most 88 | moved while it waited, most 1 mm
+COUNT refused 7, begun 30, to the end 30, inside every limit 30 | {'': 30}

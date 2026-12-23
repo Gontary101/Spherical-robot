@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven. WARNING: ONLY FOR STAIRS OF 128.6 x 320 mm, UNEVEN BY UP TO 5 mm. IT DOES NOT CHECK THE SIZE: ON 150 x 300 AND 170 x 290 mm IT STARTS AND FAILS EVERY TIME (0 OF 80 TO THE TOP, 5 FALLS, UP TO 4,788 N ALONG AN ARM, LIMIT 600). WHOEVER CALLS IT HAS TO MEASURE THE WHOLE FLIGHT AND REFUSE ANY OTHER SIZE. NOT OUTSIDE SIMULATION, NOBODY ON OR BELOW THE STAIRS. See ../../handoff/stairs.md
 """
 Stairs up, rest to rest: on every tread the robot stands still in the notch (both tyres against the riser, both tips down), then crosses one nosing in one go.
 

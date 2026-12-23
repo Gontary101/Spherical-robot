@@ -1,5 +1,5 @@
 #!/bin/bash
-# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven (23 Dec: 495 of 500 simulated climbs to the top, 1 fall), frozen: see ../../handoff/stairs.md; the older files one folder up have the wrong centre of mass, do not use them
 # geo35.sh out-folder processes ["sets"]: the frozen code of 23 Dec on two larger stairs, nothing tuned, seeds from 35000, nothing left out. 7 steps, friction .66 to .75 as in the proof; a: cargo 0/2/4 kg as drawn, b: 4 kg
 cd "$(dirname "$0")"; O=$1; W=${3:-150a 150b 170a 170b}; T=cma1.npy; [ -e $T ] || T=tables/cma1.npy; mkdir -p $O; export N=7 TREAD=best J=$2 MUR=.66,.75 BEGUN=20; unset QUIET SEEDS MU LOAD JUMP
 python3 -c "import mujoco,numba,numpy as n;v=(mujoco.__version__,numba.__version__,n.__version__);print(v);assert v==('4.2.0','0.68.1','2.5.3'),v" || { echo "WRONG PACKAGES, nothing was run"; exit 9; }
