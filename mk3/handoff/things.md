@@ -1,7 +1,7 @@
 # Interior and things (lobby.py, street_things.py, props.py, props_art.py, stalls.py)
 
 ## Now
-22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of J6 (commit 8b5924b): do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
+22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of the frozen town J7 (world.md, "Now"): do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
 - Changed for J7 (23 December, by the lead): jacket on a hook, papers behind the desk, uneven rows of books (`lobby.py`, `props_art.py`), cloths of the three stalls and the two car covers from a cloth simulation (`drape.py`, shapes in `drape.npz`), stickers, cable ties and a leaning bicycle (`traces.py`). The old coat, scarf, bag and bell are gone.
 - Build and look: the commands under "Now" in `world.md`; one thing alone: `cd mk3/demo/world && $P things_studio.py out 960 540 32 'ball@0,0,0' 'a;-1,-1,.5;0,0,.1;50'`.
 - After any change: `python3 check_overlap.py`, `python3 check_pieces.py` (nothing may hang in the air) and `python3 check_loose.py` on a new build.

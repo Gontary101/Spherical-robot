@@ -1,15 +1,15 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 23 December, 09:58 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.** The CAD in the repository is still the old shape (side plate with its rim in one piece, shims at the ends of
+Changed 23 December, 10:47 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.** The CAD in the repository is still the old shape (side plate with its rim in one piece, shims at the ends of
 pan and deck); that way is dropped, the new shape is a draft and gets in when its falls hold.
 - **New shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside by 8 mm with 60 N instead of 940 N on the
-  aluminium one. Ends of pan and deck stand 1.5 mm off the plates, flanges to |x| 150 with the last screws at 140 and 138. Belt panels: side wall at |y| 55.6, from r 276 on at 51.5, a silicone flap closes the seam; their screws at
+  aluminium one. Ends of pan and deck stand 1.5 mm off the plates, flanges to |x| 150 with the last screws at 140 and 138. Belt panels: side wall at |y| 55.6, from r 276 on at 51.5, a printed lip 0.6 mm thick on panel and drawer face closes the seam; their screws at
   -14, 15 and 30 deg pass by the rim on metal bushes, so a piece of the rim changes with the panel in place.
-- **What decides:** level fall, drops at |y| 142 and 190, 50 N by hand, lifting, tumbled fall (600 N of the ground on the rim), all on a coarse mesh with 1.20 of 1.15. It is being calculated. Then the full mesh, once.
+- **What decides:** level fall, drops at |y| 142 and 190, 50 N by hand, lifting, tumbled fall (600 N of the ground on the rim), all on a coarse mesh with 1.20 of 1.15. First run broke off in the mesher (cured in `calc_drop.py` of the draft: it now tries another surface mesh), the second one is queued. Then the full mesh, once.
 - **Why the old way was dropped:** without support the ends of pan and deck had 0.24 to 0.41 of 1.15 under the wheel's edge; with shims 0.53, because the plate comes in at an angle and no fit cures that.
-- **Lifting:** never at the rim (it gives way). Two sewn slings, one per side, round the spoke at 90 deg under the arch; they lie in the box of the charger. To be calculated with 1.5 on 35.7 kg, 60 % on one place.
-- **Light line:** at most 40 % (3.4 W per m), limited in hardware, because the printed rim leads its heat away badly.
+- **Lifting:** never at the rim (it gives way). Two sewn slings, one per side, round the spoke at 90 deg under the arch; they lie in the box of the charger. Still to be calculated with 1.5 on 35.7 kg, 60 % on one place.
+- **Light line:** at most 40 % (3.4 W per m), limited by a resistor of 6.8 ohm per side, because the printed rim leads its heat away badly.
 - **Holds with the loads of the fine mesh (`landing.npz`, from h9a),** judged at 80 % rebound of the tread: battery with its steel inserts 1.75 of 1.5 (lug 1.39 of 1.15), all modules and the drawer; lowest: rear belt panel 1.19, wall of
   the rear bay 1.26, mast servo and its teeth 1.27 of 1.15. Servo and teeth would be at 1.11 if the tread gave everything back: the rebound test in `cad/PRINTING.md` has to show at most 80 %.
 - **Not yet proven on the new shape:** all of the hard landing on the full mesh and `--finer`, landing in time, arms on their plate, `calc_plate.py`, `calc_arm.py`.
