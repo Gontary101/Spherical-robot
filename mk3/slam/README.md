@@ -81,6 +81,8 @@ where it is, until the two sides are joined. That takes a place that fits by its
 
 Put down somewhere, or switched off in between, there is no guess: then only the second way is open.
 
+A joining by the first way is provisional (`Mapper.sure`, three states: MAP.md) until a second look, only with what was seen after it, says the same; if that says something else the joining is taken back.
+
 | what cuts | with what | on the real robot |
 |---|---|---|
 | no scan fits the map for 1 s | LiDAR | there |

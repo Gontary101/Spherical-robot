@@ -1,4 +1,4 @@
-# The map in pieces: interface between slam/ and autonomy/ (agreed with autonomy on 22 Dec, not built yet)
+# The map in pieces: interface between slam/ and autonomy/ (agreed with autonomy on 22 Dec; built on both sides: `mapper.py`, `new_map` and `learner` in autonomy/stack.py; not run together yet)
 
 Basis: the autonomy agent's proposal (cut at `Atlas.learn`, pieces of about 12 x 12 m with their own pose, grid drawn anew, rolling 48 m map never corrected).
 
@@ -10,7 +10,7 @@ A loop moves the pieces in `map` and gives a new `p2m`; nothing in `odom` moves.
 | | when | what |
 |---|---|---|
 | `odom` | 10 Hz | pose, vertical in the body, `lost` = `LIO.lost()`: no scan has fitted for 0.3 s, or it is in somebody's hands or falling. **Stop on it.** |
-| `p2m` | with every change | (c, s, tx, ty) as in `stack.py`, a number that counts up, and `sure`: True, or False = put down or carried and not found yet: then there is no map pose, `map_pose` = None |
+| `p2m` | with every change | (c, s, tx, ty) as in `stack.py`, a number that counts up, and `sure`, three states (below): False (then there is no map pose, `p2m` = None), `"provisional"`, True |
 | `prior` | when pieces moved more than half a cell (5 cm), at most every 3 s | the dict `stack.py` has already: `occ`, `cell` 0.1, `origin`, `step`, `closed`, `stairs`, `roads`, and new: `grade` (gx, gy per cell: rise over run in the map frame, mean over 0.5 m, nan where not seen), `t` (time of the newest scan in it) |
 
 Both go over in one call that autonomy writes and slam only calls: `nav.new_map(prior, p2m, number, sure)`.
@@ -29,6 +29,13 @@ autonomy's own closed cells of the last 5 s carried over, `jams` thrown away whe
 
 **Not sure.** After switching on in a known map: `sure` = False until found (reloc.py). Only then it may drive to see more: in `odom`, at most 0.4 m/s and 5 m, never towards ground that is not seen.
 `sure` = False during a drive (the track was cut: `LIO.anew` has grown, slam calls `Mapper.gap(sound, far)` with what `anew` says; from then on `Mapper.sure` is False and `p2m()` is None until the pieces are joined): it stops, a new odometry begins, and it goes on only when `sure` is True again or a person says so.
+
+**The three states of `sure`** (asked for by the coordinator on 23 Dec)
+- `False`: put down or carried and not found yet. As above: it stands.
+- `"provisional"`: joined to the old map by one loop only, which says the same as the odometry's guess across the cut. There is a `p2m`. The robot drives at most 0.5 m/s and uses nothing of the old map that is a drop, a stair or a closed way
+  without seeing it itself. `prior["own"]` marks the cells seen since the cut: those hold whatever becomes of the joining. NOTE: the word counts as true in Python; ask `sure is True`.
+- `True`: a second look, only with what was seen after the joining, says the same (tuning drive 151: after 2 to 3.5 m more). If it says something else the joining is taken back: `sure` = False again, `p2m` = None, `number` counts up, and only three
+  loops can join it then. Tried with a joining put 1 m wrong on purpose: taken back after 3.2 m of way.
 
 **Rules given by people** (`closed`: road beside its crossings; `stairs`; `roads`) live in the frame of the map they were drawn in. With a map made by the robot itself they must be drawn on that map once.
 
