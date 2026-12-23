@@ -2,7 +2,7 @@
 "Follow me" and "the lost ball" in the quarter, with recognition and without. The robot's own software from ../autonomy (nothing changed there), kinematic
 surrogate, no pictures: what the camera would have reported comes from sensor.py.
 
-    python3 trial.py follow <out.jsonl> <with | without | perfect> <light> <seeds a-b> [stops]
+    python3 trial.py follow <out.jsonl> <with | without | perfect | oracle> <light> <seeds a-b> [stops]
     python3 trial.py ball   <out.jsonl> <with | without | perfect> <light> <seeds a-b>
     python3 trial.py posts  <out.jsonl> <without | with | posts> night <seeds a-b>
     python3 trial.py table  <files>                                                        the table of "follow me"
@@ -115,6 +115,7 @@ class Seeing(stack.Autonomy):
 class Following(Mission):
     """The mission of ../autonomy; whom it follows is decided by belief.py: begins with somebody the camera has called a person; who is out of sight makes the robot look for them, slowly."""
     KEY = 10 ** 7                                            # the numbers of belief.py among those of the tracker
+    truth = None                                             # mode "oracle", for the test only: () -> the row of the true guide, always known; shows what following and driving alone can do
 
     def _free(self, P):
         """Ground that the robot has seen itself, and no road, whatever the reason (belief.Search)."""
@@ -136,6 +137,12 @@ class Following(Mission):
 
     def _follow(self, p, cmd):
         nav, q, k = self.nav, self.person, self.task
+        if self.truth is not None:
+            planner, nav._people = nav._people, [self.truth()]
+            try:
+                return super()._follow(p, cmd)
+            finally:
+                nav._people = planner
         if not nav.on:
             return super()._follow(p, cmd)
         B = k.get("belief")
@@ -316,7 +323,7 @@ class Near:
 def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=None):
     """A Y.Play with the parts above in it; cast(stage actors' specs) may change who and what is there."""
     old = Y.Autonomy
-    Y.Autonomy = lambda **k: Seeing(on=mode != "without", **k)
+    Y.Autonomy = lambda **k: Seeing(on=mode not in ("without", "oracle"), **k)
     was = Y.Mission
     Y.Mission = Following
     stage = Y.Stage.__init__
@@ -356,7 +363,7 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
                       "people", r2([q[1:5] for q in n.people]), "named", [(k["cls"], *r2([k["xy"]])[0], k["sure"], k["track"]) for k in n.seen.K.values()], flush=True)
             return c
         P.mis.step = look
-    if mode != "without":
+    if mode not in ("without", "oracle"):
         P.nav.light, P.nav.seed = light, seed
         E = Eyes(P.sim, P.w, P.stage.actors, light=light, seed=seed, search=search, perfect=mode == "perfect", posts=mode == "posts")
         sense, P.eyes = P.sim.sense, E
@@ -407,6 +414,20 @@ def follow(mode, light, seed, stops):
         return act(dt, robot)
     A.step = step
     order = P.mis.step
+    if mode == "oracle":
+        old = []
+
+        def truth():                                         # in the robot's own frame, as a track of the tracker
+            g, e = A.find("guide")["p"], P.nav
+            a = e.yaw - P.sim.s["yaw"]
+            d, c, s = g - P.sim.plane_xy(), math.cos(a), math.sin(a)
+            x = np.array([e.pos[0] + c * d[0] - s * d[1], e.pos[1] + s * d[0] + c * d[1]])
+            old.append((P.sim.t, x))
+            while len(old) > 2 and P.sim.t - old[1][0] > .5:
+                old.pop(0)
+            v = (x - old[0][1]) / max(P.sim.t - old[0][0], .1)
+            return (Following.KEY, *map(float, x), *map(float, v), .05, .1, .25, 0.0)
+        P.mis.truth = truth
 
     def tick(p):
         c = order(p)

@@ -70,7 +70,13 @@ def _pumpkin(m):
     c = n.mix((0.62, 0.140, 0.012), (0.70, 0.27, 0.045), n.ramp(n.math("ADD", rib, n.ramp(n.noise(28, p, 4), 0.3, 0.7, -0.1, 0.1)), 0.36, 0.50, 0.0, 0.65))
     c = n.hsv(c, h=n.math("MULTIPLY_ADD", n.attr("tint"), 0.010, 0.498), v=n.math("MULTIPLY", n.ramp(n.noise(7, p, 6, 0.65), 0.3, 0.7, 0.74, 1.12), n.math("MULTIPLY_ADD", n.attr("tint"), 0.10, 1.0)))
     k = n.ramp(n.noise(75, p, 6, 0.7), 0.64, 0.68)
-    c = n.mix(c, (0.52, 0.39, 0.22), n.math("MULTIPLY", k, 0.75))
+    place = n.new("ShaderNodeVectorMath", {0: p, 1: n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", n.attr("tint"), 3.7), 1: n.math("MULTIPLY", n.attr("tint"), -1.9), 2: 0.0}).outputs[0]}).outputs[0]     # no two alike
+    line = n.math("ABSOLUTE", n.math("SUBTRACT", n.noise(13, place, 5, 0.62), 0.5))                       # scars of twigs and stones, healed to cork
+    line = n.math("MULTIPLY", n.ramp(line, 0.012, 0.005), n.ramp(n.noise(6.5, place, 2), 0.56, 0.62))
+    patch = n.ramp(n.noise(4.6, place, 7, 0.70), 0.655, 0.685)                                           # where it lay on the field: pale, rough, earth in it
+    k = n.math("MAXIMUM", k, n.math("MAXIMUM", line, n.math("MULTIPLY", patch, n.ramp(n.noise(60, p, 5, 0.7), 0.3, 0.7, 0.5, 1.0))))
+    c = n.mix(c, n.mix((0.52, 0.39, 0.22), (0.30, 0.22, 0.13), n.ramp(n.noise(33, p, 5, 0.7), 0.4, 0.7)), n.math("MULTIPLY", k, 0.80))
+    c = n.mix(c, (0.21, 0.155, 0.10), n.ramp(n.noise(17, place, 7, 0.72), 0.58, 0.80, 0.0, 0.45))         # dust and dried earth
     n.bsdf(c, n.ramp(k, 0, 1, 0.42, 0.8), 0.0, n.bump(n.math("ADD", n.noise(45, p, 4), k), 0.0008, 0.7), Specular_IOR_Level=0.4)
 
 

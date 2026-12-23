@@ -657,6 +657,10 @@ class GlobalPlanner:
             if g is not None and Caps.ramp_rules:                   # slopes not seen yet, as the map has them
                 g = np.where(ins & ~known, g[:, iy.clip(0, g.shape[1] - 1), ix.clip(0, g.shape[2] - 1)], 0)
                 sx, sy = np.where(ins & ~known, c * g[0] + s * g[1], sx), np.where(ins & ~known, c * g[1] - s * g[0], sy)
+        unk = np.where(trust, 0.0, 0.6).astype(np.float32)          # s/m for ground nobody has seen
+        gone = blk(T.drop[si, sj]).any((1, 3))
+        if gone.any():                                              # beside a known drop it is most likely the same drop, not a way round it
+            unk = np.where(trust, 0.0, np.maximum(unk, self.CLIFF * (1 - ndi.distance_transform_edt(~gone) * PC / 3.0))).astype(np.float32)
         tall0 = tall.copy()                                         # without people and other passing things
         for x, y, r, until in self.blocked + self.standing:
             if until > t:
@@ -665,7 +669,7 @@ class GlobalPlanner:
         for x, y, r, until in extra:
             crowd |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < (r + BALL) ** 2
         fine = fine | np.kron(tall & ~own, np.ones((2, 2), bool))    # at the map's resolution, except what only the planning grid knows
-        return dict(fine=fine, ramp=ramp, way=way, step=step, tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
+        return dict(fine=fine, ramp=ramp, way=way, step=step, tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen, unk=unk)
 
     @staticmethod
     def _go_on(edge, phi, close, shut, z, far=40):
@@ -763,7 +767,7 @@ class GlobalPlanner:
         ny, nx = L["tall"].shape
         D = self._clear(L["tall"]) - BALL
         S = self._bumps(slowness(D), L)
-        S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
+        S = S + L["unk"] + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
         S, Z = self._edge_zone(S, L["edge"] > 0)
         mine = self._mine(L)
         S = S * mine
@@ -847,7 +851,7 @@ class GlobalPlanner:
         # on the planning grid a gap reads up to 20 cm narrower than it is, and to let the robot through where it fits, gaps would pass in which it gets stuck
         D0 = self._clear(L["fine"], CELL)
         has_edge = bool((L["edge"] > 0).any())
-        unk = np.where(L["trust"], 0.0, 0.6).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
+        unk = L["unk"] + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
@@ -929,6 +933,7 @@ class GlobalPlanner:
 
     KEEP = 0.2
     STALE = 120.0                            # s after which a place where it did not fit is worth another look: somebody stood there, or a thing that is gone
+    CLIFF = 5.0                              # s/m across ground that has not been seen next to a drop that has
     PERSON = 8.0                             # s/m through somebody who stands: about 10 s, as long as one waits before asking or going another way
 
     def _mine(self, L):

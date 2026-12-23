@@ -71,7 +71,11 @@ class View:
         self.doubt = _dist(d) if d.any() else None                   # may be an edge too high to roll over: to be looked at from nearer
         # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
         known = close_gaps(known, 3)
-        self.unseen = _dist(~known & (self.D > 0.10))
+        out = ~known & (self.D > 0.10)
+        self.unseen = _dist(out)
+        maybe = out & (terrain.look[si, sj] > 0)                     # a ray should have shown it and did not: a drop, unless the next looks say otherwise
+        if maybe.any():
+            self.unseen = np.minimum(self.unseen, _dist(maybe) - self.MAYBE)
         self.bad, self.bad_e = ~known | tall, ~known | tall | e            # where no wheel may go: without / with edges
         # where somebody could step out from: not looked into for a second, room for a person, larger than a gap between rays
         hid = ~close_gaps(emap.t_free[si, sj] > t - 1.0, 2) & (self.D > R_PED)
@@ -135,6 +139,7 @@ class View:
                 d = np.minimum(d, (1 - p) * ((1 - q) * D[i, j] + q * D[i, j + 1]) + p * ((1 - q) * D[i + 1, j] + q * D[i + 1, j + 1]))
         return d
 
+    MAYBE = 0.10                            # m more to keep from what may be a drop than from what is only not seen (stack.RESERVE - UNSEEN)
     BEYOND = 0.034                          # m by which the map shows a rim too far out: a cell with one return from the ground counts as ground to its far end
                                             # (tools/rimbias.py: median; 95 % below 0.056, most 0.061)
 

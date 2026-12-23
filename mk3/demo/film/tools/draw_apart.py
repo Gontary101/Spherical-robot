@@ -52,8 +52,8 @@ GROUPS = [
 ]
 # what a group opens into once it hangs free: added to the moves of the group
 OPEN = [
-    (r"comp_(cover|gasket)", lambda s: (0, .15, 0)), (r"plugs_top|ant_plugs", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*|can_if.*", lambda s: (0, .10, 0)),
-    (r"carrier|plugs|usb_can\d|usbc_lead|eth_lead|patch|dc_lead|cam_[FR]|ant_lead", lambda s: (0, .07, 0)), (r"j401", lambda s: (0, .05, 0)), (r"orin_nx", lambda s: (0, .03, 0)),
+    (r"comp_(cover|gasket)", lambda s: (0, .15, 0)), (r"plugs_top|ant_plugs", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*", lambda s: (0, .10, 0)),
+    # the other boards stay in their tray: the aerial's lead runs over them and through a closed hole in its rim, so in reality it has to be bent aside first
     (r"pack_window_.", lambda s: (0, .07 * s, 0)), (r"strips_out_.", lambda s: (0, .057 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .045 * s, 0)), (r"holder_out_.", lambda s: (0, .02 * s, 0)),
     (r"holder_in_.", lambda s: (0, -.02 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.035 * s, 0)), (r"strips_in_.", lambda s: (0, -.05 * s, 0)), (r"pack_floor_.", lambda s: (0, -.07 * s, 0)),
 ]
