@@ -5,7 +5,7 @@
 - **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in `mk3/stairs/` are that state.
 - **`stairs/next/` is the working state, not proven.** The second proof has not started. Last rehearsal with older code (23 Dec 00:44 UTC, seeds 15700 to 15919): 1 HARD stop (15778), 1 rolled back 5 steps (15855), both at friction .65.
 - **Rate at a true friction of .66 to .75: 3 bad climbs in 400** (1 fell sideways, 2 HARD stops), between about 1 in 50 and 1 in 600. No cure found; it stays beside the result of the proof.
-- Friction test new: climbs from a measured .66 on, only on ground below 1 deg, needs .3 m of free ground. See "Friction".
+- Friction test new: climbs from a measured .66 on, only on ground below 1 deg, start .8 to 1.0 m before the first riser. See "Friction".
 - Arms: 622 climbs replayed, 0 touches, 329 mm of air at least. See "Arms". Go / no-go at the lift of the rear arm: tried and dropped. See "Go / no-go".
 - Stop for a person (`StairClimber.hold`), new 23 Dec: it finishes the crossing, stands in the next notch. 99 of 100 climbs with such a stop inside every limit. See "Stop".
 - In work: loads on the arm tips at the end of the friction test, stopping before the first riser, `test_stairs.py` with two new rules (not yet run once with this code).
@@ -117,30 +117,42 @@ What a false stop costs, forced once in 46 good climbs at a random step: 46 of 4
 With 6 to 10 crossings a climb that costs more than the 1 climb in 100 it can save. Held-out crossings (the bad climbs of the older rehearsals) were not opened; they are still free for another idea.
 
 **Stop, when somebody steps onto the stairs.** `StairClimber.hold = True` (new, 23 Dec). It never stops in the middle of a crossing: it finishes the step, stands in the next notch on both arms (`holding`), goes on when hold is False.
-| asked (seeds 15206 to 15289, 30300 to 30339; the second set 4 kg at .66 to .75) | climbs | to the end | inside every limit | stands after | moves on |
+| asked (seeds 15206 to 15240 and 15250 to 15289, code of 23 Dec 08:30 UTC) | climbs | to the end | inside every limit | stands after | moves on |
 |---|---|---|---|---|---|
-| in the last 20 deg of a crossing | 20 | 20 | 20 | 2.6 s, most 6.9 | .13 m, most .18 |
-| earlier in a crossing | 50 | 50 | 49 | 2.7 s, most 5.0 | .25 m, most .32, and one step up |
-| in a notch | 19 | 19 | 19 | 1.2 s, most 3.4 | most .06 m |
+| in the last 20 deg of a crossing | 8 | 8 | 8 | 2.6 s, most 4.2 | .15 m, most .18 |
+| anywhere else in a crossing | 27 | 27 | 27 | 2.8 s, most 5.1 | .24 m, most .32, and one step up |
+| in a notch | 20 | 20 | 19 (15288: an arm above 600 N along, tip wheel 434 N) | 1.4 s, most 2.3 | most .06 m |
+| on the ground before the first riser | 5 | 5 | 5 | 1.7 s, most 1.9 | most .18 m (.25 in 15 more trials) |
 
-So whoever plans keeps one whole step (.32 m along, .13 m up) and 7 s free ahead of the robot. In the crossing of the last step it does not stop but rolls onto the landing (11 of the 70 asked in a crossing). It moves 1 mm while it waits (10 s tried). Before the first riser it stopped only in the notch (up to .46 m further on); being changed to "there and then".
-The stop tests C1 and C2 of the proof never hit such a moment: they stop at rest in a notch, because the camera shows nothing. New blocks for that: C3 (any moment of the climb) and C4 (in the middle of a crossing), 20 climbs each, `dbg/hold.py`.
+- The code before it (start nearer, on the ground it stopped only at the riser): 100 climbs, 100 to the end, 99 inside; 20 of 20 in the last 20 deg; most 6.9 s and .32 m.
+- In the crossing of the last step it does not stop but rolls onto the landing, about 1.0 to 1.1 m from the question (3 of 35, before 11 of 70).
+- **How long it can stand: tried for 10 min in five climbs (steps 2, 3, 4, 6 and on the ground), then to the end, 4 of 5 inside every limit.** It creeps .2 to .4 mm in a notch. The four motors together give off 3 W, none carries more than 5 N m on the average (40 N m are allowed for ever): heat sets no limit. The battery does:
+  1,404 Wh (`cad/README.md`) at about 60 W for computer, lidar and network (an estimate, not measured) are some 20 h from full. Longer than 10 min has not been tried.
+- A long stop used to be a trap: the robot counts its heading itself, and the gyro's zero (.02 deg/s) turned that by 12 deg in 10 min. It stood well and fell sideways when it went on (seed 15206). Since 23 Dec 08:27 UTC nothing is counted while it rests (`ctl.rests`).
+- The stop tests C1 and C2 of the proof never hit a bad moment: they stop at rest in a notch, because the camera shows nothing. New blocks for that: C3 (any moment of the climb) and C4 (in the middle of a crossing), 20 climbs each, `dbg/hold.py`.
 
-**Known fast touches, not cured.** In about 5 of 160 climbs the front tip meets the tread just after a nosing at .7 to .9 m/s, mostly along the ground, while the axle still rolls at .4 m/s: overlap .16 to .4 mm over its formula, sometimes a blow above 515 N.
+**CONTRACT WITH THE AUTONOMY: people near stairs** (set by the coordinator, 23 Dec 07:52 UTC)
+1. No climb begins while anybody is on the stairs, on the first 1.5 m of the landing, or within 3 m of the foot of the stairs.
+2. Somebody comes during a climb: `hold = True`, until nobody is on the stairs or nearer than 1 m. The robot then stands within 8 s and .37 m along the stairs. Asked on the last step it rolls onto the landing instead: that is why the landing has to be free.
+3. In the notch it is something that people walk round. It can stand there for hours (see above); 10 min is what has been tried. Whether somebody is called before that is for the autonomy to decide.
+4. Start: axle .8 to 1.0 m before the first riser, square to it (+-.1 m sideways, +-5 deg), arms unfolded, .8 m free ahead of and behind the axle, ground flatter than 1 deg.
+5. This holds only if blocks C3 and C4 of the proof meet their marks. If they do not, the robot climbs only with nobody in sight.
 
 **Friction.** `grip.py`, before step 1, about 3 s (at most 8): arms spread like wings, eleven pulses of .1 s, wheels slipping, friction from the acceleration (.55) and from the torque (.45). It climbs from a measured .66 on: dry stone, concrete, wood; not wet polished stone.
-| ground, 200 tests each (seeds 19400 to 19999, 0/2/4 kg) | mean error by cargo | spread by cargo | moves at most | nose at most |
-|---|---|---|---|---|
-| level | .001 .001 .005 | .023 .020 .021 | .11 m | 33 deg |
-| up to 1 deg | .005 -.007 .003 | .031 .029 .022 | .15 m | 55 deg |
-| up to 1 deg, rough up to .5 mm | -.004 .012 .009 | .040 .038 .030 | .15 m | 56 deg |
-| 1 to 2 deg, rough (100 tests, seeds from 18160) | - | up to .044 | .22 m | - |
+| ground, 200 tests each (seeds 19400 to 19999, 0/2/4 kg; measured again 23 Dec 08:12 UTC with the new start, below) | mean error by cargo | spread by cargo | moves at most | nose at most | refused from .75 on |
+|---|---|---|---|---|---|
+| level | .001 .001 .005 | .023 .020 .021 | .11 m | 37 deg | 0 of 80 |
+| up to 1 deg | .005 -.007 .003 | .028 .029 .022 | .16 m | 55 deg | 0 of 85 |
+| up to 1 deg, rough up to .5 mm | -.007 .001 .010 | .046 .044 .036 | .16 m | 65 deg | 4 of 90 |
+| 1 to 2 deg, rough (100 tests, seeds from 18160, older code) | - | up to .044 | .22 m | - | - |
 
-Marks of 23 Dec: moves less than .10 m, spread below .035, mean errors 0 to 4 kg less than .02 apart. Missed by a little below 1 deg (the spread on rough ground, the way in 13 of 600 tests) and accepted openly by the coordinator on 23 Dec: the robot asks for .3 m of free ground round itself. Above 1 deg it is not good enough:
-the ground's slope comes from the map (`floor=`), above 1 deg "not measured, not climbed". It measures the ground in FRONT of the stairs. If the steps are of another material or wet, it does not know.
+Marks of 23 Dec: moves less than .10 m, spread below .035, mean errors 0 to 4 kg less than .02 apart. Missed by a little below 1 deg (the spread on rough ground, the way in 14 of 600 tests). The coordinator accepted that openly on 23 Dec for a spread up to .040; on rough ground it is .046 in this set, one robot in 52 below .60 was let through there.
+Above 1 deg it is not good enough: the ground's slope comes from the map (`floor=`), above 1 deg "not measured, not climbed". It measures the ground in FRONT of the stairs. If the steps are of another material or wet, it does not know.
+- **Loads of the test** (it comes before every climb, so the repeated limits count: 383 N along, 260 N sideways at 100 Hz, 90 N sideways at 15 Hz): most in these 600 tests 183, 61 and 20 N, 2.5 s of standing after a refusal included.
+- **Start: the axle .8 to 1.0 m before the first riser,** changed 23 Dec 08:10 UTC from .62 to .82 m. From there the front tip, stretched out ahead while the body rocks, ran into the riser in 5 of 600 tests with 480 to 898 N along the arm. It reaches .75 m ahead of the axle and as far behind: keep .8 m free there (the ".3 m round itself" of before was too little).
 
 **Arms.** They never come near each other on the stairs: 329 mm of air at least (control/arms.py), tips axle to axle 680 mm (84 needed); 622 climbs replayed (seeds 13000 to 13189, 15700 to 15919, 30100 to 30410). Below 90 deg against the body they are free of each other, the mast and the bays (cad/sweep.py).
-In a climb no arm goes above 72 deg. In the friction test one arm goes up to 83 deg (until 23 Dec 07:00 UTC up to 92). An arm above 90 deg, or tips nearer than 84 mm, is a failed climb in every count ("arms touch"). Called with folded arms `StairClimber` refuses ("arms folded"): unfold first, the front arm ahead.
+In a climb no arm goes above 72 deg. In the friction test one arm goes up to 57 deg on level ground and 88 on 1 deg (until 23 Dec 07:00 UTC up to 92). An arm above 90 deg, or tips nearer than 84 mm, is a failed climb in every count ("arms touch"). Called with folded arms `StairClimber` refuses ("arms folded"): unfold first, the front arm ahead.
 
 **Limits.** Main wheel on an edge 600 N repeated, 820 N once (540 until 22 Dec, 14 h UTC); on flat tread 1,440 N repeated (cl.py judged with 1,148 until 22 Dec, 20:30 UTC; set right on the wheel's calculation, `cad/README.md`);
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.

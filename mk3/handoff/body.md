@@ -1,16 +1,15 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 23 December, 07:50 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.**
-- **h9g failed** (35.683 kg; mesh of 543,000 nodes, asked 1.15): pan 1.13 with the axle 2 deg off, deck 0.55 where the wheel's edge lands on the rim. The deck's number is not to be trusted: the contact model put the force on a
-  sheet's end at its underside, not near the middle of its thickness. That run is being repeated with the force within a quarter of the thickness; what the error was worth is not known yet.
-- **Three variants with the ends of pan and deck 1.5 mm off the plates** (mesh of 440,000 nodes). A: ends off. B: A with the screws 3 mm higher. C: A with the flanges to |x| 150 and their last screws 12 mm further out.
-  Falls (level, 2 deg off, |y| 142, |y| 190): A 0.99, B 0.85, **C 1.25**, each time the deck. Wheel's edge on the rim (0.70 kN): **all three fail**, pan 0.24 to 0.30, deck 0.34 to 0.41. The plates move at most 0.72 mm towards the ends.
-- **C is the base now** (`body.py`). Room of its flanges against belt panels, drawers and locks as they stand: free, at least 0.5 mm. Against the moving arms (`sweep.py`): in work.
-- **Which way out for the edge on the rim, agreed before the numbers.** Way 2, the rim cut back at -36 ... -15 and 195 ... 216 deg so that the force does not arise, if the wheel keeps its factors without it, everything behind has 1.0 mm
-  and light line and ramp end cleanly. Else way 1: the ends bear on their own plates as a designed fit, checked at both ends of its tolerance; on the coarse mesh it has to reach 1.20 to count.
-- **Assembly:** on h9i `checks.py --full` 0 problems and `sweep.py` clear. `sequence.py` left the two drawer locks stuck (way out found since: back 102 mm, then up, tried on the front lock only) and `service.py` could not take the battery
-  pack out (the text of a loose ring read as a bond; changed). Both are running again.
+Changed 23 December, 08:45 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.**
+- **Open point: the wheel's edge on the rim of the side plate.** Without support the ends of pan and deck open their bend there (0.24 to 0.41 of 1.15). They are now a designed bearing: 8 shims, chosen with a feeler gauge on the finished
+  frame (`cad/README.md`, "Ends of pan and deck"). Two versions are being calculated on a coarse mesh, each with 0 and 0.10 mm of gap: the pan alone bears; pan and the strip under it bear together. 1.20 is asked before the full mesh runs.
+- **The force there went up:** 0.94 kN with the ends off and long flanges (wheel's calculation, was 0.69 on the old frame); with ends that bear it is still being calculated, 1.1 kN is a guess used until then. A stiffer frame meets more
+  force. In reserve: a slot behind the rim, which lets the rim give way (wheel's owner has it).
+- **Shape:** flanges of pan and deck to |x| 146 (longer ones cure the falls: 1.25 against 0.99), last screws at 136 and 134 (were 141 and 138; 132 and 126). The plate's window beside the deck's end moved out by some 6 mm, because its
+  corner had 224 MPa; nothing passes through that window.
+- **What an error in the contact model was worth** (force taken at the sheet's underside): deck at the edge 0.55, corrected 1.00; pan 1.06; the falls do not change, there the short flanges were really too weak (1.13).
+- **Assembly proven on the shape before** (h9i with two corrections): `sequence.py` everything comes apart, `service.py` 16 jobs, 0 problems. To repeat on the present shape, with `sweep.py` (clear with flanges to 150, screws at 140 and 138).
 - **Holds with the loads of the fine mesh (`landing.npz`, from h9a),** judged at 80 % rebound of the tread: battery with its steel inserts 1.75 of 1.5 (lug 1.39 of 1.15), all modules and the drawer; lowest: rear belt panel 1.19, wall of
   the rear bay 1.26, mast servo and its teeth 1.27 of 1.15. Servo and teeth would be at 1.11 if the tread gave everything back: the rebound test in `cad/PRINTING.md` has to show at most 80 %.
 - **Not yet proven on the new shape:** all of the hard landing on the full mesh and `--finer`, landing in time, arms on their plate, `calc_plate.py`, `calc_arm.py`.
