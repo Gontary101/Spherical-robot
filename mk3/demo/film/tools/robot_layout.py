@@ -52,7 +52,8 @@ def load(robot=None):
     f = os.path.join(robot, "sequence.json")                     # what cad/sequence.py moves by itself is a piece of its own
     for m in [m for L in json.load(open(f))["units"].values() for m in L] if os.path.exists(f) else ():
         if m["how"] == "slide" and m["what"] in piece and piece[m["what"]] not in m.get("parts", []): piece[m["what"]] = m["what"]
-    f = os.path.join(robot, "joined.json"); join = json.load(open(f)) if os.path.exists(f) else {}; J["joined"] = {p: join[piece[p]] for p in piece if piece[p] in join and join[piece[p]] in piece.values()}      # what robot_build.py join wants to come in already joined to its neighbour
+    B = {n: np.array(p[5]) for n, p in P.items()}; glued = {a: b for a, b, *t in J["links"] if t and t[0] == "structural epoxy" and a in piece and b in piece and (B[a][:3] >= B[b][:3] - 1e-5).all() and (B[a][3:] <= B[b][3:] + 1e-5).all()}      # glued into a part for good, inside it: one piece with it
+    f = os.path.join(robot, "joined.json"); join = glued | (json.load(open(f)) if os.path.exists(f) else {}); J["joined"] = {p: join[piece[p]] for p in piece if piece[p] in join and join[piece[p]] in piece.values()}      # what robot_build.py join wants to come in already joined to its neighbour
     for n, h in J["joined"].items(): piece[n] = h
     for n in piece:                                              # the piece of a piece
         while piece[piece[n]] != piece[n]: piece[n] = piece[piece[n]]

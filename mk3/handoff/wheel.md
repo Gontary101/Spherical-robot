@@ -29,7 +29,7 @@ Changed 23 December, 11:15 UTC. **Not frozen:** the wheel is finished, its last 
 - Landing (full solid elements of the ring, held only at its nuts; frame by the fast model): 44 N at most, 2.10 % of strain at the web's root (r 238, 159 deg). At -10 C and with its face 0.5 mm further out 61 N and 2.11 %.
 - Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. It touches at 6 to 15 N (0.6 to 1.4 %); of 50 N up to 44 N then press on the wheel.
 - **Rubbing** at 1 m/s (friction 1.0 assumed, by hand, `calc_ring.rubbed`): 50 N give 44 W and 12 N m on the drive, the lip's face some 115 C within seconds, its other side 43 C after half a minute, 60 C after 45 s. 3 N m, the threshold
-  of the jam detection: 11 W, 47 C, harmless. PA12 stands it, the rubber strip may smear above some 90 C. Controller c6 has no detection: noise and a warm lip, no danger. Not needed, but possible: slippery tape on the lip.
+  of the jam detection: 11 W, 47 C, harmless. PA12 stands it, the rubber strip may smear above some 90 C. Controller c6 has no detection: noise and a warm lip, no danger. Not needed, but possible: slippery tape (UHMW-PE) on the lip, a quarter of the heat (estimate); decided against on 23 December.
 - **Fingers** (`calc_ring.fingers`): seam 3.0 mm at rest. 50 N away from the wheel open it to 13 mm over the top and 14 mm at front and rear, where the panel's wall stops the ring; a flat hand of 50 N, half of it sideways, to 8 ... 14 mm.
   Elsewhere it opens by less than 2 mm, the joints not at all. An 8 mm finger gets at most 26 N, a 12 mm one 47 N (limit usually named: 140 N, ISO/TS 15066, not read in the standard itself). The tread runs along the seam, never into it.
   A stiffer rim would be worse for fingers. Sentence for people: safety page of `guide.py`.
@@ -47,14 +47,14 @@ On both wheels at once: 5.0 kN straight up at each hub (5.2 with cargo), at |y| 
 - 0.22 m, no longer 0.29: the old number stood on a guessed give of the frame. The new one takes the frame as rigid, the hardest case, so no change of the body can make it wrong. The static rating
   of the inner bearings sets it (1.01), then the straps of the disc (1.01 for 1,000 landings). Do not make parts heavier to raise it: the limit of 35.7 kg is used up.
 - Rubber strip on the edge ring (`stop_strip`, 1 mm TPU): in a tilted landing the wheel's edge comes 8.7 mm inward and the seam is 3 mm wide, so it meets the rim of the plate as soon as the body is
-  pitched by some 5 deg. The strip keeps metal off metal. It is a guard: `calc_wheel.py` does without its help.
+  pitched by some 5 deg. Opposite stands the printed rim now, so nothing of metal meets there any more. The strip keeps the edge ring from cutting into it; it is a guard: `calc_wheel.py` does without its help.
 - Arms must be stowed in a hard landing; beside a bent wheel their tips have no room (`calc_room.py` prints it for information).
 - The side blow (LC3, 400 N with 268 N of weight) is asked 0.5 mm instead of 1.0: the tyre's friction cannot give so much force.
 - Landing upright on the shoulder rib loads both hubs, every other landing one. The check must do both.
 
 **Falls on both wheels with the body tumbled: the metal cure that was not taken** (model of two wheels, body and tread, nothing designed)
 The rims of the side plates (r 287) stand 10 mm behind the crown (r 297). From 0.22 m the tread sinks 15 mm. With the body upright the flat belly is down, so it only matters from a pitch of some 35 deg on.
-Decided on 22 December: no metal, a limit of 0.05 m for a tumbled robot (`cad/README.md`). Whoever wants more starts from curve D: ribs under the crown pad that buckle, crown 3 mm higher (radius 300).
+Decided on 22 December: no metal. With the printed rim a tumbled robot stands 0.06 m without damage (`cad/README.md`). Whoever wants more starts from curve D: ribs under the crown pad that buckle, crown 3 mm higher (radius 300).
 | force of one wheel in kN at mm of travel | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 |---|---|---|---|---|---|---|---|---|---|
 | today | 0.4 | 1.1 | 1.6 | 2.0 | 2.5 | 3.0 | 3.5 | 4.1 | 4.6 |

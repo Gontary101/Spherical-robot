@@ -511,9 +511,9 @@ def setts(coll, near=(L.CORRIDOR[0] - 0.7, L.CORRIDOR[1] + 0.7), closed=False):
         b.sheet(P, "setts", uv, tint=t, uvoff=False)
         if closed:                                             # the side of a stone shows what lies as far inside as the side is deep: no streaks
             for e, w, inn, flip in ((P[:, 0], uv[:, 0], uv[:, 1] - uv[:, 0], True), (P[:, -1], uv[:, -1], uv[:, -2] - uv[:, -1], False), (P[0], uv[0], uv[1] - uv[0], False), (P[-1], uv[-1], uv[-2] - uv[-1], True)):
-                d = np.array([0.0, 0.004, 0.013])
+                d = np.clip(e[:, 2] - L.sett_sand(e[:, 0], e[:, 1]) + 0.0003, 0.0, 0.013)[:, None] * (0.0, 0.4, 1.0)              # into the sand, not into the bed of the slabs
                 inn = inn / np.linalg.norm(inn, axis=-1, keepdims=True) / L.SETT_TILE
-                b.sheet(np.stack([e - (0, 0, q) for q in d], 1), "setts", np.stack([w + inn * q for q in d], 1), tint=t - 0.6, uvoff=False, flip=flip)
+                b.sheet(e[:, None] - d[..., None] * (0, 0, 1.0), "setts", w[:, None] + inn[:, None] * d[..., None], tint=t - 0.6, uvoff=False, flip=flip)
     y0, y1 = near[0] - 0.1, near[1] + 0.1                     # sand and a little moss in the joints, a few millimetres below the stones
     X, Y = np.meshgrid(np.linspace(x0, x1, 106), np.linspace(y0, y1, int((y1 - y0) / 0.009)), indexing="ij")
     b.sheet(np.stack([X, Y, L.sett_sand(X, Y)], -1), "sett_sand", np.stack([X, Y], -1), uvoff=False)

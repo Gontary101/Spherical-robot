@@ -183,7 +183,7 @@ class Build:
             for k in (n, n + "~"): v = self.tri[k].reshape(-1, 3); self.mid[k] = (v.min(0) + v.max(0)) / 2; self.rad[k] = float(np.linalg.norm(v - self.mid[k], axis=1).max()); self.body[k] = self.body[n]
         C = {n for n, p in P.items() if p[3] == "consumable"}; self.soft = {frozenset((self.piece[a], self.piece[b])) for a, b, *_ in self.J["links"] if (a in C or b in C) and a in self.piece and b in self.piece}      # a cable and what the CAD says holds it (snap clip, terminal, plug, slit grommet)
         self.snap = {frozenset((self.piece[l[0]], self.piece[l[1]])): float(SNAP.search(l[2])[1]) / 1e3 for l in self.J["links"] if len(l) > 2 and SNAP.search(l[2]) and l[0] in self.piece and l[1] in self.piece}
-        self.bond = {frozenset((self.piece[l[0]], self.piece[l[1]])) for l in self.J["links"] if len(l) > 2 and "structural" in l[2] and l[0] in self.piece and l[1] in self.piece}; self.links = {frozenset((self.piece[l[0]], self.piece[l[1]])) for l in self.J["links"] if l[0] in self.piece and l[1] in self.piece} - self.soft; self.give = {frozenset((n, m)): .001 for a, b in SPRING for n in self.tri if (k := a.fullmatch(n)) for m in self.tri if re.fullmatch(b.format(k[1]), m)}
+        self.links = {frozenset((self.piece[l[0]], self.piece[l[1]])) for l in self.J["links"] if l[0] in self.piece and l[1] in self.piece} - self.soft; self.give = {frozenset((n, m)): .001 for a, b in SPRING for n in self.tri if (k := a.fullmatch(n)) for m in self.tri if re.fullmatch(b.format(k[1]), m)}
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri if n[-1] != "~"})
 
     def joint(self, n): return self.J["joints"].get(re.sub("_(nut|washer|nwasher)$", "", n), {})
@@ -278,7 +278,7 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 9]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 10]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]} | {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; return [tuple(x) for x in d["bad"]]
         bad = self.order(); self.soft |= {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
@@ -329,14 +329,9 @@ class Build:
                         d = next((d for d, b in ways[n] if not b & R), None)
                         if d is not None: [lay(c) for c in sorted(C) if self.meet(n, d, c) and self.blockers(n, d, [c])]; E.discard(n); R.discard(n); o.append((n, dict(what=n, how="slide", dir=d.tolist(), extra=True))); again = True
             for n, m in L:
-                if n in self.riders: continue
                 if m["how"] == "slide" and not m.get("first") and not self.Q.get(n) and set(self.L["pieces"][n]["parts"]) - set(m.get("parts", [n])):      # it carries nuts that sequence.py moves without it: is its line still free?
-                    for d in [np.array(m["dir"], float) / np.linalg.norm(m["dir"]), *AXES]:
-                        b = self.blockers(n, d, R - {n} - C); glued = {e for e in b if frozenset((n, e)) in self.bond and self.rad[e] < self.rad[n]}
-                        if b == glued: break
-                    if b == glued and (glued or abs(d @ np.array(m["dir"], float)) < .99 or d @ np.array(m["dir"], float) < 0):      # what is glued to it for good goes with it and comes off it on the way
-                        print(f"  {n} with its nuts goes along {d.tolist()} instead of {m['dir']}" + (", with " + ", ".join(sorted(glued)) + " on it" if glued else ""), flush=True); m = dict(m, dir=d.tolist())
-                        for e in glued: self.riders[e] = [n, [x.tolist() for x in AXES if not self.blockers(e, x, [n])] or [[0, 0, 1.0]]]; R.discard(e)
+                    d0 = np.array(m["dir"], float) / np.linalg.norm(m["dir"]); d = next((d for d in [d0, *AXES] if not self.blockers(n, d, R - {n} - C)), None)
+                    if d is not None and d is not d0: print(f"  {n} with its nuts goes along {d.tolist()} instead of {m['dir']}", flush=True); m = dict(m, dir=d.tolist())
                 clear(); G = inside[n] if self.Q.get(n) else {n}; d = np.array(m["dir"], float); d /= np.linalg.norm(d); stay = {e for e in E if e not in G}; hit = set()
                 for c in sorted(C - G):                          # a cable is laid by hand, after everything that holds it and that it would be in the way of
                     if any(frozenset((c, g)) in self.soft for g in G) or not m.get("first") and any(self.meet(g, d, c) and self.blockers(g, d, [c]) for g in G): lay(c)

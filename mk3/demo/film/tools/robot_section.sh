@@ -16,6 +16,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."; F=$PWD; M=$(cd ../.. && pwd); mkdir -p out; L=out/robot_section.log; : > $L; C=$(python3 paths.py CPU_SH); export ROBOT=$(cd "${ROBOT:-$M/out}" && pwd) || exit 3; export FILM=${CUT:-$F/tools/film_robot.json}; now=""; T0=$SECONDS; T=$SECONDS
 say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; took() { [ -z "$now" ] || echo "   step $now: $((SECONDS - T0)) s" | tee -a $L; }; step() { took; now=${1%%.*}; T0=$SECONDS; say "$1"; }
 end() { took; say "STOPPED: $*"; exit 1; }; broke() { took; say "NOT CHECKED: $*"; exit 3; }; far() { [ -z "${HERE:-}" ] && [ -x "$C" ]; }; verdict() { [ $1 = 0 ] || { [ $1 = 1 ] && end "$2: see above" || broke "$2, exit $1 (137: memory)"; }; }
+# (step 2 always runs here: it takes a minute on one core, a free lane is seldom found faster)
 job() {                                                           # job <name> <cores> <files it brings back> <command>: on the rented processors, or here. ROBOT is set for the command in both cases; its last lines go to the log
   local n=${LINE:+$LINE$1} k=$2 back=$3 t e f; n=${n:-section$1}
   if ! far; then nice -n 5 bash -c "$4" > out/section_$1.log 2>&1; e=$?; tail -${TAIL:-4} out/section_$1.log | cut -c1-600 | tee -a $L; return $e; fi
@@ -45,7 +46,7 @@ proof() {                                                         # every pair: 
 known() { [ $1 = 0 ] || [ $1 = 1 ] || broke "$2, exit $1 (137: memory)"; }      # 1 is no end here: the proof decides
 [ "${1:-}" = plan ] || rm -f $ROBOT/joined.json                   # a new build begins with every piece by itself
 for i in 1 2; do                                                  # the second time with what could not come in cleanly already joined to its neighbour
-  step "2. layout on the floor, time $i"; TAIL=3 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py
+  step "2. layout on the floor, time $i"; TAIL=3 HERE=1 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py
   step "3. a way for every piece, time $i"; job 3 2 "robot_build.json order.json" "python3 -u tools/robot_build.py"; known $? robot_build.py
   step "4. every pair in steps of 1.5 mm, time $i"; TAIL=70 proof; e=$?; known $e "robot_build.py check"; [ $e = 1 ] || break
   step "4. another way for what goes through something, time $i"; job 5 2 robot_build.json "python3 -u tools/robot_build.py mend"; known $? "robot_build.py mend"

@@ -313,14 +313,14 @@ def openings():
             *((q["x0"] - g, q["x1"], q["y0"] - g, q["y1"] + g, paved) for q in (Q.LANE, Q.PASS))]
 
 
-def open_ground(coll):
-    """Cuts these places out of the meshes of ground.py, as quarter.cuts() does with the solids of the physics."""
+def open_ground(coll, only=None):
+    """Cuts these places out of the meshes of ground.py, as quarter.cuts() does with the solids of the physics. only: one mesh (mend.py makes the setts again)."""
     import bmesh
     import bpy
     for x0, x1, y0, y1, names in openings():
         for n in names:
             o = bpy.data.objects.get(n)
-            if o is None:
+            if o is None or only not in (None, n):
                 continue
             m = bmesh.new()
             m.from_mesh(o.data)

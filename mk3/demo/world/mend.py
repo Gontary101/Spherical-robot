@@ -34,21 +34,36 @@ class Noise:
         return 1.5 * ((1 - u) * ((1 - v) * q(0, 0) + v * q(0, 1)) + u * ((1 - v) * q(1, 0) + v * q(1, 1)))
 
 
-def sett_top(x, y):
+def relief(lo, hi):
+    """y range of the rows that ground.setts() gives their relief for near = (lo, hi)."""
+    R = [(y, h) for y, h, *_ in L.sett_rows() if lo < y < hi]
+    return R[0][0], sum(R[-1])
+
+
+def sett_top(x, y, near=NEAR):
     """Height of the setts as this picture has them."""
-    near = (y > NEAR[0]) & (y < NEAR[1] - 0.2)
-    return np.where(near, L.sett_z(x, y), L.sett_plane(x, y))
+    a, b = relief(*near)
+    return np.where((y > a) & (y < b), L.sett_z(x, y), L.sett_plane(x, y))
 
 
 def setts(coll):
+    """What stood or lay on the plane of the crowns stands and lies on the stones or in the joint afterwards; nothing cuts a stone."""
+    import math
+
     import ground
+    import street_things
+    import terrain
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
     old = bpy.data.objects["setts"]
-    was = lambda x, y: np.where((y > L.CORRIDOR[0] - 0.7) & (y < L.CORRIDOR[1] + 0.7), L.sett_z(x, y), L.sett_plane(x, y))      # noqa: E731
     me = old.data
     bpy.data.objects.remove(old)
     bpy.data.meshes.remove(me)
     ground.setts(coll, NEAR, closed=True)
-    n = 0                                                     # what lay on the plane of the crowns lies on the stones or in the joint now
+    terrain.open_ground(coll, "setts")                       # the lowered kerb of the crossing
+    T = street_things.tree_of([bpy.data.objects["setts"]])
+    was = L.CORRIDOR[0] - 0.7, L.CORRIDOR[1] + 0.7
+    n = k = 0
     for o in [o for o in coll.objects if o.type == "MESH" and o.name.startswith(("lit_", "cigarette", "fallen_leaves"))]:
         if len(o.modifiers) or not np.allclose(np.array(o.matrix_world), np.eye(4)):
             continue
@@ -64,20 +79,39 @@ def setts(coll):
             if (m == c).all():
                 break
             c = m
-        inside = (v[:, 0] > Q[0]) & (v[:, 0] < Q[1]) & (v[:, 1] > NEAR[0]) & (v[:, 1] < NEAR[1])
+        band = (v[:, 0] > Q[0]) & (v[:, 0] < Q[1])
+        inside = band & (v[:, 1] > NEAR[0]) & (v[:, 1] < NEAR[1])
         key, inv = np.unique(c, return_inverse=True)
-        whole = np.ones(len(key), bool)
+        whole, part = np.ones(len(key), bool), np.zeros(len(key), bool)
         np.logical_and.at(whole, inv, inside)
+        np.logical_or.at(part, inv, band)
         a, b = np.full(len(key), 9.0), np.full(len(key), 9.0)
-        np.minimum.at(a, inv, v[:, 2] - was(v[:, 0], v[:, 1]))
+        np.minimum.at(a, inv, v[:, 2] - sett_top(v[:, 0], v[:, 1], was))
         np.minimum.at(b, inv, v[:, 2] - sett_top(v[:, 0], v[:, 1]))
         d = np.where(whole & (a < 0.02) & (b - a > 4e-4), b - a, 0.0)
+        n += int((d > 0).sum())
+        for i in np.flatnonzero(part & (a < 0.02)):           # a corner of a stone between two points of a twig: up until it is free
+            j = np.flatnonzero(inv == i)
+            at = np.full(len(v), -1)
+            at[j] = np.arange(len(j))
+            f = at[t[inv[t[:, 0]] == i]]
+            for up in np.arange(0, 0.0041, 0.0002):
+                if len(f) == 0 or not BVHTree.FromPolygons((v[j] - (0, 0, d[i] - up)).tolist(), f.tolist(), all_triangles=True).overlap(T):
+                    break
+            k += up > 0
+            d[i] -= up
         if d.any():
             v[:, 2] -= d[inv]
             o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
             o.data.update()
-            n += int((d > 0).sum())
-    print("  setts:", n, "small things let down into the joints")
+    for o in [o for o in coll.objects if o.name.startswith("bollard")]:                        # as street_things.bollards() sets them down
+        x, y, z = o.location
+        g = [T.ray_cast(Vector((x + q * math.cos(w), y + q * math.sin(w), 1.0)), Vector((0, 0, -1)), 2.0)[0] for q in (0.0, 0.03, 0.05, L.BOLLARD["r"]) for w in np.linspace(0, 2 * math.pi, 40)]
+        g = [q.z for q in g if q]
+        if NEAR[0] < y < NEAR[1] and g:
+            o.location[2] = max(g) + 4e-4
+            print(f"  {o.name}: {1e3 * (o.location[2] - z):+.1f} mm")
+    print("  setts:", n, "small things let down into the joints,", k, "of all lifted off an edge")
 
 
 def stones():
@@ -176,8 +210,17 @@ def joints(coll):
         q[:, 0] -= sg * spill(e, d)
         zi = np.minimum(ze, own - 0.0004)
         strip(np.stack([np.column_stack([o, zo]), np.column_stack([e, ze]), np.column_stack([q, zi])], 1), sg)
-    V, A = np.concatenate(V), np.concatenate(A)
-    b.raw(V, np.concatenate(F), "sett_sand", V[:, :2], A, uvoff=False)
+    V, A, F = np.concatenate(V), np.concatenate(A), np.concatenate(F)
+    import terrain                                            # not where the ground of the quarter has taken the place of these slabs and setts
+    lo, hi = V[F].min(1), V[F].max(1)
+    for x0, x1, y0, y1, names in terrain.openings():
+        if "setts" in names or "pavement_slabs" in names:
+            m = (hi[:, 0] > x0) & (lo[:, 0] < x1) & (hi[:, 1] > y0) & (lo[:, 1] < y1)
+            print(f"  sand: {int(m.sum())} faces left out at x {x0:.1f} .. {x1:.1f}, y {y0:.1f} .. {y1:.1f}")
+            F, lo, hi = F[~m], lo[~m], hi[~m]
+    i, F = np.unique(F, return_inverse=True)
+    V, A, F = V[i], A[i], F.reshape(-1, 4)
+    b.raw(V, F, "sett_sand", V[:, :2], A, uvoff=False)
     b.obj("trace_sand", coll)
     print("  sand in the joints:", len(V), "points, highest above a slab", round(1e3 * 0.0009, 2), "mm")
 
