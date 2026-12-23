@@ -304,7 +304,7 @@ def arch_points():
     return [pxz(R_ARCH, a) for a in (14.0, 90.0)] + [(m * u.x, u.y) for m in (1, -1)]
 
 
-def side_plate():
+def side_plate(trim=None):
     """Left plate. Webs run between the screws of pan, deck, packs and arms; full metal where a converter or a resistor gives off its heat."""
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
@@ -327,6 +327,9 @@ def side_plate():
     w += [cyl(3.5, (m * X_BOLT, YP - 1, Z_KNOB), (m * X_BOLT, YO + 1, Z_KNOB)) for m in (1, -1)]              # bolts of the drawers
     w.append(cyl(300, (0, YP - 1, 0), (0, YP + T_WEB + .1, 0)).cut(cyl(R_FLANGE[0] - .2, (0, YP - 2, 0), (0, YO, 0)), cyl(60.0, (-S.PIVOT_X, YP - 2, 0), (-S.PIVOT_X, YO, 0))))      # seat of the printed rim, not where the ring of the arm stands
     w += [rot_y(box(LED_PLUG[t][1] + 7.4, 250, YO - 1.5, YO + 1, -1.7, 1.7), -a) for t, a in LEAD.items()]                      # leads of the light lines
+    if trim is not None:
+        envelope = trim.envelope(YP, YP + T_WEB + .1, YO)
+        return solid(s.cut(*w).intersect(envelope).clean())
     h = 1.5                                                         # the web of the rim bends about this edge
     e = [(R_PLATE - h + h * math.sin(math.radians(t)), YP + T_WEB + .1 + h - h * math.cos(math.radians(t))) for t in range(0, 91, 15)]
     return solid(s.cut(*w).intersect(rot_y(revolve_y([(0, YP), (R_PLATE - h, YP)] + e + [(R_PLATE, YO), (0, YO)]), 90)).clean())      # turned: its seam falls where the plate is cut off, a face over the seam cannot be meshed
