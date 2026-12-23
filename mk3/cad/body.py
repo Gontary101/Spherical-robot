@@ -1220,7 +1220,7 @@ def drawers(k):
         for i, (y, z) in enumerate(LATCH_AT):
             k.screw(f"latch_screw_{t}{i}", 3, (sg * (X_BOLT - 4.7), sg * y, z), (sg, 0, 0), [f"latch_cover_{t}", f"latch_case_{t}", f"drawer_{t}"], end="pem", head="BHCS", L=12, tool_len=60, step="D drawers on the bench")
         k.screw(f"knob_screw_{t}", 3, (sg * (X_LATCH + 16), sg * Y_KNOB, Z_KNOB), (-sg, 0, 0), [f"latch_{t}", f"latch_shaft_{t}"], head="FHCS", L=10, step="D drawers on the bench")
-        for i, (a, m) in enumerate((a, m) for a in (10.0, 104.0) for m in (1, -1)):
+        for i, (a, m) in enumerate((a, m) for a in (10.0, 88.0) for m in (1, -1)):
             k.add(f"drawer_runner{i}_{t}", f(box(a, a + 36, *sorted((m * DY, m * (DY + 1.5))), -173, -161.5)), key="drawer_runner", render="nylon_light", mass=0.0006, kind="consumable")
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
         k.add(f"cargo_label_{t}", f(box(x0 + TS, x0 + TS + .1, -24, 24, -163, -133)), key="cargo_label", render="nylon_light", mass=0.0003, kind="consumable")        # on the inner wall: seen as soon as it is pulled out
@@ -1339,7 +1339,7 @@ def rack():
     zc = PIN[1] + zp / 2                                              # a gap of the rack faces the pinion at its axis
     for i in range(40, -40, -1):
         c = zc + i * zp
-        if z0 + 2 < c - 2 and c + 2 < z1 - 8:
+        if z0 + 2 < c - 2 and c + 2 < 205.5:                       # above it hangs the LiDAR
             q += [(xt - 1.9, c + 1.8), (xt + 1.4, c + .60), (xt + 1.4, c - .60), (xt - 1.9, c - 1.8)]
     q += [(xt - 1.9, z0)]
     s = extrude_xz(pts[:2] + q, 8.3, 19.8)
@@ -1419,7 +1419,7 @@ def mast(k):
     k.link("pinion", "rack", "teeth")
     k.add("rack", rack(), body="mast", render="nylon", rho="pa12")
     for m in (1, -1):                                               # in a hard landing the lowered mast pushes with 200 N: into the ring, not into teeth and servo
-        k.add(f"mast_stop_{'LR'[m < 0]}", solid(max(box(-48.0, -38.5, *sorted((m * 15.2, m * 20.5)), 36, 54).cut(rack(), drive_ring()).Solids(), key=lambda q: q.Center().z)), key="mast_stop", body="mast", render="tpu", rho="tpu")
+        k.add(f"mast_stop_{'LR'[m < 0]}", solid(max(box(-48.0, -38.5, *sorted((m * 5.0, m * 13.0)), 36, 54).cut(rack(), drive_ring()).Solids(), key=lambda q: q.Center().z)), key="mast_stop", body="mast", render="tpu", rho="tpu")
         k.link(f"mast_stop_{'LR'[m < 0]}", "rack", "bonded")
         k.link(f"mast_stop_{'LR'[m < 0]}", "drive_ring", "the lowered mast rests on it")
     # ---- LiDAR, hanging

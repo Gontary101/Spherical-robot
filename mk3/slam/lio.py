@@ -169,7 +169,7 @@ class LIO:
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
-        than 0.5 m or 10 deg away from IMU and wheels within a second, when it moves while the wheels stand, when it falls, and when it goes up or down without driving (`_lifted`). All that needs
+        than 0.8 m or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.52 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down without driving (`_lifted`). All that needs
         nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
         self.kept.clear(), self.older.clear()
@@ -238,7 +238,7 @@ class LIO:
             self.pull = np.linalg.norm(sum((np.array(q[1:]) for q in self.pulls), np.zeros((2, 3))), axis=1)
             if self.bad >= 10:                                     # it does not come back to the old map: driven on without sight, or carried with its eyes shut
                 self.cut("no scan fits")
-            elif self._calm() and (self.pull[0] > 0.5 or self.pull[1] > math.radians(10)):
+            elif self._calm() and (self.pull[0] > 0.8 or self.pull[1] > math.radians(10)):
                 self.cut("scans pull it away")
             self._lifted(I, p0)
             ok |= self.key is None                                 # a new map from here, where IMU and wheels say it is

@@ -84,7 +84,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | missions | fast simulation, 22 Dec: night watch, first aid, no stairs, time trial pass. Everything measured on slopes and ramps before 23:00 UTC is void (a planner fault, cured) | all seven in one table with the cured planner; "follow me" loses the person (13 to 15 % of the time right without recognition); then "daily round" in full physics with c6 (half of the film comes from it) |
 | localisation | three of seven counted test drives (frozen, once; 247 to 404 m): drift 0.20 to 0.29 % over 100 m, tilt after 20 s 0.18 to 0.31 deg, at most 0.79 later; loop closure: 0 false of 255 loops in 12 runs, end error 0.57 -> 0.06 m, with an odometry made 3 % worse 9.6 -> 0.11 m. Start with half a turn on the spot | four more test drives; **one false loop when the robot is carried 15 m and does not notice:** it must notice (wheels without load, scans that do not fit) and cut the track there; streets that look alike; 20 s blind; finding itself again in a known town; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards); passing bollards at night takes 1.30 times the time without names (seed 0; 1.3 is the mark). A name can never take an obstacle away: compared at every planner call, must be 0 | **a tuning run of "follow me" touched a person (seed 1, 94.8 s); explained, and it concerns EVERY mission:** the behaviour "no progress: making room" asked for up to 0.50 m/s forward with a person 0.9 m in front, because it takes its direction from the map and the map leaves people out; LiDAR and planner had the person, the names were not to blame. Cure (`autonomy/`): one gate as the last step for every motion of every behaviour, rule and test in `handoff/autonomy.md`; no counted mission before it. All "follow me" figures with names before 23:55 UTC are void: the robot never turned while it "looked around" (cured in `autonomy/stack.py`). Then "follow me" on seeds 10 to 17 with the marks 0 touches, at most 3 s with a wrong person, right 80 % of the time, 7 of 8 arrive; under 65 % on the tuning seeds these are not spent and it stays out of the film. Then "lost ball" |
-| town | J5, commit e562170: overlap of picture and physics (647 objects, 0 overlaps), cuts in meshes, football up to 4.5 m/s, loose things (119 runs, deepest 0.20 mm). Recordings, drafts and contact checks may use it | **J5 is not the final scene.** The hole check missed small openings (floors were cut 15 mm beside the walls: one corner of 24 x 24 cm, slits of 15 to 18 mm, four places in all that film cameras can see). One rebuild, J6, cures them and four spots that look computed (list in `handoff/world.md`); collision shapes and places of all things stay the same to the last digit. The workshop (`studio.py`, `workshop.py`) is still in work |
+| town | **J6 is the film's scene** (22 Dec, commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91): picture and physics overlap nowhere, 80,457 pieces rest on something (1 mm lying, 3 mm fixed), no opening seen by a film camera (J5 had 16), leaves and grit as in J5. Only one collision box differs from J5 (a poster), and two takes of 9,000 steps follow the same path to the last bit, so recordings made with J5 stay valid | frames from an empty rented machine (`handoff/tools/bare.sh`), together with a test of a stronger card. `check_holes.py` again whenever a film camera moves: 16 places stay open where none looks, named in `handoff/world.md`. The cheese shop is good as a background only |
 | film | 15 shots, 74.3 s, 1,783 frames, 31 to 36 hours on a T4. Drafts of kerb, ramp, push, getup, home exist | everything final, see section 6 step 6 |
 
 ## 6. What to do, in this order
@@ -207,7 +207,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
   180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
 - FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
 
-### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 23:46 UTC)
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 00:27 UTC)
 22 Dec 2026, 22:15 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
 - **The proof of the way up on fresh seeds MISSED its mark by a little: 97 of 100 climbs to the end (98 wanted), 88 inside every limit (90 wanted).** Nobody rolled back, the body never touched. The refusal test passed: 14 of 30 refused, 16 of 30 to the end, nobody rolled back. Details in the next section.
 - Not to the end in the 100: 2 refused at the bottom (friction .61 and .62), 1 waited before step 1 and gave up.
@@ -247,27 +247,31 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217 test).
 
-### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 23:55 UTC)
-- 22 December, 23:55 UTC.
+### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 00:28 UTC)
+- 23 December, 00:28 UTC.
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
 - Bollards at night, 64 m, ONE seed (0): 84.9 s without names, 110.3 s with (1.30 times). Seed 1 arrived neither with nor without names (cause in the planner, since changed; not measured again).
-- OPEN, before everything else: in the run dev_f4 (seed 1, with names) the robot touched a person at 94.8 s. Cause not known.
+- The touch at 94.8 s (seed 1, with names) is EXPLAINED: "no progress: making room and looking again" (stack._escape) asked for up to 0.5 m/s towards a person 0.9 m ahead; it picks its direction from the map, which leaves
+  people out, and the tracker puts them 0.16 m too far away. Not a name's doing in that moment. Autonomy builds one gate for every motion.
 - "Follow me" with names: NO valid figure. Until 23:30 on 22 December the robot NEVER TURNED while "looking around": stack.py ignored a new heading at the same place. That voids every follow run with names
   (dev_f1, f3, f4: right 45 to 70 %, up to 31 s with a wrong person). Void as well: everything with names before 20:50 (chairs and bicycles counted in 549 pieces), and dev_f4 a second time (its tests did not all pass).
 - New, tested, not measured in full drives: lost = looks around 9 s, goes once to where the person was seen last (0.6 m/s, 15 m, seen ground only, no road), looks all round 12 s, says "lost", waits there.
-- New in every drive: `less` in the results = how often the planner lacked somebody it would know without names, or could drive faster. Compared at every planner call; must be 0.
-- Runs now: replay of the touch, old code, with and without names (who moved, speed asked and driven, what the planner was given).
-- Next: 1. explain the touch. 2. "follow me" on tuning seeds 0 and 1 with autonomy's repaired files; under 65 % right: stop there and write it down. 3. bollards seeds 0 and 1. 4. "lost ball", 6 seeds.
-- Counted once, only after a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
-- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
+- New in every drive: `less` = how often the planner lacked somebody it would know without names, or could drive faster (must be 0); `near` = smallest free distance to a person, arms included; `crept` = metres the robot
+  itself went nearer below 1 m; a touch is judged by who took off more of the distance in the last second.
+- Runs now, two lanes, c6rc2: "follow me" seeds 0 and 1 with and without names; no_stairs seed 1; bollards at night seeds 0 and 1.
+- Next: 1. "follow me" under 65 % right on seeds 0 and 1: stop there and write it down. 2. "lost ball", 6 seeds. 3. lines for stack.py, or keep the simpler way if names bring nothing.
+- Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 22 Dec, 23:42 UTC)
-22 December, 22:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, sha1 of the packed scene bffe251d...) is good for drafts only; J6 replaces it.
-- J5 is NOT without holes, as this note said before: a finer check (one ray every 3 cm from straight above) found 17 openings in the ground that film cameras can see, the largest a slit of 15 mm along the terrace wall. The cures are in the sources: joints of steps, cheeks and walls, strips of paving, foot of the passage.
-- Changed for J6 as well: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, darker trees behind the lane.
-- Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py, check_ball.py now looks at both. Older recordings and trials with a rolling ball do not count.
-- 23:45 UTC: new check `check_pieces.py` (every single piece must touch what carries it) found hanging pieces in the test builds (jar lids, heather, coping stones, bench and bin parts); cured. Running: last build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
+### world (`mk3/handoff/world.md`, changed 23 Dec, 00:29 UTC)
+23 December, 00:40 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
+- Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
+- J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
+- Also new: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, concert poster on its wall, darker trees behind the lane.
+- Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
+- Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
+- Next: from a bare rented machine to a picture with the packed J6 (`handoff/tools/bare.sh <session>`), then the coordinator changes the card. Nobody changes a file that build_scene.py reads any more.
 - Blocked by: nothing.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
@@ -300,8 +304,8 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body and law 2.5 (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
 - **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Worked on 22 December from an empty folder on the T4 (`tools/bare_clone.py`; robot.glb was given) and on 4 cores without a card. Its part for the workshop is new and has not run yet.
 
-### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
-22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.
+### nature (`mk3/handoff/nature.md`, changed 23 Dec, 00:29 UTC)
+22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J6 (commit 8b5924b): do not touch them until the film is rendered.
 - Free to go on: only `garden.py` (plants of the park behind the library; off, no film camera sees it). After new recordings run the leaf check again: `cd mk3/demo/film && python3 leaves.py <fall.npz of the build>`.
 - Build and look: the commands under "Now" in `world.md`; plants alone: `cd mk3/demo/world && $P build_scene.py --only ground,green,wind --out out/g.blend`.
 
@@ -311,10 +315,11 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 **Never measured**: seconds per frame with wind on the GPU, memory, the 1.5 s clip. Here pose() takes 0.1 to 1.3 s of processor per frame. `nature_dev/nw.py <out> <blend> "wind;9.4,2.4,2.1;4.2,-5.6,1.9;26" 13.0 1280 720 48 18` does both (written, never run), `clip.py` makes the mp4.
 Not compared with photographs: bark, park trees; only crowns were (c5, c6).
 
-### things (`mk3/handoff/things.md`, changed 22 Dec, 20:25 UTC)
-22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of J5: do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
+### things (`mk3/handoff/things.md`, changed 23 Dec, 00:29 UTC)
+22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of J6 (commit 8b5924b): do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
 - Build and look: the commands under "Now" in `world.md`; one thing alone: `cd mk3/demo/world && $P things_studio.py out 960 540 32 'ball@0,0,0' 'a;-1,-1,.5;0,0,.1;50'`.
-- After any change: `python3 check_overlap.py` and `python3 check_loose.py` on a new build.
+- After any change: `python3 check_overlap.py`, `python3 check_pieces.py` (nothing may hang in the air) and `python3 check_loose.py` on a new build.
+- Changed for J6 by the lead (parts that hung in the air): benches, bins, bicycles, bell, phone, trays, umbrellas, extinguisher, desk front, flowers and heather of stall 3, notices.
 
 State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came after it. Everything needed is in mk3/demo/world; nothing depends on a scratch folder.
 - Seen in joint pictures and good: ball, cabinets, bollards, cartons, German wet floor sign, cloth bag, walls, books, cafe table with crumbs, parasol. In J2 also: coat, chalk board with worn frame, lobby and door with the doubled lamps.
@@ -327,7 +332,6 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 - Stalls tested in a reduced scene (lane, passage, stalls): 0 overlaps, no gap above 0.9 mm, nothing outside the boxes of quarter.py towards the free way.
 
 Open
-- Stalls: not yet in a joint scene, physics part of check_overlap.py not finished; foot plates, sand and setts behind the site fence have no collision shape (stalls.solids_wanted() gives the plates).
 - (more in the note)
 
 ### arm (`mk3/handoff/arm.md`, changed 22 Dec, 23:51 UTC)

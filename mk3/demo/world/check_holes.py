@@ -26,6 +26,13 @@ import quarter as Q  # noqa: E402
 
 THROUGH = re.compile(r"glass|pane|water|brook|puddle|drop|road_paint")        # materials light goes through
 MEANT = {(2.70, 2.92, 2.28, 2.80): "slots of the street gully"}
+UNSEEN = {(-20.0, -6.4, -48.0, 48.0): "behind the garden wall across the street: no ground was built there",              # open, and why it stays so while no film camera sees it
+          (8.5, 30.1, -48.0, -27.0): "back yards behind the houses in the south: no ground was built there; at y -27.2 the 2 to 6 mm behind the plaster of the passage",
+          (8.5, 30.1, 47.0, 48.0): "back yards at the north end: no ground was built there",
+          (9.5, 9.75, 0.78, 0.82): "15 mm inside the wall between cheek and terrace, closed on both faces and by the coping",
+          (13.5, 19.5, -12.52, -12.48): "1 to 6 mm behind the front of the cafe", (20.0, 26.0, -5.02, -4.98): "1 to 6 mm behind the plaster of the lobby",
+          (20.0, 26.0, 0.7, 2.62): "1 to 6 mm behind the plaster of the lobby", (26.0, 30.1, 0.9, 2.1): "corridor to the back door of the library: only its collision shapes exist, no floor was built",
+          (41.0, 46.5, -12.0, 30.1): "bed of the brook in the park, where the lawn ends short of it"}
 INSIDE_OUT = {("stall2_pumpkins", "pumpkin"): "whole pumpkins with the corners in the wrong order, closed but for the ring under the stalk"}       # looked at in the picture
 SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece|lantern|cast_iron|zinc")
 
@@ -230,9 +237,9 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
             if not name.startswith("studio") and P:
                 see[name] = sum(math.dist(p, q) < 40 and seen(p, q) for q in P)
         see = +see
-        why = next((w for (a, b, c, d), w in MEANT.items() if a <= x0 and x1 <= b and c <= y0 and y1 <= d), None)
+        why, far = (next((w for (a, b, c, d), w in table.items() if a <= x0 and x1 <= b and c <= y0 and y1 <= d), None) for table in (MEANT, UNSEEN))
         film = {k: v for k, v in see.items() if not k.startswith("way")}
-        print(f"  open ground x {x0} to {x1}, y {y0} to {y1}, {num} columns: " + (f"meant so: {why}" if why else f"line of sight from {len(film)} film cameras {film if film else ''} and {len(see) - len(film)} other places"))
+        print(f"  open ground x {x0} to {x1}, y {y0} to {y1}, {num} columns: " + (f"meant so: {why}" if why else f"line of sight from {len(film)} film cameras {film if film else ''} and {len(see) - len(film)} other places" + (f"; {far}" if far and not film else "")))
         if film and not why:
             openings.append((x0, x1, y0, y1))
 

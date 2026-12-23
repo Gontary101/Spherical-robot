@@ -50,6 +50,9 @@ Same blocks, seeds 14000 to 14199, new code (the commit is written here before t
    - 100 Hz, "never": sideways 520 N or 190 N m; in the plane 420 N (570 N while the motor holds with 60 N m or less).
    - How it is counted: all of these blows of both arms together, one count each time any of them passes its line (ended when it is back below .7 of it); more than one in a climb is outside. "Along and in-plane" is the resultant of the two. Inner wheel: its own share at the front, the whole tip at the rear.
    - Seen before these marks were set: only the sideways moment at the arm's root at 100 Hz, printed by cl.py as the worst of each batch since the first proof: 19 to 67 N m, batches with failed climbs included. No tip load at 100 Hz.
+6. BLOCK D, added 23 Dec 00:27 UTC by the coordinator, before any such climb was run. 20 climbs in the usual mixture (B1), seeds 14200 to 14219, while the localisation is wrong: ONE jump of the pose at a random moment between 0 and 30 s (friction test and waiting included), .05 to .5 m in any direction of the plane, up to 5 deg, all evenly drawn; and all the time a slow creeping of .1 m in 10 s, direction drawn once per climb. For 2 s after the jump the map still shows the stairs where they were before it (my assumption, autonomy has not given a figure).
+   - Marks: 0 falls, nobody rolled back, no HARD stop; at least 17 of 20 to the end and inside every limit, the rest stops safely (a refusal at the bottom counts as the rest).
+   - Reason: up to 22 Dec the climber followed the pose of the map. With a jump of .2 m or more while it waited in a notch 6 of 6 fell or turned over, with .05 m 1 of 2. The first proof had no jump in it.
 If it misses too, there is no third try on the same way: then the success rate is stated as it is.
 
 ## What the next owner must know

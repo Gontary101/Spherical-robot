@@ -1,20 +1,22 @@
-# Object recognition (state 22 December, 23:55 UTC)
+# Object recognition (state 23 December, 00:28 UTC)
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
 ## Now
-- 22 December, 23:55 UTC.
+- 23 December, 00:28 UTC.
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
 - Bollards at night, 64 m, ONE seed (0): 84.9 s without names, 110.3 s with (1.30 times). Seed 1 arrived neither with nor without names (cause in the planner, since changed; not measured again).
-- OPEN, before everything else: in the run dev_f4 (seed 1, with names) the robot touched a person at 94.8 s. Cause not known.
+- The touch at 94.8 s (seed 1, with names) is EXPLAINED: "no progress: making room and looking again" (stack._escape) asked for up to 0.5 m/s towards a person 0.9 m ahead; it picks its direction from the map, which leaves
+  people out, and the tracker puts them 0.16 m too far away. Not a name's doing in that moment. Autonomy builds one gate for every motion.
 - "Follow me" with names: NO valid figure. Until 23:30 on 22 December the robot NEVER TURNED while "looking around": stack.py ignored a new heading at the same place. That voids every follow run with names
   (dev_f1, f3, f4: right 45 to 70 %, up to 31 s with a wrong person). Void as well: everything with names before 20:50 (chairs and bicycles counted in 549 pieces), and dev_f4 a second time (its tests did not all pass).
 - New, tested, not measured in full drives: lost = looks around 9 s, goes once to where the person was seen last (0.6 m/s, 15 m, seen ground only, no road), looks all round 12 s, says "lost", waits there.
-- New in every drive: `less` in the results = how often the planner lacked somebody it would know without names, or could drive faster. Compared at every planner call; must be 0.
-- Runs now: replay of the touch, old code, with and without names (who moved, speed asked and driven, what the planner was given).
-- Next: 1. explain the touch. 2. "follow me" on tuning seeds 0 and 1 with autonomy's repaired files; under 65 % right: stop there and write it down. 3. bollards seeds 0 and 1. 4. "lost ball", 6 seeds.
-- Counted once, only after a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
-- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
+- New in every drive: `less` = how often the planner lacked somebody it would know without names, or could drive faster (must be 0); `near` = smallest free distance to a person, arms included; `crept` = metres the robot
+  itself went nearer below 1 m; a touch is judged by who took off more of the distance in the last second.
+- Runs now, two lanes, c6rc2: "follow me" seeds 0 and 1 with and without names; no_stairs seed 1; bollards at night seeds 0 and 1.
+- Next: 1. "follow me" under 65 % right on seeds 0 and 1: stop there and write it down. 2. "lost ball", 6 seeds. 3. lines for stack.py, or keep the simpler way if names bring nothing.
+- Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 ## How to use it
 - Real robot: `detect.Detector(name, model.onnx)(picture)` -> `fuse.position(cls, box, depth, scan, pitch, ground, known=...)` -> `memory.take(m, pictures)` -> `p["objects"] = m.objects(t, z)`.
 - Fast simulation: `sensor.Eyes(light, seed).look(...)` instead of the first two; the same memory and the same `p["objects"]` after it. The class `Eyes` in trial.py shows how the truth of the simulation goes in.

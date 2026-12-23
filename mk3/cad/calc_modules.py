@@ -35,7 +35,7 @@ I_LCM = B.I.LANDING_G
 
 
 class Solid:
-    """Pieces {name: (shape, material)} grown together where they touch. held(x, y, z): fixed nodes; loads are added with add(), solved at once."""
+    """Pieces {name: (shape, material)} grown together where they touch. held(x, y, z): fixed nodes, or three masks for fixed along x, y, z; loads are added with add(), solved at once."""
     def __init__(self, pieces, held, h, fine=()):
         with tempfile.TemporaryDirectory(prefix="mod_") as tmp:
             X, T, own = D.mesh({n: s for n, (s, _) in pieces.items()}, tmp, h, fine)
@@ -43,10 +43,10 @@ class Solid:
         self.X, self.T, self.own, self.names, self.mat = X, T, own, list(pieces), [m for _, m in pieces.values()]
         self.el = {n: T[own == k] for k, n in enumerate(self.names)}
         self.C = [self.elast(m) for m in self.mat]
-        self.held = np.flatnonzero(held(*X.T) & np.isin(np.arange(len(X)), T))
-        fix = np.zeros(3 * len(X), bool)
-        fix[(3 * self.held[:, None] + np.arange(3)).ravel()] = True
-        self.free, new = np.flatnonzero(~fix), np.full(3 * len(X), -1)
+        fix = np.asarray(held(*X.T))
+        fix = (np.stack([fix] * 3, 1) if fix.ndim == 1 else fix.T) & np.isin(np.arange(len(X)), T)[:, None]
+        self.held = np.flatnonzero(fix.any(1))
+        self.free, new = np.flatnonzero(~fix.ravel()), np.full(3 * len(X), -1)
         new[self.free] = np.arange(len(self.free))
         K = sp.csr_matrix((len(self.free),) * 2)
         for k, C in enumerate(self.C):
@@ -169,6 +169,61 @@ def B_PARTS():
     return parts.values()
 
 
+CARGO = B.CARGO["drawer"]
+
+
+def drawer(h=3.5):
+    """One belly drawer with its limit of cargo: the cargo leans on one wall with all its weight, the drawer hangs on its two bolts, stands on the pan and leans on the flanges of the pan."""
+    L = B.latch()
+    S_ = Solid({"drawer": (B.drawer(), "al5052"), "latch_case": (L["latch_case"], "pa12"), "latch_cover": (L["latch_cover"], "pa12")},
+               lambda x, y, z: np.stack([(m := (abs(np.hypot(x - B.X_BOLT, z - B.Z_KNOB) - 3.05) < .02) & (abs(y) > B.DY - B.TS - .01)), (abs(x - 77) < 4) & (abs(y) < 4) & (z < B.DZ[0] + .01), m]), h)
+    X, T = S_.X, S_.el["drawer"]
+    n = np.zeros(len(X), bool)
+    n[np.unique(T)] = True
+    x0, x1 = B.DX
+    t, m = B.TS, D.volumes(X, T).sum() * RHO["al5052" if "al5052" in RHO else "al"]
+    print(f"drawer: {len(X)} nodes, sheet {m:.3f} kg, {CARGO:.0f} kg in it", flush=True)
+    zc = X[:, 2] > B.DZ[0] + t + .5
+    wall = {"front": n & zc & (abs(X[:, 0] - x1 + t) < .01), "back": n & zc & (abs(X[:, 0] - x0 - t) < .01), "L": n & zc & (abs(X[:, 1] - B.DY + t) < .01), "R": n & zc & (abs(X[:, 1] + B.DY - t) < .01)}
+    own = S_.weights("drawer") / S_.weights("drawer").sum() * m + S_.weights("latch_case", "latch_cover") / S_.weights("latch_case", "latch_cover").sum() * .025
+    face = n & (abs(X[:, 0] - B.X_FL) < 5)                          # the flanges carry the face
+    own = own + face / face.sum() * .11
+    M = own.sum()
+    e = np.eye(3)
+    k = {"x": S_.add(own, G * M * e[0]), "y": S_.add(own, G * M * e[1]), "z": S_.add(own, G * M * e[2]),
+         **{q: S_.add(w.astype(float), G * CARGO * v) for (q, w), v in zip(wall.items(), (e[0], -e[0], e[1], -e[1]))}}
+    pads = []
+    for a in np.arange(x0 + 8, x1, 14.0):
+        for b in np.arange(-48, 49, 16.0):                          # floor on the pan
+            pads.append(S_.add((n & (X[:, 2] < B.DZ[0] + .01) & (np.hypot(X[:, 0] - a, X[:, 1] - b) < 6)).astype(float), e[2]))
+    for a in (*np.arange(14.0, 45, 10), *np.arange(92.0, 123, 10)):       # runners at the flanges
+        for sg in (1, -1):
+            pads.append(S_.add((n & (abs(X[:, 1] - sg * B.DY) < .01) & (np.hypot(X[:, 0] - a, X[:, 2] + 167) < 6)).astype(float), -sg * e[1]))
+    S_.solve()
+    C = list(cases())
+    W = np.zeros((len(S_.F), len(C)))
+    for i, (a, v) in enumerate(C):
+        W[k["x"], i], W[k["y"], i], W[k["z"], i] = v[0], v[1], v[2]
+        W[k["front" if v[0] > 0 else "back"], i], W[k["L" if v[1] > 0 else "R"], i] = abs(v[0]), abs(v[1])
+    W = S_.rest(W, pads)                                            # cargo pressed on the floor loads the pan, not the drawer
+    lab = lambda i: f"{np.linalg.norm(C[i][1][[0, 2]]):.0f} g at {C[i][0]} deg, {C[i][1][1]:+.0f} g sideways"
+    c = X[T[:, :4]].mean(1)
+    s = S_.stress("drawer", W)
+    s[np.hypot(c[:, 0] - B.X_BOLT, c[:, 2] - B.Z_KNOB) < 5] = 0     # pressure of the bolt in its hole: by formula
+    v, at = s.max(1), []
+    for q in np.argsort(-v)[:6000]:
+        if len(at) < 8 and all(np.linalg.norm(c[q] - c[o]) > 12 for o in at):
+            at.append(q)
+    for q in at:
+        print(f"   sheet    {v[q]:7.1f} MPa of 193 at {c[q].round(0).astype(int).tolist()}, {lab(s[q].argmax())}   SF {193 / v[q]:.2f}")
+    for sg in (1, -1):
+        f = S_.reaction(lambda x, y, z: y * sg > 40, W)
+        print(f"   bolt {'L' if sg > 0 else 'R'}: {np.hypot(f[0], f[2]).max():.0f} N ({lab(np.hypot(f[0], f[2]).argmax())})")
+    u = np.einsum("ndk,kw->ndw", S_.U[wall["front"]], W)
+    print(f"   front wall moves by up to {abs(u[:, 0]).max():.1f} mm")
+    return S_, W
+
+
 def battery(h=7.0):
     pc, held, th, lg = pack()
     S_ = Solid(pc, held, h)
@@ -245,4 +300,7 @@ def battery(h=7.0):
 
 
 if __name__ == "__main__":
-    battery(float(sys.argv[1]) if sys.argv[1:] else 7.0)
+    todo = [q for q in sys.argv[1:] if not q[0].isdigit()] or ["battery", "drawer"]
+    size = [float(q) for q in sys.argv[1:] if q[0].isdigit()]
+    for q in todo:
+        globals()[q](*size)
