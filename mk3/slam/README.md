@@ -77,7 +77,7 @@ Seven drives with seeds never used for tuning, frozen code, once. Which ones sta
 
 All seven together: 0 false loops of 785 in 28 runs; with the odometry never worse than 0.29 % over 100 m the loops leave 0.02 to 0.12 m at the end. Counting the carried runs too, one false loop in 42 runs (116, not noticed).
 
-(a) Its odometry had been run once before, with an older filter. (b) While the robot fell over and got up again (48 to 51 s); outside of that 0.68. (c) The keyframes of 15 m are taken out afterwards. In 116 this set-up tilted the
+(a) Its odometry had been run once before, with an older filter. (b) While the robot fell over at the loading ramp (x 57.95, y -31.3) and got up again (48 to 51 s; cause: below, at drive 254); outside of that 0.68. (c) The keyframes of 15 m are taken out afterwards. In 116 this set-up tilted the
 rest of the odometry by 13 deg, because the robot stood on a slope at the cut; a filter that knows the vertical cannot do that. The eight loops it had found were all right, but were thrown out. The false loop came from a piece of way half
 before, half after the jump. Both led to the rule in the next section; the numbers stay as they fell.
 
@@ -109,6 +109,11 @@ Known limit from tuning: a jump of 4 m that the IMU did not feel (time cut out o
 spot turned. Each with the LiDAR open and covered: 24 cases without any word from the low level (run first), and the same 24 told. Marks: no false loop; cut within 1 s when told, within 3 s when not told and the LiDAR open; at most one false cut in
 60 min of ordinary driving with kerbs, slabs and a cable bridge; after joining right to 0.5 m; a case that cannot be joined must say that it does not know where it is, and is counted by itself, not as a failure. Not told AND covered may fail; then it is
 written down as a limit. A drive in which the robot gets stuck is noted and the next seed taken.
+
+The 60 min are the seven drives and 113 (known) and one new drive with three pushes of 150 N for 0.2 s from the side. That was to be 254 (yard); it is spoilt: 10 s after the first push the robot fell at the loading ramp (x 57.95, y -31.3) and stayed
+stuck until 113 s. The push has no part in it. The robot stops before the ramp, climbs it on purpose, slantwise, and tips over; so did 217 and 252 at the same place (traced by the control agent; every controller from c5 to c7 did it in this town, and c7
+now climbs only where the planner allows the height). Seed 255 gave the same course. So 256 replaces it with another way, the round, which stays 17 m away from the ramp, and the pushes at 50, 80 and 262 s; at 80 s least is upright around the robot on level ground
+(about 550 points of a scan within 12 m, 1400 elsewhere). Way and pushes were chosen before the recording, from older drives.
 
 RESULTS_OF_THE_CUT
 

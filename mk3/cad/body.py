@@ -1175,7 +1175,7 @@ RUNNER = (-164.5, -159.0)              # z of the strips on which the drawers sl
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
 Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the arm open; 6 mm to the plate, whose rim gives up to 5 mm there when the wheel lands on it
-X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, Y_TIP = 144.0, -10.0, -113.0, 8.5, 64.0        # two bolts across the drawer go 4 mm into the side plates; a quarter turn of the knob draws them in by R_CRANK
+X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, Y_TIP = 144.0, -10.0, -113.0, 8.5, 63.3        # two bolts across the drawer go 3.3 mm into the side plates; a quarter turn of the knob draws them in by R_CRANK, clear of the walls: so the lock goes in from above
 X_LATCH = 232.0                        # floor of the recess with the knob
 SPEC.update({
     "drawer": dict(SHEET, material="5052-H32 sheet 1 mm", process="laser cut, bend, tabs of the corners bonded (epoxy) and held by two blind rivets 2.4 each, press PEM nuts", price=36.0, qty_note="front and rear equal, for cargo"),
@@ -1245,7 +1245,7 @@ LATCH_AT = [(Y_KNOB + a, Z_KNOB + b) for a in (18.5, -18.5) for b in (9.5, -9.5)
 
 def latch():
     """The lock of a drawer, shut: {name: shape}. The load of the drawer goes across the bolts, and shut they stand on the dead centre of the crank: neither a pull on the drawer nor a blow along the
-    bolts gives it a moment. It has to turn by 58 deg before the first bolt has left its plate; stops in the case end its way at 0 and 90 deg."""
+    bolts gives it a moment. It has to turn by 52 deg before the first bolt has left its plate; stops in the case end its way at 0 and 90 deg."""
     x, y, z, r, xl = X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, X_LATCH
     c = lambda q, a, b, dy=0.0, dz=0.0: cyl(q, (a, y + dy, z + dz), (b, y + dy, z + dz))
     turn = lambda s, a: s.rotate(Vector(0, y, z), Vector(1, y, z), a)

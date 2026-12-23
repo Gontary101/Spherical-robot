@@ -141,7 +141,8 @@ class Build:
         self.piece = {p.split("#")[0] if "#" not in p else p: n for n, x in self.L["pieces"].items() for p in x["parts"]}; self.cells = {}
         for p in self.piece: "#" in p and self.cells.setdefault(p.split("#")[0], []).append(self.piece[p])
         self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
-        self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls = {}, {}
+        self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list = {}, {}, {}; self.wire = {n: (np.array(self.J["cables"][n][0])[::2], self.J["cables"][n][1] / 2, chord(self.J["cables"][n][0])) for n, x in self.L["pieces"].items() if "R" not in x}
+        for n, (c, r, _) in self.wire.items(): self.mid[n] = middle(c); self.rad[n] = float(np.linalg.norm(np.diff(c, axis=0), axis=1).sum()) / 2 + r
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri})
 
     def model(self, n, v=0):
@@ -166,13 +167,80 @@ class Build:
         """A screw's line: its longest side, from the tip to the head (the end with more metal)."""
         v = self.tri[n].reshape(-1, 3); v = np.unique(v.round(6), axis=0); c = v.mean(0); w, E = np.linalg.eigh(np.cov((v - (v.min(0) + v.max(0)) / 2).T)); return E
 
-    def items(self, u):
-        """What leaves unit u, the last one first: (name, move)"""
+    def items(self, u): return self.list[u] if u in self.list else self.listed(u)
+
+    def listed(self, u):
+        """What leaves unit u, the last one first: (name, move), as sequence.py has it"""
         o, seen = [], set()
         for m in self.Q[u][::-1]:
             if self.Q.get(m["what"]): o.append((m["what"], m)); seen |= set(self.of(m["parts"])); continue
             j = m["what"]; m = m if "parts" in m else dict(m, parts=[j + x for x in ("", "_washer", "_nut", "_nwasher")]); main = self.of([m["what"]]); rest = [q for q in self.of(m["parts"]) if q not in main]; new = [q for q in main + rest if q not in seen]; seen |= set(new); o += [(q, dict(m, rider=q in rest)) for q in new]
         return o
+
+    def thin(self, n, by=.00015):
+        """A piece shrunk by this much, so that lying against something does not count as going through it."""
+        t = self.tri[n]; u, i = np.unique(t.reshape(-1, 3).round(6), axis=0, return_inverse=True); i = i.reshape(-1, 3); c = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); c /= np.maximum(np.linalg.norm(c, axis=1), 1e-15)[:, None]
+        A, b = np.zeros((len(u), 3, 3)), np.zeros((len(u), 3)); f = np.unique(np.concatenate([np.concatenate([i[:, [k]], c.round(2)], 1) for k in range(3)]), axis=0); k = f[:, 0].astype(int); np.add.at(A, k, f[:, 1:, None] * f[:, None, 1:]); np.add.at(b, k, -by * f[:, 1:]); return (u + np.linalg.solve(A + .02 * np.eye(3), b[..., None])[..., 0])[i]
+
+    def blockers(self, n, d, among, step=.003):
+        """Pieces that n meets when it leaves along d. What it is pressed or screwed into counts only when it meets it again after it came free."""
+        f = self.fcl; a = f.CollisionObject(self.mesh(self.thin(n)), f.Transform()); v = self.tri[n].reshape(-1, 3); lo, hi = v.min(0), v.max(0); out = set(); rq = f.CollisionRequest()
+        for m in among:
+            if m == n: continue
+            l, h = self.box[m]; near = lo < h + .001; far = hi > l - .001; k = np.arange(0, .7, step); ok = np.ones(len(k), bool)
+            for x in range(3): ok &= (lo[x] + k * d[x] < h[x]) & (hi[x] + k * d[x] > l[x])
+            if not ok.any(): continue
+            o = self.still.setdefault(m, f.CollisionObject(self.model(m), f.Transform())); held = None
+            for q in k[ok]:
+                a.setTransform(f.Transform(np.eye(3), q * d)); hit = f.collide(a, o, rq, f.CollisionResult()) > 0; held = hit if held is None and q == 0 else held
+                if hit and not held: out.add(m); break
+                if held and not hit: held = False
+        return out
+
+    def extras(self):
+        """Puts what sequence.py does not list into the order: each leaves as soon as one of its lines is free. -> pairs of a listed piece and an extra in its way that nothing solves"""
+        self.box = {n: (t.min((0, 1)), t.max((0, 1))) for n, t in self.tri.items()}; self.still = {}; U = [u for u in self.Q if self.Q[u] and u != "robot"] + ["robot"]; inside = {}
+        for u in U: inside[u] = {q for n, m in self.listed(u) for q in (inside[n] if self.Q.get(n) else [n])}
+        have = set().union(*inside.values()); new = [n for n in self.tri if n not in have]; near = {}
+        for a, b, *_ in self.J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
+        for n, j in self.J["joints"].items(): near[n] = set(j["members"])
+        home, left = {}, list(new)
+        while left:                                              # the smallest unit that holds everything an extra is fixed to
+            found = []
+            for n in left:
+                H = {self.piece[x] for x in near.get(re.sub("_(washer|nut|nwasher)$", "", n), ()) if x in self.piece} - {n}; H = H or set(self.touching(n)); K = {h for h in H if h in have or h in home}
+                if K and (len(K) == len(H) or not found and n == left[-1]): home[n] = next(u for u in sorted(U, key=lambda u: len(inside[u])) if all(h in inside[u] for h in K)); found.append(n); break
+            if not found: home[left[0]] = "robot"; found = left[:1]
+            for n in found: left.remove(n); [inside[u].add(n) for u in U if home[n] == u or inside[home[n]] < inside[u] or home[n] in {q for q, _ in self.listed(u)}]
+        bad = []
+        for u in U:
+            E = {n for n in new if home[n] == u}; R = set(inside[u]); L = self.listed(u); o = []; ways = {}
+            for n in E:
+                j = self.J["joints"].get(re.sub("_(washer|nut|nwasher)$", "", n)); D = [-np.array(j["n"], float)] if j else AXES + ([] if self.kind[n] == "fastener" else [np.array([math.copysign(.0, 1), math.copysign(1, self.mid[n][1]), 0])])
+                ways[n] = [(d, self.blockers(n, d, R)) for d in D] if j else sorted(((d, self.blockers(n, d, R)) for d in AXES), key=lambda x: (len(x[1]), -abs(x[0][1])))
+
+            def clear():
+                again = True
+                while again:
+                    again = False
+                    for n in sorted(E):
+                        d = next((d for d, b in ways[n] if not b & R), None)
+                        if d is not None: E.discard(n); R.discard(n); o.append((n, dict(what=n, how="screw" if self.kind[n] == "fastener" and n in self.J["joints"] else "slide", dir=d.tolist(), extra=True))); again = True
+            for n, m in L:
+                clear(); G = inside[n] if self.Q.get(n) else {n}; d = np.array(m["dir"], float); d /= np.linalg.norm(d); stay = {e for e in E if e not in G}; hit = set()
+                for g in G:
+                    if stay and not m.get("first"): hit |= self.blockers(g, d, [e for e in stay if self.meet(g, d, e)])
+                bad += [(n, e) for e in hit]; o.append((n, m)); R -= G
+            clear(); o += [(n, dict(what=n, how="slide", dir=[0, math.copysign(1, self.mid[n][1]), 0], extra=True, stuck=True)) for n in sorted(E)]; bad += [("nothing frees", n) for n in E]; self.list[u] = o
+        return bad
+
+    def meet(self, n, d, m):
+        """Do the boxes meet anywhere along d?"""
+        (a, b), (c, e) = self.box[n], self.box[m]; k = np.arange(0, .7, .01)[:, None] * d; return bool(((a + k < e + .01) & (b + k > c - .01)).all(1).any())
+
+    def touching(self, n):
+        """The piece it lies closest to."""
+        a, b = self.box[n]; M = [m for m in self.tri if m != n and (self.box[m][0] < b + .004).all() and (self.box[m][1] > a - .004).all()]; f = self.fcl; o = [(f.distance(f.CollisionObject(self.model(n), f.Transform()), f.CollisionObject(self.model(m), f.Transform()), f.DistanceRequest(), f.DistanceResult()), m) for m in M]; return [min(o)[1]] if o else []
 
 
 class World:
@@ -231,7 +299,7 @@ def schedule(B, free=False):
         far = float(np.linalg.norm(np.array(p["floor"]) - B.mid[n] - frame(plan, u, np.array([t]))[0])); p["T"] = round(.62 + .34 * far, 3); p["H"] = round(min(.6, c[2] * (.18 + .25 * far)), 3)
         if m.get("first"): p["first"] = [m["first"][0], m["first"][1] / 1e3]
         if m["how"] == "screw":
-            e = np.linalg.svd(d[None])[2][1:]; p.update(axis=d.tolist(), turn=1, thread=round(own, 4)); d_ = 1e3 * min(np.ptp(v @ a) for a in e) / 1.75; p["pitch"] = pit(d_)
+            j = B.J["joints"].get(n.removesuffix("_nut"), {}); p.update(axis=d.tolist(), turn=1, thread=round(min(own, 2 * j.get("d", 4) / 1e3), 4), pitch=pit(j.get("d", 4)))
 
     def clash(n, group=None):
         """First thing in the way of piece n (or of a unit with these members)."""
@@ -287,4 +355,5 @@ def schedule(B, free=False):
 
 
 if __name__ == "__main__":
-    B = Build(); plan = schedule(B, "free" in sys.argv); json.dump(plan, open(os.path.join(FS.ROBOT, OUT), "w"), indent=0); print(f"{plan['end']:.2f} s, {len(plan['units'])} units")
+    import time
+    t = time.time(); B = Build(); bad = B.extras(); print(f"{len(bad)} in the way, {time.time() - t:.0f} s: " + "; ".join(f"{a} / {b}" for a, b in bad)); plan = schedule(B, "free" in sys.argv); json.dump(plan, open(os.path.join(FS.ROBOT, OUT), "w"), indent=0); print(f"{plan['end']:.2f} s, {len(plan['units'])} units")

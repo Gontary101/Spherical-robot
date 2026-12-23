@@ -13,6 +13,7 @@ window, a talk, a telephone), while other people walk past. Counted in seconds f
 lost (nobody followed or not seen for 1 s), and the longest time with a wrong one. finished: the guide is there and the robot within 2.6 m (play.py).
 ball: the ball lies at one of the places BALLS; the robot goes round as in missions.json. With recognition it goes to a ball it has found twice, and says where it lies.
 """
+import glob
 import json
 import math
 import os
@@ -320,6 +321,48 @@ class Near:
         return dict(touches=T, people=people, near=self.least, crept=round(self.crept, 2), crept_fastest=round(self.fastest, 2))
 
 
+class States:
+    """KEEP=<folder>: the whole state every 10 s (play.Play.load goes on from it, with the same version of the code and this file in the path; 20 MB each). Only the last four stay, and the
+    three from before the robot first finds everything closed for 5 s or stands for 25 s. Nothing stays of a drive that ends well."""
+
+    def __init__(self, P, name):
+        self.P, self.dir = P, os.path.join(os.environ["KEEP"], name)
+        self.shut, self.where, self.held = None, (0.0, P.sim.plane_xy()), []
+        step = P.mis.step
+
+        def go(p):
+            c = step(p)
+            if "KEEP" in os.environ:                         # (not when somebody goes on from a state)
+                self.look()
+            return c
+        P.mis.step = go
+
+    def files(self):
+        return [q for q in sorted(glob.glob(os.path.join(self.dir, "*.state"))) if q not in self.held]
+
+    def look(self):
+        t, x = self.P.sim.t, self.P.sim.plane_xy()
+        self.shut = (self.shut or t) if self.P.nav.no_way() else None
+        if np.linalg.norm(x - self.where[1]) > .5:
+            self.where = t, x
+        if not self.held and (self.shut and t - self.shut > 5 or t - self.where[0] > 25):
+            self.held = self.files()[-3:]
+            print("STATES of before", round(t, 1), [os.path.basename(q) for q in self.held], flush=True)
+        for q in self.files()[:-4]:
+            os.remove(q)
+
+    def run(self, until):
+        R = self.P.run(until=until, keep=self.dir)
+        if R["finished"] and not self.held:
+            for q in self.files():
+                os.remove(q)
+        return R
+
+
+def run(P, until, *name):
+    return States(P, "_".join(map(str, name))).run(until) if "KEEP" in os.environ else P.run(until=until)
+
+
 def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=None):
     """A Y.Play with the parts above in it; cast(stage actors' specs) may change who and what is there."""
     old = Y.Autonomy
@@ -459,7 +502,7 @@ def follow(mode, light, seed, stops):
             log["far"] = max(log["far"], round(math.dist(g["p"], P.sim.plane_xy()), 1))
         return c
     P.mis.step = tick
-    R = P.run(until=float(os.environ.get("UNTIL", 170)))
+    R = run(P, float(os.environ.get("UNTIL", 170)), "follow", mode, light, seed)
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
                 ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), share=R["follow"], less=len(P.nav.less), slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
 
@@ -543,7 +586,7 @@ def ball(mode, light, seed):
                 here["goal"] = None
         return c
     P.mis.step = tick
-    R = P.run(until=float(os.environ.get("UNTIL", 420)))
+    R = run(P, float(os.environ.get("UNTIL", 420)), "ball", mode, light, seed)
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], less=len(nav.less), slowed=round(nav.slowed, 1), **log)
 
 
@@ -571,7 +614,7 @@ def plain(mid, mode, light, seed):
     P.mis.step = tick
     say, said = P.say, []
     P.say = lambda text: (said.append([round(P.sim.t, 1), *P.sim.plane_xy().round(1).tolist(), str(text)[:90]]), say(text))[1]
-    R = P.run(until=float(os.environ.get("UNTIL", 200)))
+    R = run(P, float(os.environ.get("UNTIL", 200)), mid, mode, light, seed)
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 
 
@@ -613,7 +656,7 @@ def posts(mode, light, seed):
             log["named"] = max(log["named"], sum(k["cls"] == "person" for k in P.nav.seen.K.values()))
         return order(p)
     P.mis.step = tick
-    R = P.run(until=float(os.environ.get("UNTIL", 200)))
+    R = run(P, float(os.environ.get("UNTIL", 200)), "posts", mode, light, seed)
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
                 stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 

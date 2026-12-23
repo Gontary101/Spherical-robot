@@ -1,9 +1,857 @@
-{"fps": 24, "width": 1920, "height": 1080, "test": true, "note": "drafts of the section \"the robot\" (robot_shots.py); lamps are soft boxes on stands outside the picture", "shots": [
-{"id": "r_parts", "rec": "unfold", "dur": 4.0, "speed": 0, "scene": "studio", "note": "every part of the robot on the workshop floor", "show": {"layout": true}, "camera": {"pos": {"k": [[0, [59.35, 1.0, 0.8]], [1, [59.96, 0, 3.05]]]}, "aim": {"k": [[0, [59.6, 1.0, 0]], [1, [60, 0, 0]]]}, "lens": 24, "fstop": 5.6, "focus": {"k": [[0, 0.8], [1, 3.05]]}, "hand": 0}, "lamps": [{"at": [57.3, -3.6, 1.7], "to": [60, 0, 0], "size": [1.6, 1.0], "power": 240, "colour": [1, 0.95, 0.88]}]},
-{"id": "r_drive", "rec": "unfold", "dur": 2.5, "scene": "studio", "note": "wheel on its spokes, open side", "show": {"hide": ["(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\\d*_L", "fasteners_wheel_wheelL.*"], "bench": {"wheelL": {"k": [[0, 0], [1, 4]], "ease": false}, "wheelR": {"k": [[0, 0], [1, 4]], "ease": false}}}, "camera": {"orbit": {"az": {"k": [[0, 244], [1, 232]]}, "el": 11, "dist": {"k": [[0, 1.05], [1, 0.86]]}, "off": [0, -0.02, 0]}, "lens": 50, "fstop": 2.8, "focus": {"k": [[0, 0.86], [1, 0.66]]}, "hand": 0}, "lamps": [{"at": [57.9, -1.9, 1.9], "to": [60, -0.1, 0.35], "size": [1.2, 0.8], "power": 90, "colour": [1, 0.95, 0.88]}, {"at": [61.5, -1.9, 1.0], "to": [60, -0.1, 0.35], "size": [1.4, 1.1], "power": 70, "colour": [0.92, 0.96, 1]}]},
-{"id": "r_arm", "rec": "unfold", "dur": 2.5, "scene": "studio", "note": "arm on its actuator, seen from the open middle", "show": {"until": "axle with mast and bays", "bare": true, "bench": {"armF": {"k": [[0, 0], [1, 194]]}}}, "camera": {"orbit": {"az": 248, "el": 16, "dist": 0.95, "off": [-0.1, 0, 0.06]}, "lens": 45, "fstop": 2.8, "focus": 0.9, "hand": 0}, "lamps": [{"at": [57.9, -1.9, 1.9], "to": [60, -0.1, 0.35], "size": [1.2, 0.8], "power": 90, "colour": [1, 0.95, 0.88]}, {"at": [61.5, -1.9, 1.0], "to": [60, -0.1, 0.35], "size": [1.4, 1.1], "power": 70, "colour": [0.92, 0.96, 1]}]},
-{"id": "r_pack", "rec": "unfold", "dur": 2.5, "scene": "studio", "note": "battery pack goes in", "show": {"until": "battery pack L", "way": {"k": [[0, 0.3], [1, 0.03]]}, "bench": {"armF": 120, "armR": 120}}, "camera": {"orbit": {"az": 238, "el": 14, "dist": 1.0, "off": [0, -0.1, -0.08]}, "lens": 45, "fstop": 2.8, "focus": 0.75, "hand": 0}, "lamps": [{"at": [57.9, -1.9, 1.9], "to": [60, -0.1, 0.35], "size": [1.2, 0.8], "power": 90, "colour": [1, 0.95, 0.88]}, {"at": [61.5, -1.9, 1.0], "to": [60, -0.1, 0.35], "size": [1.4, 1.1], "power": 70, "colour": [0.92, 0.96, 1]}]},
-{"id": "r_mast", "rec": "unfold", "dur": 2.5, "scene": "studio", "note": "mast on its rack, left half not yet on", "show": {"until": "left half", "bare": true, "bench": {"mast": {"k": [[0, 0], [1, 0.12]], "ease": false}, "armF": 120}}, "camera": {"orbit": {"az": 246, "el": 14, "dist": 0.9, "off": [0, 0, 0.2]}, "lens": 45, "fstop": 2.8, "focus": 0.85, "hand": 0}, "lamps": [{"at": [57.9, -1.9, 1.9], "to": [60, -0.1, 0.35], "size": [1.2, 0.8], "power": 90, "colour": [1, 0.95, 0.88]}, {"at": [61.5, -1.9, 1.0], "to": [60, -0.1, 0.35], "size": [1.4, 1.1], "power": 70, "colour": [0.92, 0.96, 1]}]},
-{"id": "r_clear", "rec": "unfold", "from": 2.0, "dur": 4.0, "scene": "studio", "note": "shell clear, arms unfold", "show": {"clear": {"k": [[0, 0], [0.25, 1], [0.75, 1], [1, 0]]}}, "camera": {"orbit": {"az": {"k": [[0, 218], [1, 208]]}, "el": 11, "dist": 1.75, "off": [0, 0, 0]}, "lens": 45, "fstop": 4, "hand": 0}, "lamps": [{"at": [57.9, -1.9, 1.9], "to": [60, 0, 0.3], "size": [1.2, 0.8], "power": 70, "colour": [1, 0.95, 0.88]}, {"at": [61.5, -1.9, 1.2], "to": [60, 0, 0.3], "size": [1.4, 1.1], "power": 50, "colour": [0.92, 0.96, 1]}]},
-{"id": "r_section", "rec": "unfold", "dur": 2.5, "scene": "studio", "note": "cut through the axle", "show": {"section": {"n": [1, 0, 0], "d": {"k": [[0, 0.33], [1, 0]]}}, "bench": {"mast": {"k": [[0, 0], [1, 0.06]]}}}, "camera": {"orbit": {"az": {"k": [[0, 200], [1, 190]]}, "el": 8, "dist": 1.45, "off": [0, 0, 0]}, "lens": 58, "fstop": 8, "hand": 0}, "lamps": [{"at": [57.5, -1.6, 1.5], "to": [60, 0, 0.3], "size": [1.6, 1.2], "power": 90, "colour": [1, 0.95, 0.88]}, {"at": [57.6, 1.6, 0.9], "to": [60, 0, 0.3], "size": [1.2, 1.0], "power": 40, "colour": [0.92, 0.96, 1]}]}
-]}
+{
+ "fps": 24,
+ "width": 1920,
+ "height": 1080,
+ "test": true,
+ "note": "drafts of the section \"the robot\" (robot_shots.py); lamps are soft boxes on stands outside the picture",
+ "shots": [
+  {
+   "id": "r_parts",
+   "rec": "unfold",
+   "dur": 4.0,
+   "speed": 0,
+   "scene": "studio",
+   "note": "every part of the robot on the workshop floor",
+   "show": {
+    "layout": true
+   },
+   "camera": {
+    "pos": {
+     "k": [
+      [
+       0,
+       [
+        59.35,
+        1.0,
+        0.8
+       ]
+      ],
+      [
+       1,
+       [
+        59.97,
+        0,
+        3.75
+       ]
+      ]
+     ]
+    },
+    "aim": {
+     "k": [
+      [
+       0,
+       [
+        59.6,
+        1.0,
+        0
+       ]
+      ],
+      [
+       1,
+       [
+        60,
+        0,
+        0
+       ]
+      ]
+     ]
+    },
+    "lens": 29.5,
+    "fstop": 5.6,
+    "focus": {
+     "k": [
+      [
+       0,
+       0.8
+      ],
+      [
+       1,
+       3.75
+      ]
+     ]
+    },
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.3,
+      -3.6,
+      1.7
+     ],
+     "to": [
+      60,
+      0,
+      0
+     ],
+     "size": [
+      1.6,
+      1.0
+     ],
+     "power": 240,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_assembly",
+   "rec": "unfold",
+   "dur": 7.0,
+   "speed": 0,
+   "scene": "studio",
+   "note": "the parts come together",
+   "show": {
+    "build": {
+     "k": [
+      [
+       0,
+       7.57
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "ease": false
+    }
+   },
+   "camera": {
+    "pos": {
+     "k": [
+      [
+       0,
+       [
+        59.97,
+        0,
+        3.75
+       ]
+      ],
+      [
+       0.35,
+       [
+        57.6,
+        -0.7,
+        2.2
+       ]
+      ],
+      [
+       1,
+       [
+        57.7,
+        -0.9,
+        1.25
+       ]
+      ]
+     ]
+    },
+    "aim": {
+     "k": [
+      [
+       0,
+       [
+        60,
+        0,
+        0
+       ]
+      ],
+      [
+       0.35,
+       [
+        60,
+        0,
+        0.75
+       ]
+      ],
+      [
+       1,
+       [
+        60,
+        0,
+        0.35
+       ]
+      ]
+     ]
+    },
+    "lens": {
+     "k": [
+      [
+       0,
+       29.5
+      ],
+      [
+       0.35,
+       26
+      ]
+     ]
+    },
+    "fstop": 5.6,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.3,
+      -3.6,
+      1.7
+     ],
+     "to": [
+      60,
+      0,
+      0.6
+     ],
+     "size": [
+      1.6,
+      1.0
+     ],
+     "power": 240,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      61.6,
+      -2.6,
+      2.0
+     ],
+     "to": [
+      60,
+      0,
+      0.9
+     ],
+     "size": [
+      1.4,
+      1.1
+     ],
+     "power": 90,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_drive",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "note": "wheel on its spokes, open side",
+   "show": {
+    "hide": [
+     "(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\\d*_L"
+    ],
+    "bench": {
+     "wheelL": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        4
+       ]
+      ],
+      "ease": false
+     },
+     "wheelR": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        4
+       ]
+      ],
+      "ease": false
+     }
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": {
+      "k": [
+       [
+        0,
+        244
+       ],
+       [
+        1,
+        232
+       ]
+      ]
+     },
+     "el": 11,
+     "dist": {
+      "k": [
+       [
+        0,
+        1.05
+       ],
+       [
+        1,
+        0.86
+       ]
+      ]
+     },
+     "off": [
+      0,
+      -0.02,
+      0
+     ]
+    },
+    "lens": 50,
+    "fstop": 2.8,
+    "focus": {
+     "k": [
+      [
+       0,
+       0.86
+      ],
+      [
+       1,
+       0.66
+      ]
+     ]
+    },
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.9,
+      -1.9,
+      1.9
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.2,
+      0.8
+     ],
+     "power": 55,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      61.5,
+      -1.9,
+      1.0
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.4,
+      1.1
+     ],
+     "power": 70,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_arm",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "note": "arm on its actuator, seen from the open middle",
+   "show": {
+    "until": "axle with mast and bays",
+    "bare": true,
+    "bench": {
+     "armF": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        194
+       ]
+      ]
+     }
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 248,
+     "el": 16,
+     "dist": 0.95,
+     "off": [
+      -0.1,
+      0,
+      0.06
+     ]
+    },
+    "lens": 45,
+    "fstop": 2.8,
+    "focus": 0.9,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.9,
+      -1.9,
+      1.9
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.2,
+      0.8
+     ],
+     "power": 90,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      61.5,
+      -1.9,
+      1.0
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.4,
+      1.1
+     ],
+     "power": 70,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_pack",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "note": "battery pack goes in",
+   "show": {
+    "until": "battery pack L",
+    "way": {
+     "k": [
+      [
+       0,
+       0.3
+      ],
+      [
+       1,
+       0.03
+      ]
+     ]
+    },
+    "bench": {
+     "armF": 120,
+     "armR": 120
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 238,
+     "el": 14,
+     "dist": 1.0,
+     "off": [
+      0,
+      -0.1,
+      -0.08
+     ]
+    },
+    "lens": 45,
+    "fstop": 2.8,
+    "focus": 0.75,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.9,
+      -1.9,
+      1.9
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.2,
+      0.8
+     ],
+     "power": 90,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      61.5,
+      -1.9,
+      1.0
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.4,
+      1.1
+     ],
+     "power": 70,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_mast",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "note": "mast on its rack, left half not yet on",
+   "show": {
+    "until": "left half",
+    "bare": true,
+    "bench": {
+     "mast": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        0.12
+       ]
+      ],
+      "ease": false
+     },
+     "armF": 120
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 246,
+     "el": 14,
+     "dist": 0.9,
+     "off": [
+      0,
+      0,
+      0.2
+     ]
+    },
+    "lens": 45,
+    "fstop": 2.8,
+    "focus": 0.85,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.9,
+      -1.9,
+      1.9
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.2,
+      0.8
+     ],
+     "power": 90,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      61.5,
+      -1.9,
+      1.0
+     ],
+     "to": [
+      60,
+      -0.1,
+      0.35
+     ],
+     "size": [
+      1.4,
+      1.1
+     ],
+     "power": 70,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_clear",
+   "rec": "unfold",
+   "from": 2.0,
+   "dur": 4.0,
+   "scene": "studio",
+   "note": "shell clear, arms unfold",
+   "show": {
+    "clear": {
+     "k": [
+      [
+       0,
+       0
+      ],
+      [
+       0.25,
+       1
+      ],
+      [
+       0.75,
+       1
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": {
+      "k": [
+       [
+        0,
+        218
+       ],
+       [
+        1,
+        208
+       ]
+      ]
+     },
+     "el": 11,
+     "dist": 1.75,
+     "off": [
+      0,
+      0,
+      0
+     ]
+    },
+    "lens": 45,
+    "fstop": 4,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.9,
+      -1.9,
+      1.9
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.2,
+      0.8
+     ],
+     "power": 70,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      61.5,
+      -1.9,
+      1.2
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.4,
+      1.1
+     ],
+     "power": 50,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_section",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "note": "cut through the axle",
+   "show": {
+    "section": {
+     "n": [
+      1,
+      0,
+      0
+     ],
+     "d": {
+      "k": [
+       [
+        0,
+        0.33
+       ],
+       [
+        1,
+        0
+       ]
+      ]
+     }
+    },
+    "bench": {
+     "mast": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        0.06
+       ]
+      ]
+     }
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": {
+      "k": [
+       [
+        0,
+        200
+       ],
+       [
+        1,
+        190
+       ]
+      ]
+     },
+     "el": 8,
+     "dist": 1.45,
+     "off": [
+      0,
+      0,
+      0
+     ]
+    },
+    "lens": 58,
+    "fstop": 8,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.5,
+      -1.6,
+      1.5
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.6,
+      1.2
+     ],
+     "power": 90,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    },
+    {
+     "at": [
+      57.6,
+      1.6,
+      0.9
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.2,
+      1.0
+     ],
+     "power": 40,
+     "colour": [
+      0.92,
+      0.96,
+      1
+     ]
+    }
+   ]
+  }
+ ]
+}

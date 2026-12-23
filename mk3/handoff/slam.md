@@ -6,7 +6,7 @@
   What COUNTS for version 2: 251 (bench), 252 (yard), 253 (blocks), 256. The seven drives and 113 run again with it, "drives known". Tuning drives: 151, 153, 154. Change nothing in these five files before the count is through.
 - Known fault of version 1: carried 15 m WITHOUT noticing gave 1 false loop in 6 drives (114 later: none). That is what the cut is for, see "Fields to stop on".
 - Tuning of version 2: no false loop on 151 and 154; after a drop found again within 1.5 to 5 m on 151 (10 m with the LiDAR covered). Not found when carried onto ground it had never seen; it says so.
-- Running: 24 cases (251 to 253), 60 min of ordinary driving. 254 and 255: pushed over at 35 s and stuck, not usable as drives; 256 has the push later.
+- Running: 24 cases (251 to 253), 60 min of ordinary driving. 254 and 255 (yard) are spoilt: fell while climbing the loading ramp at x 57.95, y -31.3 and stuck, not because of the push; 256 goes the round instead, which does not come near it.
 - Next: look-alike streets; 20 s blind; metres and seconds until it has found itself in a known map (tuning with the older joining: 10 to 80 m, a few not within 80 m); time per scan on a quiet machine (10 Hz on the robot's computer is not shown).
 - Recordings, keyframes and results that cannot be made again quickly: scratch folder `slam/keep/keep1.tar`; the town they belong to (fingerprint 4b6fca2ecd38) is commit 9ee9379.
 - Blocked by: nothing. Autonomy has written `new_map` and `learner` (`autonomy/stack.py`); the two have not run together yet.

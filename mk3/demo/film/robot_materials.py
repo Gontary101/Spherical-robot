@@ -242,8 +242,8 @@ def merge(parts, meta, keep):
     G = {}; n0 = sum(len(o.data.polygons) for o in parts.values())
     for n, o in parts.items():
         if n in keep:
-            own = n if n.startswith(("crown_pad", "arm_detent_plunger")) else ""            # the tread's blocks and the sprung balls move on their own
-            if keep[n] is not None and not n.startswith("arm_detent"): cut(o, keep[n])
+            own = n if n.startswith(("crown_pad", "arm_detent_plunger")) or n == "pinion" else ""            # the tread's blocks, the sprung balls and the mast's pinion move on their own
+            if keep[n] is not None and not n.startswith("arm_detent") and n != "pinion": cut(o, keep[n])
             G.setdefault((meta[n]["body"] + ("i" if meta[n]["body"].startswith("tip") and n.endswith("1") else ""), o.material_slots[0].material.name, own), []).append((n, o))       # tread blocks stay apart: touch.Rubber flattens those on the ground
         else: bpy.data.objects.remove(o)
     P, M = {}, {}

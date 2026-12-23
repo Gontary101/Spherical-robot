@@ -16,6 +16,7 @@ import re
 import sys
 import tempfile
 import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -222,12 +223,14 @@ class Robot:
 
     def run(self, what, jobs):
         global ROBOT
-        for p in self.parts.values(): p.tree = p.tree or cKDTree(p.q)
+        for p in self.parts.values():                             # once, here: each process would make its own otherwise, gigabytes together
+            p.tree = p.tree or cKDTree(p.q)
+            if what != "row" and not getattr(p, "surface", None): p.surface = pierce.Surface(p.tri); pierce.solid(p.surface)
         ROBOT = self                                              # the processes take over everything as it stands now
-        with multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", os.cpu_count()))) as pool:
+        with ProcessPoolExecutor(int(os.environ.get("JOBS", os.cpu_count())), multiprocessing.get_context("fork")) as pool:      # not Pool: that one waits for ever when the system has killed a process for memory; this one stops with an error
             o, t = [None] * len(jobs), time.time()
-            for k, (i, x) in enumerate(pool.imap_unordered(_job, [(i, what, *j) for i, j in enumerate(jobs)]), 1):
-                o[i] = x
+            for k, f in enumerate(as_completed([pool.submit(_job, (i, what, *j)) for i, j in enumerate(jobs)]), 1):
+                i, o_ = f.result(); o[i] = o_
                 if time.time() - t > 60: print(f"  {what} {k} of {len(jobs)}", flush=True); t = time.time()
             return o
 

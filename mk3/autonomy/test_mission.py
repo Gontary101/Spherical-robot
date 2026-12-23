@@ -105,6 +105,32 @@ def carried(full):
     return [r["result"] for r in m.results] == ["done"] and not sim.hits and all(held)
 
 
+def provisional(full):
+    """Its place in the map is found by one witness only: at most 0.5 m/s. Then that is taken back: it stands and forgets the place, until it is found for good."""
+    seen = dict(slow=[], stood=[], late=[])
+
+    def hook(sim, p, m):
+        t, n = sim.t, m.nav
+        if 5.95 < t < 6.05:
+            hook.p2m = n.p2m
+            n.new_map(None, hook.p2m, 1, "provisional")
+        if t > 5.95:
+            p["map_pose"] = None
+        if 11.95 < t < 12.05:
+            n.new_map(None, None, 2, False)
+        if 15.95 < t < 16.05:
+            n.new_map(None, hook.p2m, 3, True)
+        if 7.5 < t < 11.9:
+            seen["slow"].append(abs(sim.s["v"]))
+        if 12.3 < t < 15.9:
+            seen["stood"].append(n.cmd["hold"] and n.cmd["v"] == 0.0 and n.p2m is None and n.field.G is None)
+        if t > 16.5:
+            seen["late"].append(abs(sim.s["v"]))
+    sim, m = run(world([(0, 0, 0.1, 2), (2, -4, 0.4, 0.4)]), lambda m: m.patrol([(-2, 3), (4, 3)], rounds=1), 90, full, hook)
+    print(f"  fastest while provisional {max(seen['slow']):.2f} m/s, afterwards {max(seen['late']):.2f}; stood while unknown {all(seen['stood'])}")
+    return [r["result"] for r in m.results] == ["done"] and not sim.hits and 0.2 < max(seen["slow"]) < 0.56 and all(seen["stood"]) and max(seen["late"]) > 0.7
+
+
 def _follow(full, paths, statics=(), T=32, **k):
     """Good: always 0.8 m of air to everybody, on average within 3 m of the right person, and still with them at the end."""
     w = world(statics, Walker(*paths, **k), start=(-5, 0))
@@ -158,7 +184,7 @@ def fall(full):
 
 
 if __name__ == "__main__":
-    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "turn", "cross", "closed", "battery", "carried"]
+    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "turn", "cross", "closed", "battery", "carried", "provisional"]
     for a in A:
         print(a)
         print("  ->", "ok" if globals()[a]("--full" in sys.argv) else "FAILED", flush=True)

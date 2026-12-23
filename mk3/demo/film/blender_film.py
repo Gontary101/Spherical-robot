@@ -222,11 +222,12 @@ class Actors:
             self.dynamic.append(o)
         self.detents(); self.pinion(z)
 
-    def pinion(self, z, R=.01275):
-        """The mast's pinion turns as its rack rises (z; R: pitch circle, module 1.5 with 17 teeth). It is hidden in most shots, but verify.py looks at every part."""
+    def pinion(self, z):
+        """The mast's pinion turns as its rack rises (z). It is hidden in most shots, but verify.py looks at every part."""
         o = self.parts.get("pinion")
-        if o is None or "rack" not in self.parts or self.s.get("explode") is not None: return
-        at = lambda p: np.array(p.bound_box).reshape(-1, 3)[[0, 6]].mean(0) + np.array(p.location); c = at(o); side = 1 if at(self.parts["rack"])[0] + self.r["home"].get("mast", (0, 0, 0))[0] > c[0] else -1
+        if o is None or self.s.get("explode") is not None: return
+        N = json.load(open(os.path.join(ROBOT, "robot.json")))["nodes"]; side = 1 if N["rack"]["centre"][0] > N["pinion"]["centre"][0] else -1; q = np.array(o.bound_box); c = (q.min(0) + q.max(0)) / 2 + np.array(o.location)
+        R = .00075 * round((np.ptp(q[:, 2]) / 2 - .0015) / .00075)      # pitch circle from the part itself: module 1.5, the tip 1.5 mm above it (robot.glb has 20 teeth, cad/body.py meanwhile 17)
         e = bpy.data.objects.new("pinion_axis", None); self.col.objects.link(e); e.parent, e.location = o.parent, c; o.parent = e; o.matrix_basis = Matrix.Translation(-Vector(c)) @ o.matrix_basis; self.meta["pinion"]["body"] = "pinion"; channels(e)("rotation_euler", 1, self.k, -side * z / R)
 
     def single_screws(self):

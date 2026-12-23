@@ -573,7 +573,6 @@ class GlobalPlanner:
         self.closed = np.full((terrain.m.N // 2,) * 2, -1e9)       # when near() last found that the robot fits in this cell in no heading
         self.closed_org = terrain.m.org.copy()
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
-        self.goal = self.goal_h = None
         self.chosen = np.zeros((0, 2))       # the way it is on (odometry frame): it stays cheaper by KEEP, or two ways that cost the same send it to and fro
         self.learner = None                  # f(x, y, seen, closed, step, grade, t), odometry frame: told once a second what has been measured
         self.standing = []                   # people who have stood for a while: things in the way, but not of the map (x, y, radius, until)

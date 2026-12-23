@@ -5,7 +5,9 @@ The navigation stack for one goal: sensor packet in, command out, ten times a se
     cmd = a.step(packet)            # dict(v, w, hold, request)
     a.explain()                     # what it is doing and why, machine readable
 """
+import json
 import math
+import os
 import time
 
 import numpy as np
@@ -45,6 +47,8 @@ class Autonomy:
         self.p2m = self.ramp_map = None
         self.adrift = False                                        # carried away: the next tick on firm ground starts anew
         self.learner = None                                        # slam/mapper.py's learn (planner.GlobalPlanner.learner)
+        self.later = None                                          # a map that waits for the place in it (_take_map)
+        self.shut, self.stands = None, os.environ.get("GYRA_STANDS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "log", "stands"))      # since when there is no way (_shut_in); folder or ""
         self.sure, self.number, self.news = True, 0, None          # does it know its place in the map; the map's number; one that waits to be taken
         self.k = 0
         self.log = []
@@ -114,7 +118,7 @@ class Autonomy:
     def _ramp_near(self):
         """Has the given map a small ramp within the window that is being worked on?"""
         P = self.prior
-        if P is None or self.p2m is None or "ramp" not in P or not Caps.ramp_mm:
+        if P is None or self.p2m is None or self.sure is not True or "ramp" not in P or not Caps.ramp_mm:
             return False
         if self.ramp_map is not P:
             i, j = np.nonzero(P["ramp"])
@@ -139,16 +143,22 @@ class Autonomy:
             self.goal = None
 
     def new_map(self, prior, p2m, number, sure):
-        """From slam/mapper.py: a new map (None: the same one), where the odometry frame lies in it (c, s, x, y) and whether it is sure of that. Taken
-        at the next tick at which nothing is going on that must not change its mind."""
+        """From slam/mapper.py: a new map (None: the same one), where the odometry frame lies in it (c, s, x, y) and whether it is sure of that: True;
+        "provisional", found by one witness only: at most 0.5 m/s, and no edge or ramp crossed on purpose; False, also after a provisional one that was
+        wrong: it stands. Taken at the next tick at which nothing is going on that must not change its mind."""
         old = self.news
         self.news = (prior if prior is not None or old is None else old[0]), p2m, number, sure
 
     def _take_map(self, t):
         prior, p2m, self.number, self.sure = self.news
         self.news = None
-        if not self.sure or p2m is None:
+        if prior is not None:
+            self.later = prior                                     # it may come while the place in it is not known yet
+        if not self.sure or p2m is None:                           # also a place found and taken back: what was planned with it is wrong
+            self.sure, self.p2m = False, None
+            self.field.G = self.field.V = None
             return
+        prior, self.later = self.later, None
         g = self._goal_odom()[0] if self.goal is not None and self.p2m is not None else None
         was, self.p2m = self.p2m, p2m
         if prior is not None:
@@ -173,6 +183,31 @@ class Autonomy:
         if self.n_stuck >= 8:
             return f"tried {self.n_stuck} times, did not get through"
         return None
+
+    def _shut_in(self, t, after=10.0):
+        """There has been no way for 10 s: keeps, once in a run, everything that was decided on, so that the stand can be explained from the file
+        (tools/standview.py) and need not be made again."""
+        why = self.no_way()
+        if why is None:
+            self.shut = None
+            return
+        self.shut = self.shut or t
+        if t - self.shut < after or not self.stands:
+            return
+        T, f, x, y = self.terrain, self.field, *self.pos[:2]
+        si, sj, corner = self.map.window((x, y), 120)
+        D = {k: getattr(T, k)[si, sj] for k in T.LAYERS} | {"h": self.map.h[si, sj], "t_seen": self.map.t_seen[si, sj], "Dl": self.view.Dl, "D": self.view.D, "view_at": self.view.c, "corner": corner}
+        g, h = self._goal_odom()
+        D |= dict(t=t, pose=[x, y, self.yaw], v=self.v, w=self.w, goal=g, p2m=self.p2m or np.zeros(0), movers=np.array([[float(u) for u in q[:8]] for q in self.movers]).reshape(len(self.movers), -1), arms=np.array(ARMS), ball=BALL,
+                  blocked=np.array([q[:4] for q in f.blocked], float), jams=np.array([q[:4] for q in f.atlas.jams], float) if f.atlas is not None else np.zeros((0, 4)))
+        D |= {"G": f.G} if f.G is not None else {}
+        D["text"] = json.dumps(dict(why=why, since=self.shut, state=self.state, cmd={k: v for k, v in self.cmd.items() if isinstance(v, (int, float, str, bool))}, log=self.log[-40:], deaf=list(self.deaf), sure=self.sure,
+                                    limits={k: v for k, v in vars(Caps).items() if isinstance(v, (int, float, bool)) and k[0] != "_"} | dict(reserve=RESERVE, unseen=UNSEEN, rim=T.RIM)), default=str)
+        os.makedirs(self.stands, exist_ok=True)
+        name = os.path.join(self.stands, f"stand_{os.getpid()}_{id(self) % 10 ** 6}_{t:.0f}s.npz")
+        np.savez_compressed(name, **D)
+        self.log.append(dict(t=round(t, 1), state="stand", why=f"{why}; what it was decided on: {name}"))
+        self.stands = ""
 
     def _goal_odom(self):
         g = self.goal
@@ -497,6 +532,8 @@ class Autonomy:
             v, w, hold = 0.0, 0.0, True
         if self.t < self.careful:
             v = min(max(v, -0.8), 0.8)
+        if self.sure is not True:
+            v = min(max(v, -0.5), 0.5)
         a, b = self._feet(self._guard(v, w), w)
         if self.view is not None:
             if abs(a) + abs(b) > 0.01:
@@ -602,6 +639,7 @@ class Autonomy:
                 if len(self.turned) >= 4:
                     self.log.append(dict(t=round(t, 1), state="fault", why=f"goes to and fro between two ways: {len(self.turned)} turns in 2 min, {self.far_was:.0f} s or {far:.0f} s"))
             self.far_was = far
+            self._shut_in(t)
             if not math.isfinite(f.far_at(self.pos[:2])):                 # shut in: the jams that are older may have cleared
                 old = lambda q: q[2] == 0.3 and t < q[3] < t + self.JAM - self.AGAIN  # noqa: E731
                 for J in [f.blocked] + ([f.atlas.jams] if f.atlas is not None else []):
@@ -760,6 +798,8 @@ class Autonomy:
                 if abs(math.cos(a - fast._near(V.Ephi, q[0], q[1], V.c[0], V.c[1], CELL, V.n, 0.0))) > 0.94:
                     break
         else:
+            return False
+        if self.sure is not True:                                   # on a place in the map that is not certain nothing is climbed
             return False
         j = min(i + 2, len(P) - 1)
         k = max(i - 3, 0)

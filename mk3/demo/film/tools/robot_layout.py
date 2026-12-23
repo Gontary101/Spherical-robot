@@ -159,14 +159,14 @@ def flat(b): return [x for y in b for x in (flat(y) if isinstance(y, (list, tupl
 
 class Desk:
     """Sets the pieces like type: rows and columns of boxes."""
-    def __init__(self, I): self.I, self.left, self.back = I, dict.fromkeys(I), False      # back: right to left, for the half that is the mirror image
+    def __init__(self, I, J): self.I, self.left, self.back, self.node = I, dict.fromkeys(I), False, {n: p[0] for n, p in J["parts"].items() if p[3] == "fastener"}      # back: right to left, for the half that is the mirror image
 
     def one(self, n, k=0):
         self.left.pop(n); w, h = self.I[n]["size"][:2]; return Box([(n, 0, 0, 0)], w, h).turned(-k if self.back else k)
 
     def all(self, *pat, k=0):
         """Every piece that is left and whose name matches, in the order of the patterns, each as a box."""
-        return [self.one(n, k) for p in pat for n in sorted((n for n in self.left if re.fullmatch(p, n)), key=order)]
+        return [self.one(n, k) for p in pat for n in sorted((n for n in self.left if n not in self.node and re.fullmatch(p, n)), key=order)]
 
     def row(self, *b, gap=GAP, w=None, foot=False, down=False):
         """Side by side; w: spread to this width. foot: on one line instead of centred."""
@@ -196,9 +196,9 @@ class Desk:
         return self.col(rows, gap=gap)
 
     def screws(self, pat, w, gap=.0055):
-        """Fasteners, sorted by size: each kind in rows, all parallel, heads on one side."""
+        """Fasteners whose node in robot.glb matches, sorted by size: each kind in rows, all parallel, heads on one side."""
         D = {}
-        for n in [n for n in self.left if re.fullmatch(pat, n)]: s = self.I[n]["size"]; D.setdefault((-round(s[0], 3), -round(s[1], 3)), []).append(n)
+        for n in [n for n in self.left if n in self.node and re.fullmatch(pat, self.node[n])]: s = self.I[n]["size"]; D.setdefault((-round(s[0], 3), -round(s[1], 3)), []).append(n)
         b = []
         for k in sorted(D):
             L = [self.one(n, 1) for n in sorted(D[k], key=order)]; m = max(1, int((w + gap) / (L[0].w + gap))); b += [self.row(L[i:i + m], gap=gap) for i in range(0, len(L), m)]
@@ -216,9 +216,9 @@ order = lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)]
 WIDTH, HEIGHT, SIDE, BIG = 4.36, 2.46, 1.13, .034              # m: the whole picture, the column of one wheel, the gap between groups
 
 
-def compose(I):
+def compose(I, J):
     """The layout: the robot is put together facing the bottom of the picture, so its right wheel lies left and its left one right, body and arms between them."""
-    D = Desk(I); C = []; w = WIDTH - 2 * SIDE - 2 * .06; half = (w - BIG) / 2
+    D = Desk(I, J); C = []; w = WIDTH - 2 * SIDE - 2 * .06; half = (w - BIG) / 2
     for s in "RL":
         D.back = s == "L"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
         side = [D.row(shells[:5], w=SIDE), D.row(shells[5:], w=SIDE), D.row(pads[:5], w=SIDE), D.row(pads[5:], w=SIDE), D.row(a(r"crown_pad\d", r"stop_strip\d", k=1), w=SIDE)]
@@ -231,7 +231,7 @@ def compose(I):
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
         big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, (I["led_line_" + s]["size"][0] - I["led_line_" + s]["size"][1]) / 2)}))
         c = D.grid(D.all(rf"cells_{s}#\d+"), 10, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
-    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL" if "R" in I["minus_" + s]]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
+    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL" if "R" in I["minus_" + s]]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(".*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
 
@@ -294,6 +294,6 @@ def check(o, G, J, near=.0015):
 if __name__ == "__main__":
     import pickle; C = os.path.join(FS.ROBOT, "items.pkl")
     if not os.path.exists(C): pickle.dump(items(), open(C, "wb"))
-    I, G, J = pickle.load(open(C, "rb")); B, D = compose(I); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J); bad = check(o, G, J); print(*bad[:40], f"{len(bad)} faults", sep="\n")
+    I, G, J = pickle.load(open(C, "rb")); B, D = compose(I, J); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J); bad = check(o, G, J); print(*bad[:40], f"{len(bad)} faults", sep="\n")
     if "draw" in sys.argv: draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
     sys.exit(bool(bad))

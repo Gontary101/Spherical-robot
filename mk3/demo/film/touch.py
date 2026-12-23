@@ -21,6 +21,8 @@ LOOSE_LEAVES = ("leaf", "leaves", "grass", "foliage")             # soft: the wh
 
 
 class Mesh:
+    clock = 0                                                     # counts the frames looked at: forget() drops the trees that nobody has asked for some time
+
     def __init__(self, name, group, v, tri, kind):
         u, i = np.unique(tri, return_inverse=True) if kind == "world" else (None, None)
         if u is not None: v, tri = v[u], i.reshape(-1, 3).astype(np.int32)
@@ -29,7 +31,14 @@ class Mesh:
     @property
     def tree(self):
         if self._t is None: self._t = BVHTree.FromPolygons(self.v.tolist(), self.tri.tolist(), all_triangles=True)
-        return self._t
+        self.used = Mesh.clock; return self._t
+
+
+def forget(env, after=12):
+    """The next frame. The world's trees along a long way are gigabytes together; those behind the robot are thrown away (and built again if somebody comes back)."""
+    Mesh.clock += 1
+    for e in env:
+        if e._t is not None and Mesh.clock - e.used > after: e._t = None
 
 
 def evaluated(o, dg, group, kind, M=None):

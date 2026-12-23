@@ -40,7 +40,6 @@ import touch  # noqa: E402
 SPEED = dict(wheelL=8.0, wheelR=8.0, armF=2.6, armR=2.6, mast=.05)      # rad/s, m/s: what the recordings have at most in the shots (arms 2.4 rad/s, mast 0.049 m/s)
 SHELL = r"(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\d*_[LR]"
 WHOLE = r"drive_[LR]|arm_act_.|cells_.|cell_ends_.|lidar|servo|camera_.|bearing\d_.|contactor|router|speaker_.|estop|fasteners.*"
-PINION = .01275                                                  # m, pitch circle of the mast's pinion (module 1.5, 17 teeth)
 MANY = r"cells_.|cell_ends_.|fasteners.*"
 HZ = 96
 
@@ -122,15 +121,19 @@ class Actors(BF.Actors):
         show = self.s["show"]; BF.MERGE = False; there, step = stage(show["until"], show.get("bare")) if "until" in show else (None, None); ex = self.s.pop("explode", None); super().robot()
         if ex is not None: self.s["explode"] = ex
         if there is not None: self.loosen(); self.slides = [dict(parts=step["parts"], dir=step["dir"], d=show["way"])] if "way" in show else []
+        if show.get("hide"):                                     # a screw goes with what it holds
+            if there is None: self.loosen()
+            J = json.load(open(os.path.join(BF.ROBOT, "parts.json")))["joints"]; off = lambda m: any(re.fullmatch(p, m) for p in show["hide"])
+            for n in [n for n in self.parts if off(n) or any(map(off, J.get(re.sub("_(washer|nut|nwasher|insert|pem)$", "", n), {}).get("members", ())))]: self.drop(n)
         for n in list(self.parts):
             if there is not None and n.split("#")[0] not in there: self.drop(n); continue
             v = corners(self.parts[n].data) if "open" in show else None
             if v is not None and not any(re.fullmatch(p, n) for p in show.get("keep", ())) and any((v @ np.array(a, float)).min() > d - 1e-4 for a, d in show["open"]): self.drop(n); continue
-            if any(re.fullmatch(p, n) for p in show.get("hide", ())) or show.get("only") and not any(re.fullmatch(p, n) for p in show["only"]): self.drop(n)
+            if show.get("only") and not any(re.fullmatch(p, n) for p in show["only"]): self.drop(n)
         self.fade = clear([o for n, o in self.parts.items() if re.fullmatch(show.get("shell", SHELL), n)]) if "clear" in show else None
         self.whole = {n: o.data for n, o in self.parts.items()} if "section" in show else None
         if show.get("led", 1) != 1: self.led(show["led"])
-        self.pinion()
+        self.slide()
 
     def singles(self):
         """Every part an object of its own; it lies as robot_layout.json says."""
@@ -192,13 +195,9 @@ class Actors(BF.Actors):
     def drop(self, n):
         o = self.parts.pop(n); self.meta.pop(n, None); o in self.dynamic and self.dynamic.remove(o); bpy.data.objects.remove(o)
 
-    def pinion(self):
-        """The mast's rack moves up, its pinion turns with it (radius of the pitch circle: PINION); a group on its line in or out."""
-        r, k = self.r, self.k; u = np.clip(k / max(1, self.s["n"] - 1), 0, 1)
-        if "pinion" in self.parts and self.meta["pinion"]["body"] == "base":
-            o = self.parts["pinion"]; c = corners(o.data); c = Vector((c.min(0) + c.max(0)) / 2); z = np.interp(self.t * r["hz"], np.arange(len(r["mast"])), r["mast"]); e = bpy.data.objects.new("pinion_axis", None); self.col.objects.link(e); e.parent, e.location = o.parent, c
-            o.parent = e; o.matrix_basis = Matrix.Translation(-c) @ o.matrix_basis; ax = int(np.argmin(np.ptp(corners(o.data), axis=0))); rack = corners(self.parts["rack"].data).mean(0) - np.array(c); side = rack[1 - ax] if ax < 2 else 0
-            BF.channels(e)("rotation_euler", ax, k, (1 if ax == 0 else -1) * np.sign(side) * z / PINION)
+    def slide(self):
+        """A group on its line in or out ("way"). The mast's pinion turns by itself (blender_film.Actors.pinion)."""
+        k = self.k; u = np.clip(k / max(1, self.s["n"] - 1), 0, 1)
         for g in self.slides:
             d = np.array([float(FS.val(g["d"], x)) for x in u]); a = np.array(g["dir"], float); a /= np.linalg.norm(a)
             for n, o in self.parts.items():

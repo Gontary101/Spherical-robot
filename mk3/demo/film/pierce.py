@@ -74,8 +74,8 @@ def glide(a, b, way, least=.0002, enough=.00015, stop=False):
     """a moves along `way` (n x 3, straight between the points; b stands still): the deepest place, (m, where, how far along 0 ... 1). It never jumps over anything: as far as the two are apart, so far it goes at once,
     and where they are nearer than that in steps of `least`. stop: the first place deeper than `enough` will do."""
     import fcl
-    if not hasattr(a, "fcl"): _solid(a)
-    if not hasattr(b, "fcl"): _solid(b)
+    if not hasattr(a, "fcl"): solid(a)
+    if not hasattr(b, "fcl"): solid(b)
     A, B = fcl.CollisionObject(a.fcl), fcl.CollisionObject(b.fcl); d = np.diff(way, axis=0); L = np.linalg.norm(d, axis=1); k = L > 0; P, d, L = np.asarray(way)[:-1][k], d[k], L[k]; end = np.r_[0, np.cumsum(L)]; best = (0.0, None, 0.0); s = 0.0
     ask, much = fcl.CollisionRequest(num_max_contacts=4000, enable_contact=True), fcl.DistanceRequest()
     while s <= end[-1]:
@@ -92,7 +92,7 @@ def glide(a, b, way, least=.0002, enough=.00015, stop=False):
     return best
 
 
-def _solid(x):
+def solid(x):
     import fcl
     v, i = np.unique(x.tri.reshape(-1, 3).round(7), axis=0, return_inverse=True); f = i.reshape(-1, 3); m = fcl.BVHModel(); m.beginModel(len(v), len(f)); m.addSubModel(v, f); m.endModel(); x.fcl = m
 

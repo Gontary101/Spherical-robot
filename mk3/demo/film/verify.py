@@ -25,7 +25,7 @@ import filmspec as FS  # noqa: E402
 import apart  # noqa: E402
 import steps  # noqa: E402
 import touch  # noqa: E402
-from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, top  # noqa: E402
+from touch import RUBBER, Mesh, behind, depth, evaluated, forget, rigid, surroundings, top  # noqa: E402
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
 NEAR = 1.0                                                        # m from the robot: loose things in this range are checked in every frame
@@ -97,7 +97,7 @@ def check(F, s, every, log):
     ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
     still, tyre, skin, gap = {}, [], [], (9.0, "", 0)
     for k in range(min(s["n"], BF.opt("frames", s["n"]))):
-        full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
+        forget(env); full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
             if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
