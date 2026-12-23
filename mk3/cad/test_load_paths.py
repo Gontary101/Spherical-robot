@@ -45,6 +45,13 @@ class LoadPaths(unittest.TestCase):
             self.assertEqual(j.info["tapped_depth"], 7.)
         self.assertAlmostEqual(parts["deck"].shape.Volume(), 137759.73377, places=2)
 
+    def test_combined_screw_stress(self):
+        vm = scan_deck.D.bolt_vm
+        self.assertAlmostEqual(vm(100., -50., 0., 2.), 100. / 8.78)
+        self.assertAlmostEqual(vm(0., 0., 100., 2.), math.sqrt(3) * 200. / 8.78)
+        np.testing.assert_allclose(vm(10., np.array([10., 20.]), np.array([0., 4.]), 1.5),
+                                   np.array([25., math.sqrt(40.**2 + 3 * 6.**2)]) / 8.78)
+
     def test_load_mapping(self):
         old = [(252., 261., 1., .1), (262., 274., 1., .1), (280., 286., 2., .1)]
         new = [(263., 273., 1., .1), (252., 260., 1., .1)]
