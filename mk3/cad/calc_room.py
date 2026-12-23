@@ -468,7 +468,7 @@ def rim_forces(G, free, meets):
     raise RuntimeError("rim contact did not converge")
 
 
-def stop(H, pl, y, M, h, turn, o):
+def stop(H, pl, y, M, h, turn, o, support=None):
     """Drop on |y|, the body pitched by `turn` (rad): forces between the wheel's edge and the rim. Complementarity: gap >= 0, force >= 0.
     The force on the ground follows from the way of the contact point with the rim's help; the straps then bend in that state."""
     F, pc, n, nl = C.normal(y), turn - math.pi / 2, len(pl.st), pl.H.shape[1]
@@ -493,7 +493,8 @@ def stop(H, pl, y, M, h, turn, o):
 
     def touch(P):
         meets = np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0
-        N = rim_forces(H.G, free0 + P * free1, meets)
+        free = free0 + P * free1
+        N = rim_forces(H.G, free, meets) if support is None else support.contact(free, meets)
         q, w = P * q1, P * w1 - R_EDGE * sum(k * e_(t) for k, t in zip(N, a))
         q[:5] += pl.G5.T @ N
         q[5:] = N
@@ -511,6 +512,10 @@ def stop(H, pl, y, M, h, turn, o):
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
     r = dict(free=np.where(np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0, free0 + P * free1, 99.0), H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=P0, ground=tread, ground0=ground0, soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
              bend=pl.Q @ q, metal=pl.Qm @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
+    if support is not None:
+        # The last touch(P) fixes both sets of reactions at the actual peak.
+        r["bend"] = r["metal"] + support.bend(N)
+        r["support_N"] = support.last.force[n:].copy()
     return r
 
 
