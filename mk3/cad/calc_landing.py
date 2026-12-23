@@ -243,7 +243,7 @@ def main(h=8.0):
     b = Landing(data, "one wheel, |y| 142", mods)
     print("modes, robot free, batteries and bays on their own springs, Hz: " + ", ".join(f"{w / 2 / math.pi:.0f}" for w in b.w[:10]))
     R = D.Report(fr)
-    for drop, cargo in ((.22, False), (.20, True)):
+    for drop, cargo in ((.22, None), (.20, "full"), (.20, "bay")):
         for st in STATES:
             b, cases, most = Landing(data, st, B_MODS(cargo), drop), [], {}
             for a in PITCH:
@@ -259,7 +259,7 @@ def main(h=8.0):
                     d = {f"lump {n}{i}": L[t, 6 * j + i] for j, n in enumerate(fr.G) for i in range(6)}
                     d |= {f"hub {q}{i}": L[t, b.hub(q) + i] / (1 if i < 3 else 1e3) for q in "LR" for i in range(6)}
                     cases.append((f"pitch {a:+d}, {o[t][0] * 1e3:.1f} ms", d))
-            W_ = R.judge(f"{drop:.2f} m{', 4 kg of cargo' if cargo else ''}, {st}, in time", cases, D.NEED)
+            W_ = R.judge(f"{drop:.2f} m{', 4 kg of cargo, ' + {'full': 'drawers', 'bay': 'bay'}[cargo] + ' at the limit' if cargo else ''}, {st}, in time", cases, D.NEED)
             R.screws(W_, cases, D.NEED)
             R.feet(W_, cases, D.NEED)
             print("   largest acceleration: " + ", ".join(f"{n} {v:.0f} g" for n, (v, _) in most.items()), flush=True)
@@ -280,14 +280,14 @@ def main(h=8.0):
     return bad + bool(far)
 
 
-def B_MODS(cargo=False):
+def B_MODS(cargo=None):
     """What is heavy enough to act back on the frame. Frequencies along x, y, z: calc_modules.py finds them and says so when they no longer fit."""
     cube = lambda m, s: np.eye(3) * m * (s / 1e3) ** 2 / 6
     q = {f"pack {s}": dict(on=f"plate_{s}", m=3.3, com=(0, sg * 104.0, -185.0), I=np.diag([.012, .035, .035]), f=F_PACK, zeta=SOFT) for s, sg in (("L", 1), ("R", -1))}
     if cargo:
-        a = {n: B.CARGO["drawer"] for n in "FR"}
+        a = {n: B.CARGO["drawer"] if cargo == "full" else (B.CARGO["all"] - B.CARGO["bay"]) / 2 for n in "FR"}      # "full": both drawers at their limit; "bay": the bay behind at its own
         q |= {f"drawer {n}": dict(on="cross", m=.49 + a[n], com=(sg * 77.0, 0, -135.0), I=cube(.49 + a[n], 90), f=F_DRAWER, zeta=BOLTED, part=.49) for n, sg in (("F", 1), ("R", -1))}
-        q["cargo of the bay"] = dict(on="bay_R", m=B.CARGO["all"] - 2 * B.CARGO["drawer"], com=(-100.0, 0, 90.0), I=cube(1.0, 80), f=F_BAY, zeta=SOFT, part=0.0)
+        q["bay's cargo"] = dict(on="bay_R", m=B.CARGO["all"] - a["F"] - a["R"], com=(-100.0, 0, 90.0), I=cube(1.0, 80), f=F_BAY, zeta=SOFT, part=0.0)
     return q
 
 

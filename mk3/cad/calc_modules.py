@@ -168,7 +168,7 @@ def pack():
     """Battery: floor, housing, window, both holders and the cells bonded into their pockets, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
     P = {p.name: p.shape for p in B_PARTS()}
     ol, y0, yt, Y, H = B.pack_outline, B.YO, 141.3, B.Y_CELL, B.CELL["h"]
-    at_ = [pxz(r, t) for r in B.RC for t in B.TH]
+    at_ = [B.pxz(r, t) for r in B.RC for t in B.TH]
     up = lambda r, a, b: [cyl(r, (x, a, z), (x, b, z)) for x, z in at_]
 
     def slab(y, lip):                                               # to the wall of the housing, pockets 4 mm deep, lip 1 mm
@@ -206,17 +206,17 @@ CARGO = B.CARGO["drawer"]
 
 def drawer(h=3.5):
     """One belly drawer with its limit of cargo: the cargo leans on one wall with all its weight, the drawer hangs on its two bolts, stands on the pan and leans on the flanges of the pan."""
-    L = B.latch()
+    lt = B.latch()
     x, z = B.X_BOLT, B.Z_KNOB
     glue = [box(x - 3.2, x + 5, *sorted((m * 54.5, m * 55.0)), z - 5, z + 5).cut(box(x - 4, x + 3.2, -60, 60, z - 3.15, z + 3.15)) for m in (1, -1)]
-    S_ = Solid({"drawer": (B.drawer(), "al5052"), "latch_case": (solid(L["latch_case"].fuse(*glue).clean()), "pa12"), "latch_cover": (L["latch_cover"], "pa12")},
+    S_ = Solid({"drawer": (B.drawer(), "al5052"), "latch_case": (solid(lt["latch_case"].fuse(*glue).clean()), "pa12"), "latch_cover": (lt["latch_cover"], "pa12")},
                lambda x, y, z: np.stack([(m := (abs(np.hypot(x - B.X_BOLT, z - B.Z_KNOB) - 3.05) < .02) & (abs(y) > B.DY - B.TS - .01)), (abs(x - 77) < 4) & (abs(y) < 4) & (z < B.DZ[0] + .01), m]), h)
     X, T = S_.X, S_.el["drawer"]
     n = np.zeros(len(X), bool)
     n[np.unique(T)] = True
     x0, x1 = B.DX
     t, m = B.TS, D.volumes(X, T).sum() * RHO["al5052" if "al5052" in RHO else "al"]
-    print(f"drawer: {len(X)} nodes, sheet {m:.3f} kg, {CARGO:.0f} kg in it", flush=True)
+    print(f"\nDrawer: {len(X)} nodes, sheet {m:.3f} kg, {CARGO:.1f} kg in it", flush=True)
     zc = X[:, 2] > B.DZ[0] + t + .5
     wall = {"front": n & zc & (abs(X[:, 0] - x1 + t) < .01), "back": n & zc & (abs(X[:, 0] - x0 - t) < .01), "L": n & zc & (abs(X[:, 1] - B.DY + t) < .01), "R": n & zc & (abs(X[:, 1] + B.DY - t) < .01)}
     own = S_.weights("drawer") / S_.weights("drawer").sum() * m + S_.weights("latch_case", "latch_cover") / S_.weights("latch_case", "latch_cover").sum() * .025
@@ -234,25 +234,36 @@ def drawer(h=3.5):
         for sg in (1, -1):
             pads.append(S_.add((n & (abs(X[:, 1] - sg * B.DY) < .01) & (np.hypot(X[:, 0] - a, X[:, 2] + 167) < 6)).astype(float), -sg * e[1]))
     S_.solve()
-    C = list(cases())
-    W = np.zeros((len(S_.F), len(C)))
-    for i, (a, v) in enumerate(C):
-        W[k["x"], i], W[k["y"], i], W[k["z"], i] = v[0], v[1], v[2]
-        W[k["front" if v[0] > 0 else "back"], i], W[k["L" if v[1] > 0 else "R"], i] = abs(v[0]), abs(v[1])
-    W = S_.rest(W, pads)                                            # cargo pressed on the floor loads the pan, not the drawer
-    lab = lambda i: f"{np.linalg.norm(C[i][1][[0, 2]]):.0f} g at {C[i][0]} deg, {C[i][1][1]:+.0f} g sideways"
+    m1 = own + sum(w / w.sum() * CARGO / 4 for w in wall.values())
+
+    def comb(V):
+        W = np.zeros((len(S_.F), len(V)))
+        for i, v in enumerate(-np.array(V)):
+            W[k["x"], i], W[k["y"], i], W[k["z"], i] = v[:3]
+            W[k["front" if v[0] > 0 else "back"], i], W[k["L" if v[1] > 0 else "R"], i] = abs(v[0]), abs(v[1])
+        return S_.rest(W, pads)                                     # cargo pressed on the floor loads the pan, not the drawer
+    f = [tone(S_, comb(45.0 * np.eye(3)[[a, a]] * [[1], [-1]]), m1, a) for a in range(3)]
+    print(f"   its own frequency along x, y, z: {f[0]:.0f}, {f[1]:.0f}, {f[2]:.0f} Hz (calc_landing.py works with {', '.join(f'{q:.0f}' for q in L.F_DRAWER)})")
+    row("frequency", "calc_landing.py against this, softest axis", L.OFF, L.OFF / max(max(a / b, b / a) for a, b in zip(f[:2], L.F_DRAWER)) * L.OFF, "x", 1.0)
+    C = felt("drawer F", f, "full")
+    W, lab = comb([v[:3] for v, _, _ in C]), lambda i: C[i][2]
+    print(f"   {len(C)} loads; the hardest: {lab(int(np.argmax([np.linalg.norm(v[:3]) for v, _, _ in C])))}")
     c = X[T[:, :4]].mean(1)
-    s = S_.stress("drawer", W)
-    s[np.hypot(c[:, 0] - B.X_BOLT, c[:, 2] - B.Z_KNOB) < 5] = 0     # pressure of the bolt in its hole: by formula
-    v, at = s.max(1), []
+    v, w = S_.stress("drawer", W)
+    v[np.hypot(c[:, 0] - B.X_BOLT, c[:, 2] - B.Z_KNOB) < 5] = 0     # pressure of the bolt in its hole: by formula
+    at = []
     for q in np.argsort(-v)[:6000]:
-        if len(at) < 8 and all(np.linalg.norm(c[q] - c[o]) > 12 for o in at):
+        if len(at) < 6 and all(np.linalg.norm(c[q] - c[o]) > 12 for o in at):
             at.append(q)
     for q in at:
-        print(f"   sheet    {v[q]:7.1f} MPa of 193 at {c[q].round(0).astype(int).tolist()}, {lab(s[q].argmax())}   SF {193 / v[q]:.2f}")
-    for sg in (1, -1):
-        f = S_.reaction(lambda x, y, z: y * sg > 40, W)
-        print(f"   bolt {'L' if sg > 0 else 'R'}: {np.hypot(f[0], f[2]).max():.0f} N ({lab(np.hypot(f[0], f[2]).argmax())})")
+        row("sheet", f"stress at {c[q].round(0).astype(int).tolist()}, {lab(w[q])}", v[q], 193.0)
+    f_ = [np.hypot(*S_.reaction(lambda x, y, z: y * sg > 40, W)[[0, 2]]) for sg in (1, -1)]
+    F = max(q.max() for q in f_)
+    row("bolts", f"{F:.0f} N on one, cargo spread evenly, {lab(int(np.argmax(np.maximum(*f_))))}; 7075, 6 mm: shear", F / (math.pi * 9), MAT["al7075"][2] * .577)
+    e = 4.0 - .5                                                    # way into the plate less the drawer's play to one side
+    row("bolts", f"pressure on the edge of the hole in the plate (6061), {e:.1f} mm of it", F / (6 * e), 1.5 * 276.0)
+    row("bolts", f"pressure in the drawer's side wall (5052, {t:.0f} mm)", F / (6 * t), 1.5 * 193.0)
+    row("bolts", "bending over the gap between side wall and plate", F * (e / 2 + B.YP - B.DY + .5) / (math.pi * 27 / 4), MAT["al7075"][2])
     u = np.einsum("ndk,kw->ndw", S_.U[wall["front"]], W)
     print(f"   front wall moves by up to {abs(u[:, 0]).max():.1f} mm")
     return S_, W

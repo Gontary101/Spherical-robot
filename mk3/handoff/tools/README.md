@@ -5,7 +5,7 @@ Here: `slot.sh` renders, `work.sh` Blender without rendering, `big.sh` large cal
 ## A new graphics card, from empty to ready
 ```bash
 colab new -s speed --gpu L4          # colab.sh has the full path; a card that nobody uses for 20 minutes is given back (idle.sh)
-bare.sh speed ready                  # Blender, town, workshop; about 2.5 minutes; prints MACHINE READY
+bare.sh speed ready                  # Blender, town, workshop; 2 to 4 minutes; prints MACHINE READY
 ```
 Then `/content/scenes/campus_j6.blend`, `/content/scenes/workshop_294d63b0.blend` and `/content/bpyenv/bin/python` are there. `bare.sh speed` without "ready" also renders three test pictures. The script lies beside `gpu.sh` in the shared scratch folder `env/`; this copy is the same. The archive `env/pack/` is not in the repository.
 - New town or new workshop: put both files into one folder, `bare.sh pack <folder>`, enter the checksums in `demo/film/scenes.json`. `bare.sh` refuses to send scenes that are not named there.
@@ -24,6 +24,6 @@ The T4's numbers are from town J5, the L4's from J6. Kerb view: town without rob
 
 | from empty machine to ready | first way | now |
 |---|---|---|
-| sending town and workshop | 418 s (1.4 GB, unpacked size) | @SEND@ s (615 MB, compressed) |
+| sending town and workshop | 418 s (1.4 GB, unpacked size) | 110 to 135 s (625 MB, compressed) |
 | installing Blender | 6 s, beside it | 6 s, beside it |
 | building the programs for the first workshop frame | 245 s | @KERN@ |
