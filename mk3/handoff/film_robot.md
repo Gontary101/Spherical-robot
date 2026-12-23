@@ -1,11 +1,13 @@
 # Film, section "the robot": how it is built and how its parts work together
 
 ## Now
-23 December 2026, 06:10 UTC. First drafts of stills exist (not in the repository: scratchpad/robotfilm/pic), nothing approved yet.
-- **Works:** `robot_shots.py` renders five kinds of picture from robot.glb: laid out, mechanism on the bench, robot as it stands at a step of the assembly, shell turned clear, cut at a plane. `tools/robot_layout.py` lays all parts on the floor by rules (4.4 x 2.5 m) and proves it: on the floor, stable, 4 mm apart at least.
-- **Running:** export of the present CAD with the name of every screw and the line of every cable (`tools/robot_parts.py`, rented processors); so far the drafts use mk3/out/robot.glb of 22 December.
-- **Next:** the plan of the assembly (`tools/robot_build.py`, written, not run), one still for each kind, a sheet to the coordinator, only then motion.
-- **Blocked by:** nothing for drafts. Final frames: the frozen CAD (`freeze.md`) and the coordinator's word.
+23 December 2026, 06:35 UTC. Stills of all five kinds exist with the CAD of this morning (not in the repository: scratchpad/robotfilm/pic), nothing approved yet.
+- **Works:** `robot_shots.py` renders laid out, assembly, mechanism on the bench, robot as it stands at a step of the assembly, shell turned clear, cut at a plane. `tools/robot_layout.py`: 949 pieces (1,126 parts,
+  4.4 x 2.5 m), 0 faults, 4 mm apart at least. `tools/robot_build.py free`: plan of the whole assembly, 7.4 s, **not yet free of collisions**.
+- **Running:** the same plan with the search for free ways (`robot_build.py` without `free`), then the proof (`robot_build.py check`).
+- **Next:** a sheet with one still of each kind to the coordinator, then motion.
+- **Blocked by:** nothing for drafts. The drawers' locks are stuck in the sequence.json of 06:17 (being repaired by the body's owner). The recording `unfold` has the two arms in each other at 2.58 to 2.62 s: `clear`
+  waits for the corrected one (film agent). Final frames: the frozen CAD (`freeze.md`) and the coordinator's word.
 - **To go on:** read "Shots" and "How" below.
 
 ## Shots
