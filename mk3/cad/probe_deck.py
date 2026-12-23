@@ -3,7 +3,7 @@
     python mk3/cad/probe_deck.py [--refine]
 
 Same loads, supports, allowable stress and exclusions as calc_drop.arms.
-One fixed load state. A finer calculation tests mesh sensitivity, without
+One fixed LC5 state plus the two critical states each of LC7 and LC7b. A finer calculation tests mesh sensitivity, without
 searching for another worst case. The supported variants use the LC8 model
 as diagnostics only. They cannot change the LC5 verdict.
 """
@@ -66,7 +66,18 @@ def run(refine):
         print(f"{title}: {v[i]:.3f} MPa at {np.round(c[i], 2).tolist()}, SF {sy/v[i]:.4f} "
               f"(needs {need:g}), elements over {sy/need:g} / {sy:g} MPa "
               f"{vol[v > sy/need].sum():.2f} / {vol[v > sy].sum():.2f} mm3")
-    return int(stress[:, 0].max() * need > sy)
+    failed = stress[:, 0].max() * need > sy
+    # Compare like with like at the old extrema. Keep the plate exclusions
+    # from calc_drop.arms and check all pieces at these two angles.
+    t, _, _ = D.arm_seats(fr)
+    rep.judged &= D.arm_mask(rep.c, t)
+    for name in ("LC7", "LC7b"):
+        q = [(CP.say(tag), {f"arm {i}": x for i, x in enumerate(CP.on_ring(F, at))})
+             for F, at, tag, _ in CP.states(name, [-10., 60.], (0.,)) if tag[2:] == (-46., -1)]
+        if len(q) != 2:
+            raise ValueError(f"{name} load definition changed")
+        rep.judge(f"{name} unsupported, two fixed states", q, CP.CASES[name][2])
+    return int(failed or rep.bad > 0)
 
 
 if __name__ == "__main__":

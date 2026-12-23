@@ -23,6 +23,7 @@ import body as B
 import calc_body as C
 import calc_plate as CP
 import mesher
+import pad_contact
 from base import *
 
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.7 kg from 0.22 m, 39.7 kg from 0.20 m, half a percent above what calc_wheel.py asks; N radial (away from the ground), N along y (- towards the middle), N m at the hub
@@ -275,39 +276,29 @@ class Frame:
         self.wt, self.tot, self.cross = wt, combine(list(self.G.values())), np.unique(cross)
         self.seat = {s: (lambda n: n[(abs(X[n, 1]) < 59.9) & (self.r[n] < 58.1)])(np.unique(self.el["plate_" + s])) for s in "LR"}
 
-    def face(self, n, y):
-        """Area (mm2) of the flat side of piece n at this y that belongs to each node: a third of each triangle to its middle nodes, none to its corners."""
-        c = self.__dict__.setdefault("faces", {})
+    def contact_face(self, n, y):
+        c = self.__dict__.setdefault("contact_faces", {})
         if (n, y) not in c:
-            T, a = self.el[n], np.zeros(len(self.X))
-            on = abs(self.X[:, 1] - y) < 1e-3
-            mid = {(0, 1): 4, (1, 2): 5, (0, 2): 6, (0, 3): 7, (2, 3): 8, (1, 3): 9}
-            for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)):
-                t = T[on[T[:, f]].all(1)]
-                m = t[:, [mid[f[i], f[j]] for i, j in ((0, 1), (1, 2), (0, 2))]]
-                p = self.X[t[:, f]]
-                assert on[m].all()
-                np.add.at(a, m.ravel(), np.repeat(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 6, 3))
-            c[n, y] = a
+            c[n, y] = pad_contact.surface(self.X, self.el[n], y)
         return c[n, y]
 
     def pad(self, k, sheet, sg, x, z):
-        """1 N between the flange of a sheet and the plate that lies on it: work done by it on any motion = how far they part."""
-        q = np.zeros((len(self.X), 3))
-        for n, y, s in (("plate_" + "LR"[sg < 0], 60.0, sg), (sheet, 60.0 - SLIT, -sg)):
-            i = np.unique(self.el[n])
-            i = i[(abs(abs(self.X[i, 1]) - y) < 1e-3) & (self.X[i, 1] * sg > 0)]
-            d = np.hypot(self.X[i, 0] - x, self.X[i, 2] - z)
-            assert np.sort(d)[5] < 11, (sheet, sg, x, z, np.sort(d)[:6])
-            a = self.face(n, sg * y)[i]                             # a pressure, not equal forces on some nodes: those made peaks of their own
-            i = i[(d < max(5.0, np.sort(d[a > 0])[5] + .01)) & (a > 0)]
-            q[i] += spread(self.X[i], self.face(n, sg * y)[i], np.array([0, s, 0]), np.zeros(3), np.array([x, sg * y, z]))
-        i = np.flatnonzero(q[:, 1])
-        self.pads.append((i, q[i, 1]))
-        self.add(f"pad {k}", i, q[i])
+        """One unit of compression. Its virtual work is the mean opening of the common patch."""
+        left = self.contact_face("plate_" + "LR"[sg < 0], sg * 60.)
+        right = self.contact_face(sheet, sg * (60. - SLIT))
+        loads, area, centre = pad_contact.footprint(self.X, left, right, (x, z))
+        self.__dict__.setdefault("footprints", {})[k] = (area, centre)
+        q = np.zeros(len(self.X))
+        for sign, (nodes, f) in zip((sg, -sg), loads):
+            np.add.at(q, nodes, sign * f)
+        i = np.flatnonzero(q)
+        self.pads.append((i, q[i]))
+        force = np.zeros((len(i), 3))
+        force[:, 1] = q[i]
+        self.add(f"pad {k}", i, force)
 
     def press(self, w):
-        """Adds to the combination w the forces with which sheets and plates press on each other: they never go through one another, and never pull."""
+        """Adds to the combination w the forces with which sheets and plates press on each other: nonnegative resultants and nonnegative mean gaps to solver tolerance."""
         i = [self.key[f"pad {k}"] for k in range(len(self.pads))]
         if not hasattr(self, "L"):
             self.part = np.stack([q @ self.U[n, 1] for n, q in self.pads])                       # how far each pad opens, per load
@@ -485,13 +476,17 @@ def arm_loads(fr):
 TRUNNION = CP.C0 * (1, 0, 1) + (0, CP.YT, 0)
 
 
+def arm_mask(c, t):
+    r = np.hypot(c[:, 0] - t[0] * CP.C0[0], c[:, 2])
+    return ~((r < 60) & (abs(c[:, 1] - t[1] * 60) < 6)) & ~((r < 19) & (c[:, 1] * t[1] < -59))        # under the actuator's ring, round the trunnion's bearing
+
+
 def arms(R):
     """The arm whose actuator sits on the real plate: LC5 ... LC7b as if it had no trunnion in the other plate; LC8, a blow of 5 ms, with it: with its largest play and
     without any, and with the actuator's bearing from rigid to softer than the bench test allows. calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside them too high; here pan and deck give."""
     fr, keep, c, who = R.fr, R.judged, R.c, "rear arm, plate_L" if R.fr.sg > 0 else "front arm, plate_R"
     t, a, b = arm_seats(fr)
-    r = np.hypot(c[:, 0] - t[0] * CP.C0[0], c[:, 2])
-    R.judged = keep & ~((r < 60) & (abs(c[:, 1] - t[1] * 60) < 6)) & ~((r < 19) & (c[:, 1] * t[1] < -59))        # under the actuator's ring, round the trunnion's bearing
+    R.judged = keep & arm_mask(c, t)
     tt, k = np.r_[t, t][:, None], [fr.key[f"arm {i}"] for i in range(6)]
     m = tt * (fr.motion(a, t * CP.C0) - fr.motion(b, t * CP.C0))
     q = tt * (fr.motion(b, t * TRUNNION) - fr.motion(a, t * TRUNNION))
@@ -610,6 +605,7 @@ class Report:
             big = {}
             for k, (m, _, x, z) in enumerate(pads()):
                 if m == n and abs(x) > 104:
+                    _, (x, z) = self.fr.footprints[k]
                     p, u = W[self.fr.key[f"pad {k}"]].max(), (round(abs(x), 1), z)
                     big[u] = max(big.get(u, 0), p)
             print(f"   the plate leans on the {n} at |x|, z with at most " + ", ".join(f"{p:.0f} N at {a:.0f}, {b:.0f}" for (a, b), p in big.items()))
