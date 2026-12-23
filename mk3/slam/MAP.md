@@ -9,7 +9,7 @@ A loop moves the pieces in `map` and gives a new `p2m`; nothing in `odom` moves.
 
 | | when | what |
 |---|---|---|
-| `odom` | 10 Hz | pose, vertical in the body, `lost` (no scan has fitted for 1 s) |
+| `odom` | 10 Hz | pose, vertical in the body, `lost` = `LIO.lost()`: no scan has fitted for 0.3 s, or it is in somebody's hands or falling. **Stop on it.** |
 | `p2m` | with every change | (c, s, tx, ty) as in `stack.py`, a number that counts up, and `sure`: True, or False = put down or carried and not found yet: then there is no map pose, `map_pose` = None |
 | `prior` | when pieces moved more than half a cell (5 cm), at most every 3 s | the dict `stack.py` has already: `occ`, `cell` 0.1, `origin`, `step`, `closed`, `stairs`, `roads`, and new: `grade` (gx, gy per cell: rise over run in the map frame, mean over 0.5 m, nan where not seen), `t` (time of the newest scan in it) |
 
@@ -28,7 +28,7 @@ autonomy's own closed cells of the last 5 s carried over, `jams` thrown away whe
 **Drops, edges and stairs never come from `prior`, only from the fresh rolling map. Where `prior` shows free ground and the rolling map a drop, the rolling map wins.**
 
 **Not sure.** After switching on in a known map: `sure` = False until found (reloc.py). Only then it may drive to see more: in `odom`, at most 0.4 m/s and 5 m, never towards ground that is not seen.
-`sure` = False during a drive (after `lost`): it stops, a new odometry begins, and it goes on only when `sure` is True again or a person says so.
+`sure` = False during a drive (the track was cut: `LIO.anew` has grown, slam calls `Mapper.gap()`; from then on `Mapper.sure` is False and `p2m()` is None until the pieces are joined): it stops, a new odometry begins, and it goes on only when `sure` is True again or a person says so.
 
 **Rules given by people** (`closed`: road beside its crossings; `stairs`; `roads`) live in the frame of the map they were drawn in. With a map made by the robot itself they must be drawn on that map once.
 

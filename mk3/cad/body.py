@@ -1186,7 +1186,7 @@ def drawer_face():
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
         s = s.fuse(box(DX[1] + 1, DX[1] + 12, *((-58, y + 5.5) if y < 0 else (y - 5.5, 32)), z0, z1))
-    s = s.cut(box(DX[1] - 5, DX[1] + 13, -DY - .2, 31.2, DZ[0] - 9, DZ[0] + TS), box(DX[1] - 5, DX[1] + 13, -DY - .2, 47, DZ[1] - 2 * TS, 0))
+    s = s.cut(box(DX[1] - 5, DX[1] + 13, -DY - .2, 31.2, DZ[0] - 9, DZ[0] + TS), box(DX[1] - 5, DX[1] + 8.4, 31, 47, DZ[0] - 9, DZ[0] + TS), box(DX[1] - 5, DX[1] + 13, -DY - .2, 47, DZ[1] - 2 * TS, 0))
     s = max(s.clean().Solids(), key=lambda q: q.Volume())
     return solid(s.intersect(room).clean())
 
@@ -1215,7 +1215,7 @@ def latch():
     out["latch_case"] = solid(body.cut(box(x - 4, x + 3.2, y - r - 4, y + r + 4, z - 12.6, z + 12.6), box(x - 4, x + 3.2, -60, 60, z - 3.15, z + 3.15), *swing).clean())
     cover = box(x - 4.7, x - 3.2, y - 23, y + 23, z - 14, z + 14).fuse(box(x - 4.7, x - 3.2, -54.8, 54.8, z - 5, z + 5))
     out["latch_cover"] = solid(cover.clean())
-    out["latch_ball"] = solid(c(2.0, xl - 6, xl, 12.0).fuse(sphere(1.4, (xl - .5, y + 12, z)).intersect(box(xl - 1, xl + 5, -60, 60, -200, 0))).clean())
+    out["latch_ball"] = solid(c(2.0, xl - 6, xl, 12.0).fuse(cq.Solid.makeCone(1.4, .6, .9, Vector(xl, y + 12, z), Vector(1, 0, 0))).clean())
     return out
 
 
