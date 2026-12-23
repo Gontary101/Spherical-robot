@@ -336,6 +336,45 @@ def test_a_name_takes_nothing_away():
                 assert {q[1:] for q in rows} <= {q[1:] for q in given}, (run, n)
 
 
+def test_who_came_nearer():
+    """A touch is judged by who made the distance smaller in the last second, and the free distance counts the arms."""
+    from types import SimpleNamespace as O
+    import mujoco
+    import trial
+    m = mujoco.MjModel.from_xml_string("""<mujoco><worldbody><body name="base"><freejoint/><geom name="ball" type="sphere" size=".3"/><geom name="arm" type="box" size=".1 .02 .02" pos=".4 0 0"/></body>
+        <body name="who" mocap="true"><geom name="person1" type="cylinder" size=".25 .8"/></body></worldbody></mujoco>""")
+
+    class Sim:
+        def __init__(self, robot, person):
+            self.r, self.t, self.touches, self.v = O(m=m, d=mujoco.MjData(m)), 0.0, [], (robot, person)
+            self.kind = [3, 3, 2]
+
+        def plane_xy(self):
+            return self.r.d.qpos[:2].copy()
+
+        def advance(self, v, w, T):
+            d = self.r.d
+            free = who["p"][0] - d.qpos[0] - .5 - .25
+            if free > 0:
+                d.qpos[0] += self.v[0] * T
+                who["p"][0] -= self.v[1] * T
+            elif not self.touches:
+                self.touches.append(dict(t=round(self.t, 2), thing="person1", part="arm", speed=self.v[0], by="other"))
+            d.mocap_pos[0, :2] = who["p"]
+            mujoco.mj_forward(m, d)
+            self.t += T
+    for robot, person, by in ((.5, 0.0, "robot"), (0.0, .5, "person"), (.2, .4, "both"), (.4, .2, "robot"), (-.2, .5, "person")):
+        who = dict(p=np.array([2.0, 0.0]), here=True)
+        P = O(sim=Sim(robot, person), nav=O(why=dict(state="drive")), stage=O(actors=O(specs=[dict(name="person1")], dyn=[who])))
+        P.near = trial.Near(P)
+        for _ in range(120):
+            P.sim.advance(0, 0, .05)
+        q = P.near.result(P.sim.touches)
+        assert q["touches"][0]["by"] == by and abs(q["touches"][0]["robot_m"] - robot) < .11 and abs(q["touches"][0]["person_m"] - person) < .11, (robot, person, q)
+        assert -.05 < q["near"]["free"] < .01 and abs(q["near"]["centres"] - .75) < .05, q
+        assert (q["crept"] > .05) == (robot > 0) and (robot <= 0 or abs(q["crept_fastest"] - robot) < .02), q
+
+
 def test_search():
     """Lost: stands and looks, goes once to where they were last (0.6 m/s, 15 m, seen ground, no road), looks all round there, says that they are lost."""
     from follow import Search, FIRST, TURNS, EACH, SLOW

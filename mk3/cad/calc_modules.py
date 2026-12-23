@@ -131,6 +131,14 @@ class Solid:
         return np.stack([q(1, 2) - q(2, 1), q(2, 0) - q(0, 2), q(0, 1) - q(1, 0)])
 
 
+# mm between the battery's window at rest and the straps of the wheel's disc at the hardest moment of any landing (owner of the wheel, 23 December; calc_room.py replaces it): r of the place; its angle from the contact point
+ROOM = (170, 190, 210, 220, 230), {0: (5.6, 4.1, 2.7, 2.2, 1.8), 15: (6.0, 5.0, 3.9, 3.5, 3.1), 30: (6.7, 6.0, 5.3, 4.9, 4.5), 60: (8.2, 7.9, 7.6, 7.4, 7.2), 90: (8.8,) * 5}
+
+
+def interp2(T, r, a):
+    return np.interp(a, list(T[1]), [np.interp(r, T[0], q) for q in T[1].values()])
+
+
 def pack():
     """Battery: floor, housing and window grown together, the holders as plates that carry the cells, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
     P = {p.name: p.shape for p in B_PARTS()}
@@ -211,17 +219,19 @@ def battery(h=7.0):
                     at.append(q)
             print("      " + "; ".join(f"{v[q]:.0f} at {p[q].round(0).astype(int).tolist()} {lab(s[q].argmax())}" for q in at))
         print(f"   {n:11s}{s[e, i]:7.1f} MPa of {y:.0f} at {X[T[e, :4]].mean(0).round(0).astype(int).tolist()}, {lab(i)}   SF {y / s[e, i]:.2f}")
+    if os.environ.get("DUMP"):
+        np.savez(os.environ["DUMP"], X=X, T=S_.T, own=S_.own, u=np.einsum("ndk,kw->ndw", S_.U, W).astype(np.float32), a=[a for a, _ in C], v=[v for _, v in C], pads=np.array(at), wp=W[pads])
     t = np.unique(S_.el["window"][:, :4])
     dy = S_.U[t, 1] @ W
     i = dy.max(0).argmax()
     for n in ("holder_in", "holder_out"):
         q = np.stack([S_.U[np.unique(S_.el[n]), e] @ W for e in range(3)])
         print(f"   {n}: mean motion up to " + ", ".join(f"{abs(v).max():.2f} mm along {a}" for v, a in zip(q.mean(1), "xyz")))
-    r = np.hypot(X[t, 0], X[t, 2])                                  # what the wheel leaves in the same landing, less 0.5 mm that stay free (owner of the wheel, 23 December): contact point under the window
-    room = np.interp(r, (170, 190, 210, 220, 230), (5.1, 3.6, 2.2, 1.7, 1.3))
-    q = dy.max(1)
-    j = (room - q).argmin()
-    print(f"   window: bulge up to {q.max():.2f} mm; tightest at r {r[j]:.0f}: {q[j]:.2f} of {room[j]:.2f} mm")
+    r, th_ = np.hypot(X[t, 0], X[t, 2]), np.degrees(np.arctan2(X[t, 2], X[t, 0]))
+    off = abs((th_[:, None] - np.array([a for a, _ in C]) + 180) % 360 - 180)                   # angle between the place and the point of the wheel that hits the ground: the masses press towards it
+    room = np.array([[interp2(ROOM, q, u) for u in o] for q, o in zip(r, off)]) - .5 - dy
+    n, i_ = np.unravel_index(room.argmin(), room.shape)
+    print(f"   window against the straps of the wheel's disc: bulge {dy[n, i_]:.2f} mm at r {r[n]:.0f}, {off[n, i_]:.0f} deg from the contact point, {lab(i_)}: {room[n, i_] + .5:.2f} mm stay free (needs 0.5)")
     print(f"   window moves out by {dy.max():.2f} mm, {lab(i)}; everything at most {np.linalg.norm(np.einsum('ndk,kw->ndw', S_.U, W), axis=1).max():.2f} mm")
     for q, c in [("post", c) for c in th] + [("lug", c) for c in lg]:
         f = S_.reaction(lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 7, W)
