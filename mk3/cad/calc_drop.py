@@ -84,7 +84,7 @@ AXLE = re.compile(r"drive_ring|ring_shim|drive_[LR]|mast_pin_\w+").fullmatch
 def inertia(P, full=False):
     """What each piece of the frame carries: {piece: (kg, centre, tensor about it)}; the wheel that lands is not among it, its hub's wrench stands for it. full: with 4 kg of cargo, and
     apart from the rest the drives with their ring, the mast box and what it carries: both bays and the mast."""
-    G_ = {"bay_R": [point(B.CARGO["bay"], (-100.0, 0, 90.0))], "cross": [point(B.CARGO["drawer"], (90.0, 0, -140.0))]} if full else {}
+    G_ = {"bay_R": [point(B.CARGO["bay"], (-100.0, 0, 90.0))], "cross": [point(B.CARGO["drawer"], (sg * 90.0, 0, -140.0)) for sg in (1, -1)]} if full else {}
     for p in P.values():
         if p.body == "wheelL":
             continue

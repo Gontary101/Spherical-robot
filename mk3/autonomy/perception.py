@@ -135,10 +135,6 @@ class ElevationMap:
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
         layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.thru, self.hb, self.ev)
         h, var, seen, hit, free, up, born, side, mx, my, mn, thru, hb, ev = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
-        # one deep cell in the middle of ground is no pit but a return from below it (dust, reflections); it would lower the reference for all round it
-        seen_ = np.where(np.isnan(h), np.inf, h)
-        lone = (h < ndi.minimum_filter(seen_, footprint=AROUND) - 0.05) & (ndi.uniform_filter(np.isfinite(seen_).astype(np.float32), 3) * 9 > 4.5)
-        h[lone], var[lone], ev[lone], hb[lone] = np.nan, 1.0, 0.0, 0
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -169,6 +165,10 @@ class ElevationMap:
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
         self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn), hb, ev)
+        # one deep cell in the middle of ground is no pit but a return from below it (dust, reflections); it would lower the reference for all round it
+        seen_ = np.where(np.isnan(h), np.inf, h)
+        lone = (h < ndi.minimum_filter(seen_, footprint=AROUND) - 0.05) & (ndi.uniform_filter(np.isfinite(seen_).astype(np.float32), 3) * 9 > 4.5)
+        h[lone], var[lone], ev[lone], hb[lone] = np.nan, 1.0, 0.0, 0
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
             gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, thru, up, hit, hb, ev, t, 0.05, 6.0, 0.12)

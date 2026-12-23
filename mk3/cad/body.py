@@ -10,7 +10,7 @@ Whatever can be is C2 symmetric about z, so the front part is also the rear one 
     centre      mast box: LiDAR on two rods with a rack, E-stop and sockets in front of it, a cargo bay behind it; IMU in the middle of the deck
     belt        printed panels front and rear: camera behind a window, looking 20 deg down, lights, a socket; the rear one carries the antennas. Light line on the rims
 
-Limit of use: 4 kg of cargo in the whole robot, of that 1.5 kg in each drawer and 2 kg in the rear bay (CARGO). A label in each of the three says so.
+Limit of use: 4 kg of cargo in the whole robot, of that 1.5 kg in each drawer and 1 kg in the rear bay (CARGO). A label in each of the three says so.
 
 Coordinates: everything is written for the front / the left side; c2() gives the other one.
 """
@@ -1142,7 +1142,7 @@ SPEC.update({
     "slide_tape": dict(pn="UHMW-PE film tape 0.5 mm, 100 wide", supplier="McMaster", price=9.0),
     "imu": dict(pn="DAMIAO DM-IMU-L1 (BMI088, USB / CAN)", supplier="DAMIAO", price=35.0, verified=True, source="vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g"),
 })
-CARGO = dict(drawer=1.5, bay=2.0, all=I.CARGO)          # kg, limit of use: strength (iface.py) and centre of mass (calc_body.py)
+CARGO = dict(drawer=1.5, bay=1.0, all=I.CARGO)          # kg, limit of use: strength (iface.py) and centre of mass (calc_body.py)
 SPEC["cargo_label"] = dict(pn=f"printed polyester label: MAX {CARGO['bay']:.0f} kg HERE, {CARGO['all']:.0f} kg IN THE WHOLE ROBOT", supplier="label printer", price=1.0, material="polyester 0.1 mm")
 FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-26.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer; the lower ones between the tongues of the pan
 X_FL = DX[1] + 6.5

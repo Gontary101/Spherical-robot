@@ -19,9 +19,17 @@ from base import *
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landing.npz")
 G, M_RIM, K_HUB = 9.81, 3.9e-3, 35e3                                # m/s2; t, rim of the wheel; N/mm: both as in calc_wheel.impact()
 ZETA, BOLTED, SOFT, OFF = .02, .03, .05, 1.15
-# the tread is not without loss: of the energy of a blow TPU gives back 63 ... 65 % (rebound, BASF Ultrasint TPU01 and TPU 90A LT; ASSUMED for the 85A filament of the pads, no figure found for it):
-# damping -ln(.65) / 2 pi, taken as viscous at the frequency with which the rim swings on the tread. Without it (Z_TREAD = 0) rim and tread go on chattering at 170 Hz
-Z_TREAD, W_TREAD = .0686, 2 * math.pi * 170
+# The tread is not without loss: without any, rim and tread go on chattering at 170 Hz. How much of a blow's energy the 85A filament of the pads gives back is not known: BASF states 63 ... 65 % for two printed
+# TPU of 88 ... 90A. JUDGED with 80 %, which the builder checks before the wheels are printed (PRINTING.md: steel ball from 1.0 m onto a pad, back to 0.80 m at most); none and 64 % are for comparison
+JUDGED, OTHERS, W_TREAD = .80, (1.0, .64), 2 * math.pi * 170        # viscous, right at the frequency with which the rim swings on the tread; slower movements lose less
+Z_TREAD = -math.log(JUDGED) / 2 / math.pi
+
+
+def rebound(r):
+    """The share of a blow's energy that the tread gives back, for everything that is calculated from here on"""
+    global Z_TREAD
+    Z_TREAD = -math.log(r) / 2 / math.pi
+    GIVE.clear()
 HUB = {"L": np.array([0, 60.0, 0]), "R": np.array([0, -60.0, 0])}
 # how the wheels meet the ground: (hub, |y| of the contact, mm it comes later); force on the tread that a rigid frame must see: calc_wheel.py, calc_drop.STATES
 STATES = {"left wheel, |y| 142": ((("L", 142.0, 0.0),), 12681.0, "hub"), "left wheel, |y| 190": ((("L", 190.0, 0.0),), 11798.0, "hub"),
@@ -30,7 +38,7 @@ STATES = {"left wheel, |y| 142": ((("L", 142.0, 0.0),), 12681.0, "hub"), "left w
           "right wheel, |y| 142": ((("R", 142.0, 0.0),), 12681.0, "left wheel, |y| 142"), "right wheel, |y| 190": ((("R", 190.0, 0.0),), 11798.0, "left wheel, |y| 190"),
           "both wheels, right one 2 deg low": ((("L", 90.0, 6.9), ("R", 109.0, 0.0)), 6500.0, "both wheels, shoulders")}
 PITCH = range(-180, 180, 30)
-FREQ = (1e4, 200.0, 140.0, 100.0, 80.0, 65.0, 50.0)
+FREQ = (1000.0, 200.0, 140.0, 100.0, 80.0, 65.0, 50.0)
 
 
 def skew(p):
@@ -50,7 +58,7 @@ def mass6(m, I_, d=(0, 0, 0)):
 
 
 class Landing:
-    """data: landing.npz. mods: {name: dict(on=piece of the frame, m=kg, com, I=kg m2, f=(Hz along x, y, z), part=kg of it that the piece's mass holds already (all), zeta)}, drop: m. state: how
+    """data: landing.npz. mods: {name: dict(on=piece of the frame, m=kg, com, I=kg m2, f=(Hz along x, y, z), part=kg of it that the piece's mass holds already (all; or mass, com_mm, I_com_kgm2), zeta)}, drop: m. state: how
     the wheels meet the ground; the rim of a wheel that lands is a mass of its own between tread and hub."""
 
     def __init__(self, data, state, mods=(), drop=.22):
@@ -69,7 +77,8 @@ class Landing:
             t, a = at_point(s.at[n + i] - s.at[p]), 6 * p
             M[j:j + 6, j:j + 6], J[j:j + 6, a:a + 6] = mass6(d["m"], d["I"]), t
             w = d.get("part", d["m"])
-            M[a:a + 6, a:a + 6] -= mass6(w, np.array(d["I"]) * w / d["m"], s.at[n + i] - s.at[p])
+            w = w if isinstance(w, dict) else dict(mass=w, com_mm=s.at[n + i], I_com_kgm2=np.array(d["I"]) * w / d["m"])
+            M[a:a + 6, a:a + 6] -= mass6(w["mass"], w["I_com_kgm2"], np.array(w["com_mm"]) - s.at[p])
             c = 1 / ((2 * math.pi * np.array(d["f"])) ** 2 * d["m"] / 1e3)
             C[range(j, j + 3), range(j, j + 3)] = c
             spring.append((j, c, d.get("zeta", BOLTED)))
@@ -187,6 +196,25 @@ def soft(data, state):
     return GIVE[state]
 
 
+class Fall:
+    """All landings of the robot, empty from 0.22 m or with its 4 kg of cargo from 0.20 m: the forces on the hubs, and what anything that hangs on the frame then feels."""
+    def __init__(self, data, cargo=False):
+        self.data, self.cargo, self.drop, self.H = data, cargo, .20 if cargo else .22, {}
+        for st in STATES:
+            b = Landing(data, st, B_MODS(cargo), self.drop)
+            self.H[st] = np.stack([[q[4] for q in b.run(a)] for a in PITCH])
+
+    def felt(self, name, mod, without=()):
+        """[(acceleration of its centre in g and rad/s2, state, pitch)]: the hardest instants of every landing for a module (as in Landing) that acts back on the frame"""
+        out, mods = [], {n: q for n, q in B_MODS(self.cargo).items() if n not in (name, *without)} | {name: mod}
+        for st, H in self.H.items():
+            for a, q in zip(PITCH, Landing(self.data, st, mods, self.drop).follow(H, name)):
+                r, y = np.hypot(q[:, 0], q[:, 2]), abs(q[:, 1])
+                i = [(k * q[:, c]).argmax() for k in (1, -1) for c in range(3)] + [r.argmax(), (r ** 2 + y ** 2).argmax()]
+                out += [(q[t], st, a) for t in sorted({int(t) for t in i})]
+        return out
+
+
 def worst(q):
     """Of a history of loads (steps x 3): the instants with the largest along the radius, sideways, in all"""
     r, s = np.hypot(q[:, 0], q[:, 2]), abs(q[:, 1])
@@ -203,18 +231,13 @@ PLACES = {"plate L, pack": ("plate_L", (0, 104, -190)), "plate R, pack": ("plate
           "mast's head": ("mast", (0, 0, 290)), "mast box": ("mast_box", (0, 0, 80)), "drives": ("axle", (0, 0, 0))}
 
 
-def table(data, mods, zeta, freq=FREQ):
-    """Largest load along the radius and sideways (g) of a light part at each place, by its frequency"""
+def table(fall, zeta, freq=FREQ, m=.05):
+    """Largest load along the radius and sideways (g) of a part of 50 g at each place, by its frequency"""
     t = {}
-    for st in STATES:
-        b = Landing(data, st, mods)
-        for a in PITCH:
-            o = b.run(a)
-            for n, (j, p) in PLACES.items():
-                for f in freq:
-                    q = b.part(o, j, p, f, zeta)
-                    v = t.get((n, f), (0, 0))
-                    t[n, f] = max(v[0], np.hypot(q[:, 0], q[:, 2]).max()), max(v[1], abs(q[:, 1]).max())
+    for n, (j, p) in PLACES.items():
+        for f in freq:
+            q = np.array([v for v, _, _ in fall.felt("part", dict(on=j, m=m, com=p, I=np.eye(3) * m * 1.5e-4, f=(f,) * 3, zeta=zeta))])
+            t[n, f] = np.hypot(q[:, 0], q[:, 2]).max(), abs(q[:, 1]).max()
     return t
 
 
@@ -264,7 +287,7 @@ def main(h=8.0):
     b = Landing(data, "left wheel, |y| 142", mods)
     print("modes, robot free, batteries and bays on their own springs, Hz: " + ", ".join(f"{w / 2 / math.pi:.0f}" for w in b.w[:10]))
     R = D.Report(fr)
-    for drop, cargo in ((.22, None), (.20, "full"), (.20, "bay")):
+    for drop, cargo in ((.22, False), (.20, True)):
         for st in STATES:
             b, cases, most = Landing(data, st, B_MODS(cargo), drop), [], {}
             for a in PITCH:
@@ -280,19 +303,22 @@ def main(h=8.0):
                     d = {f"lump {n}{i}": L[t, 6 * j + i] for j, n in enumerate(fr.G) for i in range(6)}
                     d |= {f"hub {q}{i}": L[t, b.hub(q) + i] / (1 if i < 3 else 1e3) for q in "LR" for i in range(6)}
                     cases.append((f"pitch {a:+d}, {o[t][0] * 1e3:.1f} ms", d))
-            W_ = R.judge(f"{drop:.2f} m{', 4 kg of cargo, ' + {'full': 'drawers', 'bay': 'bay'}[cargo] + ' at the limit' if cargo else ''}, {st}, in time", cases, D.NEED)
+            W_ = R.judge(f"{drop:.2f} m{', 4 kg of cargo' if cargo else ''}, {st}, in time", cases, D.NEED)
             R.screws(W_, cases, D.NEED)
             R.feet(W_, cases, D.NEED)
             print("   largest acceleration: " + ", ".join(f"{n} {v:.0f} g" for n, (v, _) in most.items()), flush=True)
-    bad = R.bad
-    for z in (BOLTED, SOFT):
-        t = table(data, mods, z)
-        print(f"\nLight parts, damping {100 * z:.0f} %: g along the radius / sideways, by the part's own frequency (Hz)\n{'':22s}" + "".join(f"{'rigid' if f > 1e3 else f'{f:.0f}':>10s}" for f in FREQ))
+    bad, new, was = R.bad, {}, {}
+    for r, z in [(JUDGED, BOLTED), (JUDGED, SOFT)] + [(r, BOLTED) for r in OTHERS]:
+        rebound(r)
+        t = table(Fall(data), z)
+        new = new or t
+        print(f"\nParts of 50 g, damping {100 * z:.0f} %, tread gives back {100 * r:.0f} %{'' if r == JUDGED else ' (for comparison)'}: g along the radius / sideways, by the part's own frequency (Hz)\n{'':22s}"
+              + "".join(f"{'rigid' if f > 900 else f'{f:.0f}':>10s}" for f in FREQ))
         for n in PLACES:
-            print(f"   {n:19s}" + "".join(f"{t[n, f][0]:6.0f}/{t[n, f][1]:3.0f}" for f in FREQ))
-    new, was = table(data, mods, SOFT, (1e4, 90.0)), {}
+            print(f"   {n:19s}" + "".join(f"{t[n, f][0]:6.0f}/{t[n, f][1]:3.0f}" for f in FREQ), flush=True)
+    rebound(JUDGED)
     if old:
-        was = table(old, mods, SOFT, (1e4, 90.0))
+        was = table(Fall(old), BOLTED)
     far = [k for k in new if k not in was or max(abs(a / c - 1) for a, c in zip(new[k], was[k])) > .05]
     if far:
         np.savez_compressed(FILE, **data)
@@ -301,14 +327,14 @@ def main(h=8.0):
     return bad + bool(far)
 
 
-def B_MODS(cargo=None):
+def B_MODS(cargo=False):
     """What is heavy enough to act back on the frame. Frequencies along x, y, z: calc_modules.py finds them and says so when they no longer fit."""
     cube = lambda m, s: np.eye(3) * m * (s / 1e3) ** 2 / 6
     q = {f"pack {s}": dict(on=f"plate_{s}", m=3.3, com=(0, sg * 104.0, -185.0), I=np.diag([.012, .035, .035]), f=F_PACK, zeta=SOFT) for s, sg in (("L", 1), ("R", -1))}
     if cargo:
-        a = {n: B.CARGO["drawer"] if cargo == "full" else (B.CARGO["all"] - B.CARGO["bay"]) / 2 for n in "FR"}      # "full": both drawers at their limit; "bay": the bay behind at its own
-        q |= {f"drawer {n}": dict(on="cross", m=.49 + a[n], com=(sg * 77.0, 0, -135.0), I=cube(.49 + a[n], 90), f=F_DRAWER, zeta=BOLTED, part=.49) for n, sg in (("F", 1), ("R", -1))}
-        q["bay's cargo"] = dict(on="bay_R", m=B.CARGO["all"] - a["F"] - a["R"], com=(-100.0, 0, 90.0), I=cube(1.0, 80), f=F_BAY, zeta=SOFT, part=0.0)
+        c, b = B.CARGO["drawer"], B.CARGO["bay"]
+        q |= {f"drawer {n}": dict(on="cross", m=.49 + c, com=(sg * 77.0, 0, -135.0), I=cube(.49 + c, 90), f=F_DRAWER, zeta=BOLTED, part=.49) for n, sg in (("F", 1), ("R", -1))}
+        q["bay's cargo"] = dict(on="bay_R", m=b, com=(-100.0, 0, 90.0), I=cube(b, 80), f=F_BAY, zeta=SOFT, part=0.0)
     return q
 
 
