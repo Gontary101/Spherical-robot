@@ -436,7 +436,7 @@ def frame(k):
         f(f"pan_screw_{{s}}{i}", x, -169.0, "belly_pan")
     for i, x in enumerate(DECK_X):
         k.screw2(f"deck_screw_{{s}}{i}", 4, (x, YO, -79.), (0, -1, 0), ["plate_{L}", "deck"],
-                 tags="LR", L=12, **dict(kw, end="tap"))
+                 tags="LR", L=12, tap_first_wall=True, **dict(kw, end="tap"))
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)
