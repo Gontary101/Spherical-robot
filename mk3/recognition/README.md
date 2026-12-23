@@ -162,7 +162,7 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
 - What stood at a place **before** the guide came there is not the guide, whatever its number or name. The belief remembers where the LiDAR saw something for 2 s or longer (cells of 0.1 m) while the guide was surely more than 1 m away;
   a body of which three quarters lie on such cells is an old thing, or somebody who waited there. It gets no share. If the guide's own track turns into one, the track has lost its person: the share goes to "out of sight" from the last place
   where the track had points of its own. The obstacle stays an obstacle.
-- If the robot comes no nearer to the place it searches for 4 s (people or things beside it), it looks round from where it is.
+- If the robot comes no nearer to the place for 4 s (people or things beside it), or has no way over ground it has seen, it looks round from where it is, three looks, and then goes on. The next metre is judged at once, the whole way within 0.7 s.
 - The belief decides on the person, never on where it is safe to drive.
 
 **How far to trust the clothes.** Measured on 550 looks at 7 artificial people, judged on people left out of the fit: one look puts the same person before another in 89 % by day, 80 % at dusk, 77 % at night; nothing is readable beyond 6 m.
@@ -187,7 +187,9 @@ In every run it records: `less` = how often the planner lacked somebody it would
 `crept` = metres the robot itself went nearer to somebody below 1 m; and for a touch the metres robot and person each took off the distance in the last second. Names only add rows to the list of people that the planner
 and autonomy's last check before the wheels use, they never take one away.
 
-**"Follow me", first version of the belief** (the person walks 35 m through the quarter and stops on the way; day, autonomy 8e128b7c, its walkers before 23 December 05:10 UTC). These seeds were used for the repair, so they prove nothing.
+**"Follow me" is not reliable: off by default, not in the film.** How that was found, in the order in which it was measured:
+
+**First version of the belief** (the person walks 35 m through the quarter and stops on the way; day, autonomy 8e128b7c, its walkers before 23 December 05:10 UTC). These seeds were used for the repair, so they prove nothing.
 
 | seed | guide known from | right person | lost | longest behind somebody else | end | touches | smallest free distance |
 |---|---|---|---|---|---|---|---|
@@ -227,10 +229,26 @@ to both versions (`belief.py` alone; the robot drives as it drove, so this says 
 | 5 | 80.4 / 80.1 s | 0 / 1.0 s | 0 / 0 s |
 
 So the belief no longer sticks to a thing (11.6 -> 1.7 s in all), but that alone does not find the guide again. In seed 1 it is worse: somebody steps out from behind the guide and gets more than half of the belief.
-Going on from the states 3 s before the loss with the new version: seed 4 arrives at 112 s (79 % right), seed 5 finds the guide again at 105 s, gets no second look at them and says "lost" at 113 s (78 % right).
-In both, somebody stands beside the robot and the planner lets them pass for 10 to 20 s of the 30 s of search. @@FULL@@
+Two whole drives with it (autonomy cc95b16d, c6rc3, the same machine as above), the only ones: **seed 5 arrives** at 91 s, 88 % right, 1.1 s behind somebody else; **seed 4 does not**: 68 % right, "lost the person" at 131 s. 0 touches in both, smallest free distance 0.34 and 0.20 m.
+Seed 4 fails by the new rule itself: the guide stops right beside the rack, the LiDAR sees more of the rack than of them, and so they count as the thing that stood there before. Then the robot looks round for 25 s from 5 m away with a bicycle in the line of sight.
+Whether a drive arrives hangs on small things: from the same two states, 3 s before the first loss, the version before the last repair of the search arrives in 1 of 2 and the version after it in 0 of 2.
+
+Two more faults were found on the way and repaired; neither has shown a gain in a drive yet. The search judged the straight line to the last sure place in its first moment, before the planner has a way, so behind a rack it often never set out (`test_goes_round_what_stands_between`).
+And a parked bicycle got a person's distance from the planner, which closed the way to that place (`test_parked_bicycle`). At ten moments of the search in seeds 4 and 5 the planner's list of people within 3.5 m of the robot held 34 entries that were nobody, 1 to 6 at a time: 21 were bicycles and things that the LiDAR tracker follows as if they might walk (so also without names), 12 were parked bicycles added by the names (cured), one a false person.
 
 The table on one frozen copy, twelve seeds (0 to 5 all tuned on, 20 to 25 not looked at), is still to come: at least 10 of 12 and at least 5 of 6 in 20 to 25 must arrive. It only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
+
+### How to make "follow me" robust (an idea, NOT tried)
+
+The cause that is left is not a threshold: **by its shape alone the LiDAR cannot tell a guide who stands beside a bicycle rack from the rack**, and the camera sees them only in 43 degrees to the front and to the rear, not through wheels, and reads no clothes beyond 6 m.
+Each rule against it (what stood there before is not the guide) loses the guide in another drive (they stop right beside it). The guide needs a mark of their own that the LiDAR sees all round. The Mid-360 gives every point 8 bits of reflectivity
+([protocol](https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/mid360/livox_eth_protocol_mid360.html)); values from 151 to 255 mean a retroreflector, and the manual says the number should only be used to tell a retroreflector from a dull thing
+([copy of the manual, page 15](https://www.manualslib.com/manual/2952267/Livox-Mid-360.html); the maker's own file was not checked). That is just what is needed: a retroreflective sash or vest on the guide, put on at the start of the mission. The belief stays as it is and gets one more look
+beside camera and clothes: "bright points on this body", weighed by how many other reflectors the town has; the walking belief is still needed, because the mark can be hidden and others can wear one. Three things to mind. (1) Height: the LiDAR looks only 7 degrees up,
+so with its mast up it reaches 1.0 m on somebody 2.5 m away and 1.3 m at 5 m: a sash on the chest is out of sight close by, the mark has to reach down to the hip or the thigh. (2) Below 2 m the manual warns of large reflectivity errors. (3) Few points: a strip of 5 x 60 cm at 5 m gets about 37 points
+a second if nothing hides it (estimate: 200,000 points a second, [published](https://www.livoxtech.com/mid-360/specs), spread evenly), behind a rack a part of that. **What the simulation lacks for a test:** `simworld.lidar()` returns places only, no reflectivity (the ray caster does know which body
+each ray met, so a value per body can be added there); the people wear no reflector, and the things that also shine back are missing: reflectors in spokes, pedals and rear lamps of the bicycles, number plates, traffic signs, road studs, other people's high-visibility vests. Without those a test would come out too good, for the racks
+that cause the trouble are full of reflectors. And no real Mid-360 scan of a vest at 1 to 8 m has been recorded; that comes first.
 
 ## The sensor model of the fast simulation
 
@@ -270,7 +288,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 ## Files
 
 `camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `belief.py` whom to follow · `clothes.py`, `clothes.json` do they wear the same · `worlds.py` small random worlds for the belief ·
-`trial.py` missions with and without names · `many.py` many drives for a decision, ends when the mark cannot be reached any more · `worlds.py` small random worlds for belief.py · `test_recognition.py` 42 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`trial.py` missions with and without names · `many.py` many drives for a decision, ends when the mark cannot be reached any more · `worlds.py` small random worlds for belief.py · `test_recognition.py` 43 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light

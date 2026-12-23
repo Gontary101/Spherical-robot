@@ -45,7 +45,7 @@ class GetUp:
         with one wheel higher (a slope, a step): it will not get any more level there. grad: slope of the ground (x, y), from the map."""
         self.t += dt
         f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
-        f, b = AM.order(max(f - FOLD * dt, 0.0), max(b - FOLD * dt, 0.0), s["qF"], s["qR"])
+        f, b = AM.order(max(f - FOLD * dt, 0.0), max(b - FOLD * dt, 0.0), s["qF"], s["qR"], s.get("mast", 0.0))
         self.q = f, b
         T = [0.0, 0.0, *(W.clamp(90.0 * (r - s[q]) - 6.0 * s[dq], -40, 40) for r, q, dq in ((f, "qF", "dF"), (b, "qR", "dR")))]
         w = (s["wl"], s["wr"])

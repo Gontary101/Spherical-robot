@@ -239,11 +239,29 @@ def _seen(seed, n=512, cell=0.02):
     return z + g.normal(0, 0.0006, (n, n))
 
 
+@functools.lru_cache(16)
+def _told(seed, n=512, cell=0.05):
+    """What the planner's height of an edge (Terrain.tall_at, 5 cm cells, the mean of all looks) is wrong by, m: 4 mm (sd), alike over 0.2 m, and now and then a
+    place that is none. Where the town is level it shows more than 4, 8, 12, 16 mm in 14, 6, 2.5, 1.3 % of the cells (one look in six of two missions)."""
+    g = np.random.default_rng(seed + 10**6)
+    z = np.fft.ifft2(np.fft.fft2(g.normal(size=(n, n))) * np.exp(-0.5 * (2 * math.pi * SPREAD * np.hypot(*np.meshgrid(*[np.fft.fftfreq(n, cell)] * 2))) ** 2)).real
+    z *= TOLD / z.std()
+    X = np.arange(n) * cell
+    for _ in range(int(1.4 * (n * cell) ** 2)):
+        i, j = g.integers(0, n, 2)
+        z[np.ix_(np.arange(i, i + g.integers(2, 5)) % n, np.arange(j, j + g.integers(2, 5)) % n)] += abs(g.normal(0, 0.014))
+    return z
+
+
+TOLD, SPREAD, ALIKE = 0.004, 0.07, 0.3
+
+
 class as_seen:
     """The same terrain as the robot's own map shows it, the whole map shifted by shift (m). An edge is smeared over 8 cm there (along the four missions a step
     of 21 mm rises over 8 to 10 cm)."""
     def __init__(self, height, shift=(0.0, 0.0), seed=0):
         self.a = height, shift, _seen(seed)
+        self.told = _told(seed)
 
     def __call__(self, xs, ys):
         height, shift, z = self.a
@@ -251,6 +269,21 @@ class as_seen:
         i, j = np.floor((x - shift[0]) / 0.02), np.floor((y - shift[1]) / 0.02)
         smear = sum(height((i + 0.5) * 0.02 + a, (j + 0.5) * 0.02 + b) for a, b in ((-0.03, 0.01), (-0.01, -0.03), (0.01, 0.03), (0.03, -0.01))) / 4
         return smear + z[j.astype(int) % len(z), i.astype(int) % len(z)]
+
+    def steps(self, xs, ys):
+        """The planner's height of the edge there: the change over 20 cm along x or y, less what the ground beside it rises by, and never below 0. It comes from the same
+        looks as the fine map and shares part of its error."""
+        height, shift, z = self.a
+        x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
+        i, j = np.floor((x - shift[0]) / 0.05), np.floor((y - shift[1]) / 0.05)
+        x, y, top, m = (i + 0.5) * 0.05, (j + 0.5) * 0.05, 0.0, len(z)
+        at = lambda x, y: height(x, y) + ALIKE * z[np.floor(y / 0.02).astype(int) % m, np.floor(x / 0.02).astype(int) % m]
+        for a, b in ((1, 0), (0, 1)):
+            h = [at(x + a * d, y + b * d) for d in (-0.35, -0.15, -0.10, 0.10, 0.15, 0.35)]
+            l, r = h[1] - h[0], h[5] - h[4]
+            top = np.maximum(top, np.abs(h[3] - h[2] - np.where(l * r > 0, np.sign(l) * np.minimum(np.abs(l), np.abs(r)), 0.0)))
+        n = len(self.told)
+        return np.maximum(top + self.told[j.astype(int) % n, i.astype(int) % n], 0.0)
 
 
 def spot(height, lean=12.0):

@@ -42,6 +42,9 @@ class LowLevel:
     RISES = False
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
+    # Its own maps miss an edge of 14 mm now and then, and on such a one the first wheel's blow lifts and rolls the robot, so that the second comes down on it with
+    # 740 N at 1 m/s (of 820 once): that is its speed. Faster only where the given map says "smooth floor, known": set smooth = True every tick (bench/tools/edgespeed.py)
+    V_OWN, V_KNOWN = 1.0, 2.0              # m/s
     M_PAVED = 1.0                          # m it goes on as on rough paving after the last edge in sight
     V_DRAG = 0.15                          # m/s backwards where an edge above 10 mm lies or lay less than 1 m ago: dragged over it that foot is hit with
                                            # 100 N per 0.1 m/s, for less than 5 ms
@@ -95,6 +98,17 @@ class LowLevel:
         self.t_calm, self.retreat = 0.0, None
         self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
 
+    _smooth, _age_smooth = False, 9.0
+
+    @property
+    def smooth(self):
+        """This floor is known to have no edges (said by the given map, not by its own eyes). Older than 0.3 s it counts as unknown."""
+        return self._smooth and self._age_smooth < 0.3
+
+    @smooth.setter
+    def smooth(self, yes):
+        self._smooth, self._age_smooth = bool(yes), 0.0
+
     def limits(self):
         if self.mode == "drive":
             a, w, lat = self.drive.limits()
@@ -119,7 +133,7 @@ class LowLevel:
         """Where the LiDAR's mast belongs now: 1 up, 0 down. It folds only once s["mast"] (m, 0: down) says it is down."""
         return 1.0 if self.mode in ("drive", "climb") and self.want != "fold" else 0.0
 
-    _alpha, turning = 0.0, 0.0
+    _alpha, turning, swift = 0.0, 0.0, False
 
     def _enter(self, mode, s):
         self.mode = mode
@@ -147,6 +161,7 @@ class LowLevel:
         elif request:
             self.want = request
         height = height or FLAT
+        self._age_smooth += dt
         s = self._reckon(s, dt)
         fallen = abs(s["lean"]) > (0.6 if self.caught else self.LOST) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
         self.fallen = not self.RISES and (self.fallen or fallen)
@@ -230,12 +245,14 @@ class LowLevel:
             else:
                 self.rough = max(self.rough - way, 0.0)
             foot.paved = self.rough > 0
-        return float(RD.v_edge(self.edge)) if self.rough else 9.0
+        return min(float(RD.v_edge(self.edge, foot.gate)) if self.rough else 9.0, self.V_KNOWN if self.smooth else self.V_OWN)
 
     def allowed(self, s, v, dt, height):
         """The speed (m/s) it would go at in this place when told to go at v, for a simulation without forces, every 20 ms: the same laws as in step(), but for the
         slowing down when it rocks. s needs pos, yaw, v, qF, qR; height: the map the robot has, with its noise, not the true ground."""
         d = 1 if v >= 0 else -1
+        self._age_smooth += dt
+        self.foot.gate = self.ride.gate = RD.GATE_KNOWN if self.smooth else RD.GATE
         self.foot.k = self.ride.k = 0
         self.foot.look(s, height, d)
         self.ride.look(s, height, v)
@@ -249,6 +266,9 @@ class LowLevel:
         dr, foot = self.drive, self.foot
         d = 1 if (v_cmd if abs(v_cmd) > 0.01 else dr.v) >= 0 else -1
         foot.fast = abs(s["v"]) > max(abs(dr.v), 0.2) + foot.OVER          # (down a short flank: without the front tip it can hardly brake)
+        foot.gate = self.ride.gate = RD.GATE_KNOWN if self.smooth else RD.GATE
+        # (it hovers, or it is to stop: then the tip has to come down, also where the map shows an edge that may be none)
+        foot.high = self.swift and d > 0 and (self.wbc.hovering or v_cmd < 0.5 * s["v"])
         foot.look(s, height, d)
         back = foot.dist is not None and d < 0 and v_cmd < -0.01 and foot.dist < 0.55      # it climbs front first only
         if foot.dist is not None and not hold and v_cmd * d > 0.01:
@@ -300,6 +320,9 @@ class LowLevel:
         self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
         if self.turning:
             r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
+        self.swift = (0.30 if self.swift else 0.35) < abs(r.v) < 2.5        # (at 4 m/s it needs both tips to stay upright)
+        if self.swift and r.hover is None:                     # an edge it does not see hits the front tip with 460 N (12 mm) at 0.5 m/s: it comes down to brake
+            r.hover = HOVER
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
             r.hover, r.n0 = HOVER, 2.0
         if r.hover is not None:                                # (over what lies there, if that is more than the slope)
@@ -357,7 +380,7 @@ class LowLevel:
         touch = [down, down]
         f, b = self.qr
         if self.mode == "unfold":
-            f, b = AM.order(c(touch[0], f - r, f + r), c(touch[1], b - r, b + r), s["qF"], s["qR"])
+            f, b = AM.order(c(touch[0], f - r, f + r), c(touch[1], b - r, b + r), s["qF"], s["qR"], s.get("mast", 0.0))
             # there, or held up by ground that is higher than under the wheels
             held = min(s["qF"], s["qR"]) > 2.4 and max(abs(f - s["qF"]), abs(b - s["qR"])) > 0.06 and max(abs(s["dF"]), abs(s["dR"])) < 0.2
             self.t_held = self.t_held + dt if held else 0.0
@@ -365,7 +388,7 @@ class LowLevel:
             if there and (self.caught or not self.steep or abs(s["lean"]) < self.BRAKE[0]):
                 self._enter("drive", s)
         else:
-            f, b = AM.order(c(0.0, f - r, f + r), c(0.0, b - r, b + r), s["qF"], s["qR"])
+            f, b = AM.order(c(0.0, f - r, f + r), c(0.0, b - r, b + r), s["qF"], s["qR"], s.get("mast", 0.0))
             if self.mode == "fold" and max(s["qF"], s["qR"]) < 0.06:
                 self._enter("ball", s)
         self.qr = [f, b]

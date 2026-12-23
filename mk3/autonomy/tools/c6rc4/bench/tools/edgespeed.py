@@ -1,24 +1,26 @@
-"""How fast may it go over low edges?   edgespeed.py PROCS out.json [heights mm] [speeds m/s] [lift] [exact]
+"""How fast may it go over low edges?   edgespeed.py PROCS out.json [heights mm] [speeds m/s] [lift] [exact] [rows] [far] [feel] [blow=m/s]
 One edge, or three 0.5 m apart (up, down, up, or the other way round), straight or 30 deg askew, 0 or 4 kg, noisy late sensors, a map as noisy as in the town and 20 mm off (exact: the true one), without any
-speed law (the tips are lifted for what the detector sees; lift: for every edge above 4 mm). Prints per height and speed what the parts get; again and never as in release.py: again has to be 0 where edges are common."""
+speed law; rows: the three 0.3 and 0.6 m apart, far: also 1.2 m; feel: with Ride.BLOW, the first blow slows it down, blow: to that speed, and the detector sees nothing (the tips are lifted for what the detector sees; lift: for every edge above 4 mm). Prints per height and speed what the parts get; again and never as in release.py: again has to be 0 where edges are common."""
 import json
 import sys; a=sys.argv; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
 import multiprocessing as mp
-LIFT,EXACT="lift" in a,"exact" in a; HS=eval(a[3]) if len(a)>3 else (6,8,10,12,14,16,18); VS=eval(a[4]) if len(a)>4 else (.3,.5,.7,1.,1.5,2.)
-B.LL.RD.v_edge=lambda e:np.full(np.shape(e),9.); B.LL.LowLevel.V_DRAG=9.; B.LL.RD.Ride.limit=lambda self:9.
+LIFT,EXACT,BLOW="lift" in a,"exact" in a,"feel" in a; NS=((1,.5),(3,.3),(3,.6),(3,1.2))[:4 if "far" in a else 3] if "rows" in a else ((1,.5),(3,.5)); HS=eval(a[3]) if len(a)>3 else (6,8,10,12,14,16,18); VS=eval(a[4]) if len(a)>4 else (.3,.5,.7,1.,1.5,2.)
+B.LL.RD.v_edge=lambda e,*_:np.full(np.shape(e),9.); B.LL.LowLevel.V_DRAG=B.LL.LowLevel.V_OWN=9.; B.LL.RD.Ride.limit=lambda self:self.V_BLOW if BLOW and self.hit else 9.
 if LIFT: B.LL.RD.GATE=.004
-def world(h,n,up,yaw):
+for q in a:
+    if q[:5]=='blow=': B.LL.RD.Ride.V_BLOW=float(q[5:]); B.LL.RD.GATE=1.
+def world(h,n,up,yaw,D=.5):
     c,s,T=np.cos(yaw),np.sin(yaw),B.WD.Terrain(); box=lambda x0,x1: T.box(c*(x0+x1)/2,s*(x0+x1)/2,(x1-x0)/2,7.,h,yaw)
-    for x0,x1 in ([(0,8.)] if up else [(-12.,0)]) if n==1 else ([(0,.5),(1.,8.)] if up else [(-12.,0),(.5,1.)]): box(x0,x1)
+    for x0,x1 in ([(0,8.)] if up else [(-12.,0)]) if n==1 else ([(0,D),(2*D,8.)] if up else [(-12.,0),(D,2*D)]): box(x0,x1)
     return T.out()
 def job(x):
-    h,v,n,up,yaw,kg=x; x0=-(1.2+.6*v+v*v*.5); y=np.radians(yaw)
-    W=world(h/1e3,n,up,y); seed=int(h*100+v*10+n)+1000*up; m=None if EXACT else ((-.02,.02)[seed%2],seed)
-    L=B.run([(.5,0,0),(2.5+(1.2+v*v*.5+3.)/v,v,0)],W,x=x0,seen=m,until=lambda q:q['pos'][0]>(n-1)*.5/np.cos(y)+.9,noise=True,seed=seed,mu=.8,cargo='drawers' if kg else None)
-    b=L.blows(); F=L.loads(); w=L.wheel(); k=np.abs(L['x']-(n-1)*.25)<.3+(n-1)*.25
-    return dict(h=h,v=v,n=n,up=up,yaw=yaw,kg=kg,real=float(np.abs(L['v'][k]).max(initial=0)),over=bool(L['x'][-1]>(n-1)*.5+.5),fell=B.fell(L)[1],again=b['again'],share=max(b['side'],b['across'],b['inner']),never=b['never'],N=b['N'],flat=w['flat'][0],edge=w['edge'][0],front=F[1],rear=F[2],side=F[3],body=1e3*float(L.depth()[0][2]) if L.depth()[0][2]<1 else float(L.depth()[0][2]),lean=float(np.degrees(np.abs(L['lean']).max())))
+    h,v,n,up,yaw,kg,D=(*x,.5)[:7]; x0=-(1.2+.6*v+v*v*.5); y=np.radians(yaw)
+    W=world(h/1e3,n,up,y,D); seed=int(h*100+v*10+n+D*70-35)+1000*up; m=None if EXACT else ((-.02,.02)[seed%2],seed)
+    L=B.run([(.5,0,0),(2.5+(1.2+v*v*.5+3.)/v,v,0)],W,x=x0,seen=m,until=lambda q:q['pos'][0]>(n-1)*D/np.cos(y)+.9,noise=True,seed=seed,mu=.8,cargo='drawers' if kg else None)
+    b=L.blows(); F=L.loads(); w=L.wheel(); k=np.abs(L['x']-(n-1)*D/2)<.3+(n-1)*D/2
+    return dict(h=h,v=v,n=n,up=up,yaw=yaw,kg=kg,real=float(np.abs(L['v'][k]).max(initial=0)),D=D,hits=max(B.often(L[k],600.) for k in ('eL','eR')),over=bool(L['x'][-1]>(n-1)*D+.5),fell=B.fell(L)[1],again=b['again'],share=max(b['side'],b['across'],b['inner']),never=b['never'],N=b['N'],flat=w['flat'][0],edge=w['edge'][0],front=F[1],rear=F[2],side=F[3],body=1e3*float(L.depth()[0][2]) if L.depth()[0][2]<1 else float(L.depth()[0][2]),lean=float(np.degrees(np.abs(L['lean']).max())))
 if __name__=='__main__':
-    J=[(h,v,n,up,yaw,kg) for v in VS for h in HS for n in (1,3) for up in (True,False) for yaw in (0,30) for kg in (0,4)]
+    J=[(h,v,n,up,yaw,kg,D) for v in VS for h in HS for n,D in NS for up in (True,False) for yaw in (0,30) for kg in (0,4)]
     with mp.Pool(int(a[1]),maxtasksperchild=20) as P: R=[(r,open(a[2]+'l','a').write(json.dumps(r,default=float)+'\n'))[0] for r in P.imap_unordered(job,J)]
     json.dump(R,open(a[2],'w'),default=float)
     for name,f in (('all',lambda r:True),('one edge',lambda r:r['n']==1),('three',lambda r:r['n']==3),('up first',lambda r:r['up']),('down first',lambda r:not r['up']),('straight',lambda r:r['yaw']==0),('30 deg',lambda r:r['yaw']>0),('4 kg',lambda r:r['kg']>0)):

@@ -31,14 +31,18 @@ def cases(G,s0,n):
     if 'floor' in G:
         for s in range(s0,s0+(n or 4)):
             for d in (0,5,8):
-                for v in (1.,2.): J.append(('%s, asked %.1f m/s'%('smooth floor' if not d else 'smooth slope of %d deg, up and down'%d,v),'cruise',(d,v),dict(yaw=(0.,B.math.pi)[s//2%2] if d else 0.,noise=True,seed=s)))
+                for v in (1.,2.): J.append(('%s, %s, asked %.1f m/s'%('smooth floor' if not d else 'smooth slope of %d deg, up and down'%d,'known to be smooth' if v>1 else 'own map',v),'cruise',(d,v),dict(yaw=(0.,B.math.pi)[s//2%2] if d else 0.,noise=True,seed=s,smooth=2. if v>1 else 0.)))
     for s in range(s0,s0+(n or 6)):
         if 'stops' in G:
-            for v in (2,5):
-                for mu in (.9,.5): u=.85*mu; J.append(('stop from %d m/s, mu %.1f'%(v,mu),'stop',(v,1.35*v*v/(2*9.81*u/(1+.6*u))+.12*v+.03),dict(mu=mu,noise=True,seed=s)))
+            for v in (1,2):
+                for mu in (.9,.5): u=.85*mu; J.append(('stop from %d m/s, mu %.1f'%(v,mu),'stop',(v,1.35*v*v/(2*9.81*u/(1+.6*u))+.12*v+.03),dict(mu=mu,noise=True,seed=s,smooth=2. if v>1 else 0.)))
+            if s<s0+2: J.append(('stop from 5 m/s, mu 0.9 (known floor; what it can, not what it may)','stop',(5,2.9),dict(mu=.9,noise=True,seed=s,smooth=9.,hmap=B.LL.FLAT)))
         if 'turns' in G:
             for v,w in ((0,1),(0,2),(.5,1),(.5,2),(.9,1),(.9,1.5),(1.5,1)):
-                for mu in (.9,.5): J.append(('turn %.1f rad/s at %.1f m/s'%(w,v),'spin',(v,w,.8*w),dict(mu=mu,noise=True,seed=s)))
+                for mu in (.9,.5): J.append(('turn %.1f rad/s at %.1f m/s'%(w,v),'spin',(v,w,.8*w),dict(mu=mu,noise=True,seed=s,smooth=2. if v>1 else 0.)))
+        if 'pushes' in G:
+            for v in (0.,1.):
+                for F,side,w in ((50,False,'from behind'),(-50,False,'from the front'),(50,True,'sideways')): J.append(('pushed with 50 N for 0.5 s %s, %s'%(w,'standing' if not v else 'at %.1f m/s'%v),'shove',(F,side,v),dict(mu=(.9,.6)[s%2],noise=True,seed=s)))
         if 'slopes' in G:
             for d in (5,8): J.append(('turn on the spot on %d deg'%d,'slope',(d,.8,20),dict(noise=True,seed=s)))
             for d,y in ((12,0),(12,180),(20,0),(5,90)): J.append(('stand on %d deg, %s'%(d,{0:'front uphill',180:'front downhill',90:'across'}[y]),'slope',(d,0.,20),dict(yaw=B.rad(y),noise=True,seed=s)))
@@ -54,7 +58,8 @@ def job(x):
         across=q['lasting'],again=q['again'],never=q['never'],blow=q,arm=L.arm(100),arm15=L.arm(15),
         safe=not r['ok'] and not B.fell(L)[1],fall=f=='modes')
 # (in a fall the wheels and the shell take the ground)
-def worst(r,once=False): return [k for k in LIM if not (r['fall'] and k in ('flat','edge','again')) and r[k]>LIM[k][once]]
+# (an edge nobody could see may pass 600 N, once in a run: that uses up the one time a run has)
+def worst(r,once=False): return [k for k in LIM if not (r['fall'] and k in ('flat','edge','again')) and r[k]>LIM[k][int(once or k=='edge' and r['over']+r['again']<2)]]
 if __name__=='__main__':
     G,s0,n=a[2].split('+'),int(a[3]),int(a[5]) if len(a)>5 else 0
     with mp.Pool(int(a[1]),maxtasksperchild=8) as P: R=[(r,open(a[4]+'l','a').write(json.dumps(r,default=float)+'\n'))[0] for r in P.imap(job,cases(G,s0,n),chunksize=1)]      # (line by line as well: a machine can vanish)

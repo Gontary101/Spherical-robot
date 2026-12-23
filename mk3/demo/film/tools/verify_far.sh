@@ -3,6 +3,7 @@
 # The machine gets the scene once, without its pictures (tools/light.py), Blender once (../cloud/setup.sh), and each time the present mk3, robot and recordings (REC=<folder>, LEAVES=<fall_out.json>: others than the ones here, for a rehearsal).
 # Results come here: out/verify_<shot>.log and .json, and the entry in out/verified.json, as if it had run here. Exit 0: no violation in any of them; 1: violations; 3: something was NOT checked (tools/verdict.sh).
 set -uo pipefail
+{                                                               # read as a whole before it starts: somebody may edit this file while it runs
 cd "$(dirname "$0")/.."; . tools/verdict.sh; F=$PWD; M=$(cd ../.. && pwd); shots=${1:?shots}; every=${2:-6}; N=${FAR_NAME:-filmver}; export CPU_SESSION=${CPU_SESSION:-cad}; p() { python3 paths.py "$1"; }; C=$(p CPU_SH); B=$(p BPY); mkdir -p out/light
 CAMPUS=${CAMPUS:-../world/out/campus.blend}; WORKSHOP=${WORKSHOP:-../world/out/workshop.blend}; t=$(mktemp -d -p out); trap 'rm -rf $t' EXIT; mkdir -p $t/far/rec; no() { echo "NOT CHECKED: $*"; exit 3; }
 read -r recs places < <(python3 - "$shots" <<'P'
@@ -38,3 +39,4 @@ for s in sys.argv[2].split(","):
 json.dump(V, open(f, "w"), indent=1)
 P
 exit $RESULT
+}

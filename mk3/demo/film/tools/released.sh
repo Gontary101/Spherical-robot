@@ -3,8 +3,10 @@
 #   tools/released.sh c6 [take,take]       for all shots of the film that wait for it and that takes.py can make; the mission (autonomy/play.py) is not made here, its recordings are checked too
 # 1. takes with that folder   2. loose leaves against all recordings   3. joints.py: the robot's moving parts against each other over the whole recording, every 4 mm of motion   4. verify.py on every shot of it, every 6th frame, one after the other (about 10 minutes a shot)
 # 5. what filmspec.fit still says against each shot at quality final. Log and results: out/released_<controller>.log, out/verified.json. Exit 0: every check passed; 1: something found; 3: a check broke off, NOT CHECKED (tools/verdict.sh).
+#    FAR=cad (or sim, speed): verify.py on that rented machine instead, three shots at a time with 2 cores each (tools/verify_far.sh)
 # From outside: SIM (python with mk3/requirements.txt), BPY, FPY (paths.py), CAMPUS and WORKSHOP (the files named in scenes.json), FALL (fall.npz of that town).
 set -uo pipefail
+{                                                               # read as a whole before it starts: somebody may edit this file while it runs
 cd "$(dirname "$0")/.."; . tools/verdict.sh; c=${1:?controller, for example c6}; mkdir -p out; L=out/released_$c.log; : > $L; SIM=${SIM:-python3}; export BPY=$(python3 paths.py BPY) FPY=$(python3 paths.py FPY) CAMPUS=${CAMPUS:-../world/out/campus.blend} WORKSHOP=${WORKSHOP:-../world/out/workshop.blend}
 say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; judge() { verdict "$1" "$2" > out/verdict.txt; say "   $(cat out/verdict.txt)"; }      # not in a pipe: RESULT would be lost
 [ -d "../../autonomy/tools/$c/control" ] || { say "$c is not released: mk3/autonomy/tools/$c/control is missing"; exit 2; }
@@ -20,10 +22,12 @@ if [ "$takes" != - ]; then $SIM takes.py "$takes" 2>&1 | tee -a $L || { say "a t
 $FPY leaves.py "$FALL" 2>&1 | tail -3 | tee -a $L; judge ${PIPESTATUS[0]} "leaves"
 recs=$($FPY -c "import sys, filmspec as F; print(*dict.fromkeys(s['rec'] for s in F.film()['shots'] if s['id'] in sys.argv[1].split(',') and F.recorded(s)))" "$shots"); say "the robot's parts against each other, between the pictures too: $recs"
 nice -n 12 $SIM joints.py $recs 2>&1 | grep -vE "^ok " | tee -a $L; judge ${PIPESTATUS[0]} "the robot against itself"
-for s in ${shots//,/ }; do
+if [ -n "${FAR:-}" ] && [ "$shots" != - ]; then
+  while read -r three; do say "verify $three on $FAR"; CPU_SESSION=$FAR WARM=${warm:-} tools/verify_far.sh $three 6 < /dev/null > out/far.txt 2>&1; r=$?; grep -vE "colab|SYNCED|UPLOADED" out/far.txt | tee -a $L; judge $r "$three"; warm=1; done < <(tr ',' '\n' <<<"$shots" | paste -sd ',,\n')
+else for s in ${shots//,/ }; do
   [ "$s" != - ] || continue; say "verify $s"; nice -n 15 $BPY verify.py -- $s --every 6 --json out/verify_$s.json > out/verify_$s.log 2>&1; judge $? "$s"
   grep -E "FAIL|comes down|violations|NOT CHECKED" out/verify_$s.log | cut -c1-200 | tee -a $L
-done
+done; fi
 $FPY - "$shots" <<'P' | tee -a $L
 import sys
 import filmspec as F
@@ -32,3 +36,4 @@ for s in f["shots"]:
     if s["id"] in sys.argv[1].split(","): print(f"  {s['id']:9s}", F.fit(s) or "may be rendered")
 P
 case $RESULT in 0) say "all checks passed";; 1) say "NOT all passed, see above";; *) say "NOTHING FOUND, BUT NOT EVERYTHING CHECKED, see above";; esac; exit $RESULT
+}

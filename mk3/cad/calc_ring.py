@@ -1,0 +1,341 @@
+"""
+Printed rim of the side plates: five segments of PA12 a side, a carbon strip through their lips, clamped under the plate's end and on the arch.
+    python3 mk3/cad/calc_ring.py            # some minutes; exits non-zero if something is below its minimum. What a landing does to the ring: calc_room.py, which takes Ring from here
+It holds nothing. In a hard tilted drop the edge of the wheel comes in by up to 8 mm, whatever stands there; a stiff rim takes 0.9 kN from it and hands that to the frame. This one gives way:
+its web, 1.5 mm thick, bends from the clamp at r 238 and not at the wheel's edge. So a hand can pull it against the wheel too. That is allowed: it meets rubber, its edges are round, it springs back.
+Data: HP 3D High Reusability PA 12 (data sheet): 1700 MPa, 48 MPa, breaks at 20 % (along the layers) and 15 % (across them); bent to 5 % at 65 and 70 MPa.
+Stratasys SAF PA12 (data sheet 0724a), sintered as well: at -50 C 130 % of the modulus, 58 % (along) and 64 % (across) of the elongation at break of room temperature.
+De Biasi and others, J. Mater. Res. Technol. 43 (2026) 2220, table 6, MJF PA12 at R = 0.1, 5 Hz: amplitude 22.33 MPa N^-0.0416. At 100 loads this is a line extended beyond their tests, not a
+measurement: 41 MPa. Bench test for it: PRINTING.md, "Rim of the side plates".
+"""
+import math
+import sys
+import tempfile
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as sl
+from scipy.optimize import minimize
+from scipy.spatial import cKDTree
+
+import iface as I
+from base import *
+
+G = 9.81
+E_PA, E_COLD, E_CFK, NU = 1700.0, 2400.0, 130e3, .35               # MPa; at -10 C: more than the 130 % at -50 C
+RHO_PA, RHO_CFK = 1.01e-9, 1.6e-9                                   # t/mm3
+ALLOW, RUB = 2.5, 1.0                                               # %, half of what the bars of the data sheet are bent to; friction of rubber on the ring (assumed, high)
+R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
+R_LIP, T_WEB = 287.0, 1.5
+FIT = 0.5                                                           # mm that the ring stands further out than drawn: print, plate, clamp (assumed)
+PULL, SPEED = 50.0, 1.0                                             # N by a hand at the lip; m/s of the wheel's edge
+ROWS = []
+
+
+def solver(K):
+    """K: upper half"""
+    try:
+        from pypardiso import PyPardisoSolver
+    except ImportError:
+        return sl.splu((K + sp.triu(K, 1).T).tocsc()).solve
+    p = PyPardisoSolver(mtype=2)
+    p.factorize(K)
+    return lambda b: p.solve(K, np.asfortranarray(b))
+
+
+def lcp(M, q):
+    """x >= 0, q + M x >= 0, one of both zero."""
+    act = np.zeros(len(q), bool)
+    for _ in range(2000):
+        x = np.zeros(len(q))
+        if act.any():
+            x[act] = np.linalg.solve(M[np.ix_(act, act)], -q[act])
+        g = q + M @ x
+        if x.min() < -1e-7:
+            act[x.argmin()] = False
+        elif (~act & (g < -1e-5)).any():
+            act[np.where(act, 9, g).argmin()] = True
+        else:
+            return x
+    raise RuntimeError("no end")
+
+
+class Ring:
+    """One side (the left one) as solid elements, fixed where it is clamped. shapes: name -> solid, "strip" in the name of the carbon."""
+
+    def __init__(self, shapes, E=E_PA, h=4.0):
+        import calc_drop as D
+        self.D = D
+        with tempfile.TemporaryDirectory(prefix="ring_") as tmp:
+            X, T, own = D.mesh(shapes, tmp, h)
+        self.X, self.T = X, T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
+        self.cfk = np.isin(own, [k for k, n in enumerate(shapes) if "strip" in n])
+        self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.arctan2(X[:, 2], X[:, 0])
+        self.mod = np.where(self.cfk, E_CFK, E)
+        k = (3 * np.flatnonzero(self.r > R_ROOT + .02)[:, None] + np.arange(3)).ravel()
+        self.free, self.dof = k, np.full(3 * len(X), -1)
+        self.dof[k] = np.arange(len(k))
+        c = np.zeros((6, 6))
+        c[:3, :3] = (NU + (1 - 2 * NU) * np.eye(3)) / (1 + NU) / (1 - 2 * NU)
+        c[3:, 3:] = np.eye(3) / 2 / (1 + NU)
+        self.c, K = c, sp.csr_matrix((len(k),) * 2)
+        for q in self.parts():
+            K = K + self.sum(sum(np.einsum("eki,kl,elj,e->eij", H, c, H, J / 24 * self.mod[q], optimize=True) for H, J in (D.strain(X, self.T[q], L) for L in D.GAUSS)), q)
+        self.solve = solver(K)
+        f = np.sort(np.concatenate([self.T[:, list(q)] for q in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))]), 1)
+        f, n = np.unique(f, axis=0, return_counts=True)
+        f = f[n == 1]
+        n, y = np.cross(X[f[:, 1]] - X[f[:, 0]], X[f[:, 2]] - X[f[:, 0]]) / 2, X[f, 1].mean(1)
+        flat = abs(n[:, 1]) > .95 * np.linalg.norm(n, axis=1)
+        self.outer, self.inner = f[flat & (y > 61.0)], f[flat & (y < 60.2)]
+
+    def parts(self, n=30000):
+        return np.array_split(np.arange(len(self.T)), max(1, len(self.T) // n))
+
+    def sum(self, k, q):
+        d = self.dof[(3 * self.T[q][:, :, None] + np.arange(3)).reshape(len(q), 30)]
+        i, j = np.repeat(d, 30, 1).ravel(), np.tile(d, (1, 30)).ravel()
+        m = (i >= 0) & (j >= i)
+        return sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=(len(self.free),) * 2).tocsr()
+
+    def at(self, r0, r1, ang, half):
+        """Nodes of the outer faces between two radii, ang +- half (rad)."""
+        n = np.unique(self.outer)
+        return n[(self.r[n] >= r0) & (self.r[n] <= r1) & (abs((self.a[n] - ang + math.pi) % (2 * math.pi) - math.pi) <= half)]
+
+    def move(self, sets):
+        """1 N inward (towards y = 0) on each set of nodes: motions (nodes x 3 x sets)."""
+        R, U = np.zeros((3 * len(self.X), len(sets))), np.zeros((3 * len(self.X), len(sets)))
+        for j, n in enumerate(sets):
+            R[3 * n + 1, j] = -1 / len(n)
+        for i in range(0, len(sets), 32):
+            U[self.free, i:i + 32] = self.solve(R[self.free, i:i + 32]).reshape(len(self.free), -1)
+        return U.reshape(len(self.X), 3, -1)
+
+    def places(self, st):
+        """The places (r0, r1, angle, half width) that exist, the height of their faces, S: mm inward at one from 1 N on another."""
+        self.sets, self.st, self.face = [], [], []
+        for s in st:
+            n = self.at(*s)
+            if len(n) > 3:
+                self.sets.append(n)
+                self.st.append((self.r[n].min(), self.r[n].max(), s[2], s[3]))
+                self.face.append(self.X[n, 1].max())
+        self.U = self.move(self.sets)
+        self.S = -np.stack([self.U[n, 1].mean(0) for n in self.sets])
+        return self
+
+    def strain(self, U):
+        """Largest principal strain (%, pulled or pressed) in the PA12, and where: r, deg."""
+        big, T = (0.0, None), self.T[~self.cfk]
+        for q in np.array_split(T, max(1, len(T) // 40000)):
+            for L in self.D.GAUSS:
+                e = np.einsum("eki,ei->ek", self.D.strain(self.X, q, L)[0], U[q].reshape(len(q), 30))
+                v = abs(np.linalg.eigvalsh(np.stack([e[:, 0], e[:, 3] / 2, e[:, 5] / 2, e[:, 3] / 2, e[:, 1], e[:, 4] / 2, e[:, 5] / 2, e[:, 4] / 2, e[:, 2]], 1).reshape(-1, 3, 3))).max(1)
+                if v.max() > big[0]:
+                    big = v.max(), self.X[q[v.argmax(), :4]].mean(0)
+        x = big[1]
+        return 100 * big[0], (round(math.hypot(x[0], x[2])), round(math.degrees(math.atan2(x[2], x[0]))))
+
+    def modes(self, k=3):
+        w, P = np.zeros(len(self.X)), self.X[self.T[:, :4]]
+        m = np.where(self.cfk, RHO_CFK, RHO_PA) * abs(np.einsum("ei,ei->e", np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), P[:, 3] - P[:, 0])) / 6
+        np.add.at(w, self.T[:, :4], (m / 32)[:, None])              # lumped: corners 1/32, middles 7/48 of the element
+        np.add.at(w, self.T[:, 4:], (m * 7 / 48)[:, None])
+        s = np.sqrt(np.repeat(w, 3)[self.free])
+        op = sl.LinearOperator((len(s),) * 2, matvec=lambda x: s * self.solve((s * x.ravel())[:, None]).ravel())
+        return np.sort(1 / np.sqrt(sl.eigsh(op, k=k, return_eigenvectors=False, tol=1e-4)) / 2 / math.pi), float(m.sum()) * 1e6
+
+    def large(self, f, steps=4):
+        """Motions under the nodal forces f with the true lengths (Newton): the web is stretched when it bends far."""
+        u, n, ab = np.zeros(3 * len(self.X)), len(self.X), ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0))
+        for s in np.linspace(0, 1, steps + 1)[1:]:
+            for it in range(12):
+                K, g = sp.csr_matrix((len(self.free),) * 2), np.zeros(3 * n)
+                for q in self.parts():
+                    k, h, uq = 0, 0, u.reshape(n, 3)[self.T[q]]
+                    for L in self.D.GAUSS:
+                        H, J = self.D.strain(self.X, self.T[q], L)
+                        G = np.stack([H[:, 0, 0::3], H[:, 1, 1::3], H[:, 2, 2::3]], 1)             # slopes of the shape functions
+                        F, w, N = np.eye(3) + np.einsum("eai,eja->eij", uq, G), J / 24, np.zeros((len(q), 6, 30))
+                        for m, (a, b) in enumerate(ab):
+                            for i in range(3):
+                                N[:, m, i::3] = F[:, i, a, None] * G[:, b] + (a != b) * F[:, i, b, None] * G[:, a]
+                        E = (np.einsum("eki,ekj->eij", F, F) - np.eye(3)) / 2
+                        S = np.einsum("kl,el->ek", self.c, np.stack([E[:, a, b] * (1 + (a != b)) for a, b in ab], 1)) * self.mod[q, None]
+                        g_ = np.einsum("eai,eab,ebj,e->eij", G, S[:, [0, 3, 5, 3, 1, 4, 5, 4, 2]].reshape(-1, 3, 3), G, w, optimize=True)
+                        k = k + np.einsum("eki,kl,elj,e->eij", N, self.c, N, w * self.mod[q], optimize=True)
+                        for i in range(3):
+                            k[:, i::3, i::3] += g_
+                        h = h + np.einsum("eki,ek,e->ei", N, S, w)
+                    K = K + self.sum(k, q)
+                    np.add.at(g, (3 * self.T[q][:, :, None] + np.arange(3)).reshape(len(q), 30), h)
+                d = (s * f - g)[self.free]
+                if it and np.linalg.norm(d) < 1e-3 * np.linalg.norm(s * f[self.free]):
+                    break
+                u[self.free] += solver(K)(d[:, None]).ravel()
+            else:
+                raise RuntimeError("no balance")
+        return u.reshape(n, 3)
+
+    def stretched(self, N):
+        """How many times the force of small motions it takes to bring the ring as far under the pattern N of forces on the places; its strain then."""
+        f = np.zeros(3 * len(self.X))
+        for n, p in zip(self.sets, N):
+            f[3 * n + 1] -= p / len(n)
+        w = self.S @ N
+        k = 1.3
+        for _ in range(3):
+            U = self.large(f * k)
+            k *= 1 + 1.4 * (float(N @ w) / -sum(p * U[n, 1].mean() for n, p in zip(self.sets, N)) - 1)          # same work of the pattern; it gets stiffer the further it goes
+        return k, *self.strain(U)
+
+
+def segments(P, s="L"):
+    """One side of the ring out of the drawn parts."""
+    q = {n: p.shape for n, p in P.items() if n.startswith((f"rim_ring_{s}", f"rim_strip_{s}"))}
+    assert q, "body.py has no printed rim"
+    return q
+
+
+def line(what, val, allow, unit, need=1.0, low=True):
+    """low: val has to stay below allow"""
+    sf = allow / max(val, 1e-9) if low else val / allow
+    ROWS.append(("printed rim", "rim_ring", what, float(val), float(allow), unit, float(sf), need))
+    print(f"   {what}: {val:.2f} {unit}, {'at most' if low else 'at least'} {allow:g}    {sf:.2f}{'' if sf >= need else '   LOW'}", flush=True)
+    return int(sf < need)
+
+
+# ------------------------------------------------------------------------------------------------ a hand, a strap, a branch
+def pulled(G, wheel, angles):
+    """The lip is pulled out against the wheel, 3 deg wide; the web leans on the plate's end meanwhile. For each angle: N at the touch, way, strain, where; mm at PULL if no wheel were there."""
+    half = math.radians(1.5)
+    grip = [G.at(281.0, 287.0, math.radians(a), half) for a in angles]
+    lean = [n for a in np.arange(-44, 226, 3.0) if len(n := G.at(R_ROOT + 1.0, R_PLATE, math.radians(a), half)) > 3]
+    U, g, out = G.move(grip + lean), len(grip), []
+    W = -np.stack([U[n, 1].mean(0) for n in grip + lean])           # mm inward at i from 1 N inward at j
+    for i, a in enumerate(angles):
+        press = lambda F: lcp(W[g:, g:], GAP - W[g:, i] * F)
+        way = lambda F, x: W[i, i] * F - W[i, g:] @ x
+        room, F = wheel - G.X[grip[i], 1].max(), 30.0
+        for _ in range(10):
+            F *= room / way(F, press(F))
+        out.append((a, F, room, *G.strain(U[:, :, g:] @ press(F) - U[:, :, i] * F), way(PULL, press(PULL))))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ ground on the rim, body tumbled
+def ground(h, M, tilt):
+    """Radius at which flat ground ends up beside the rim, |y| 64, in a fall from h (m) on both wheels, the axle `tilt` deg off level. Law of the tread: calc_wheel.py."""
+    import calc_wheel as C
+    law, soft = C.pads(90.0, True), 1 / 19741 + 1 / C.K_HUB         # mm/N of rim and hub: calc_wheel.py, "corner beside the crown"
+    x = np.linspace(0, 20, 801)
+    f = np.array([law(v) for v in x])
+    d, m, Jr = x + f * soft, M * 1e-3, 1.003e3 * M / I.M_ROBOT      # t mm2: about the roll axis, sim/model.py
+    ph, v, w, dt, low = math.radians(tilt), math.sqrt(2 * G * h) * 1e3, 0.0, 2e-5, 0.0
+    z = -90 * math.sin(ph)
+    while v > 0 or z + 90 * abs(math.sin(ph)) > .3:
+        q = np.interp((z + 90 * math.sin(ph), z - 90 * math.sin(ph)), d, f, left=0)
+        v, w = v + (G * 1e3 - q.sum() / m) * dt, w - (q[0] - q[1]) * 90 / Jr * dt
+        z, ph = z + v * dt, ph + w * dt
+        low = max(low, z + 64 * abs(math.sin(ph)))
+    return 297.0 - low
+
+
+N_ = 41                                                             # pieces of 1 mm from the clamp to the lip
+
+
+def section(x):
+    """Elastic line of the web and the four corners of the stiff lip behind it: r, y from the web's middle."""
+    th, e = x[:N_], x[N_:]
+    r, y, a = R_ROOT + np.r_[0, np.cumsum((1 + e) * np.cos(th))], np.r_[0, np.cumsum((1 + e) * np.sin(th))], th[-1]
+    return r, y, np.array([(r[-1] + u * math.cos(a) - v * math.sin(a), y[-1] + u * math.sin(a) + v * math.cos(a)) for u, v in ((8., 4.25), (8., -.75), (0., 4.25), (0, -.75))])
+
+
+def pressed(rg, sticks, out, k=2e3):
+    """Flat ground at the radius rg presses on the lip, which slides along y or sticks: N per mm of arc, strain (%), |y| over which web and lip are spread. out: way to the wheel's rubber."""
+    EI, EA, mid = E_PA * T_WEB ** 3 / 12, E_PA * T_WEB, 60 + T_WEB / 2
+
+    def energy(x, g):
+        r, y, c = section(x)
+        d = np.r_[2 * x[0], np.diff(x[:N_])]
+        return (EI / 2 * ((d ** 2).sum() - d[0] ** 2 / 2) + EA / 2 * (x[N_:] ** 2).sum() + k / 2 * (np.maximum(c[:, 0] - g, 0) ** 2).sum() + k / 10 * (np.maximum(y[:9] - GAP, 0) ** 2).sum()
+                + k / 2 * (np.maximum(c[:, 1] - 4.25 - out, 0) ** 2).sum() + sticks * k / 2 * (c[:2, 1].mean() - 1.75) ** 2)
+    x = np.r_[.02 * np.linspace(0, 1, N_), np.zeros(N_)]
+    for g in np.linspace(R_LIP, rg, 5)[1:]:
+        x = minimize(energy, x, args=(g,), method="L-BFGS-B", options=dict(maxiter=1500, maxfun=300000)).x
+    r, y, c = section(x)
+    d = np.r_[2 * x[0], np.diff(x[:N_])]
+    return k * np.maximum(c[:, 0] - rg, 0).sum(), 100 * abs(d).max() * T_WEB / 2, min(c[:, 1].min(), y.min()) + mid, max(c[:, 1].max(), y.max()) + mid
+
+
+def tumbled(out):
+    print(f"\nfall on both wheels, body pitched so that the rim is below: ground beside the rim (r {R_LIP:g}), axle level to 5 deg off, {I.M_ROBOT} kg", flush=True)
+    safe = 0.0
+    for h in (.05, .06, .07, .08, .10, .15, .22):
+        rg = min(ground(h, I.M_ROBOT, t) for t in (0, 2, 5))
+        if rg >= R_LIP - .05:
+            safe = h
+            print(f"   {h:.2f} m: ground at r {rg:.1f}, not touched")
+            continue
+        q = [pressed(rg, s, out) for s in (0, 1)]
+        arc = 2 * R_LIP * math.acos(rg / R_LIP)
+        safe = h if max(v[1] for v in q) <= ALLOW and safe > h - .011 else safe
+        print(f"   {h:.2f} m: ground at r {rg:.1f}; the lip slides / sticks: strain {q[0][1]:.1f} / {q[1][1]:.1f} %, at most {max(v[0] for v in q) * arc:.0f} N towards the axle on {arc:.0f} mm, spread over |y| {min(v[2] for v in q):.0f} ... {max(v[3] for v in q):.0f}; "
+              f"to the plate's end {rg - R_PLATE:.0f} mm", flush=True)
+    print(f"   no damage up to {safe:.2f} m ({ALLOW} %)")
+    return safe
+
+
+# ------------------------------------------------------------------------------------------------ what stands beside it
+def beside(G, P):
+    """At rest: the wheel's face opposite the lip, and the smallest distance of everything that stands behind the ring."""
+    from calc_room import RUBBER, fine
+    from tri import tri
+    tree, near, face = cKDTree(G.X[G.r > R_PLATE + 1]), {}, {}
+    for n, p in P.items():
+        if n.startswith(("rim_", "led_line", "arch_")) or p.body == "wheelR":
+            continue
+        b = p.shape.BoundingBox()
+        if max(abs(b.ymin), abs(b.ymax)) < 45 or max(b.xmax, -b.xmin, b.zmax, -b.zmin) < 170:
+            continue
+        q = fine(*tri(p.shape, .1), 1.5)[2]
+        for s in (1, -1):                                           # the right side is the left one turned about the vertical axis
+            v = q[q[:, 1] * s > 40] * (s, s, 1)
+            r = np.hypot(v[:, 0], v[:, 2])
+            if p.body == "wheelL":
+                m = (r > 279) & (r < 287) & (v[:, 1] > 61)
+                if s > 0 and m.any():
+                    face[n] = v[m, 1].min()
+            elif ((r > R_PLATE) & (r < 292)).any() and not n.startswith("plate_"):
+                d = tree.query(v[(r > R_PLATE - 5) & (r < 292)])[0].min()
+                near[n] = min(near.get(n, 99), d)
+    n = min(face, key=face.get)
+    return face[n], n, n.startswith(RUBBER), dict(sorted(near.items(), key=lambda t: t[1])[:8])
+
+
+def main(shapes=None, P=None):
+    if P is None:
+        import calc_body
+        P = calc_body.built(("wheel", "arm", "body"))[0]
+    R = Ring(shapes or segments(P))
+    f, m = R.modes()
+    print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz")
+    way = 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2
+    bad = line("moves in driving over edges (5 g, taken twice)", 2 * way, 3.0, "mm")
+    wheel, name, soft, near = beside(R, P)
+    print(f"   opposite the lip: {name} at |y| {wheel:.1f}, {'rubber' if soft else 'NOT RUBBER'}; behind the ring at rest, mm: " + ", ".join(f"{n} {d:.1f}" for n, d in near.items()))
+    bad += (not soft) + line("free behind it at rest", min(near.values(), default=9.0), 1.0, "mm", low=False)
+    q = pulled(R, wheel, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217))
+    print(f"   pulled at the lip, it meets the wheel at N: " + ", ".join(f"{a} deg {F:.0f} ({s:.1f} %; {w:.0f} mm at {PULL:.0f} N)" for a, F, _, s, _, w in q))
+    a, F, _, s, at, _ = max(q, key=lambda v: v[3])
+    bad += line("strain when it touches the turning wheel", s, ALLOW, "%")
+    N = PULL - min(v[1] for v in q)
+    print(f"   {PULL:.0f} N press it on the wheel with at most {N:.0f} N: rubbing {RUB * N:.0f} N, {RUB * N * SPEED:.0f} W at {SPEED:g} m/s, {RUB * N * .28:.0f} N m on the drive")
+    bad += line("height of a tumbled fall without damage", tumbled(wheel - 65.0), .05, "m", low=False)
+    print(f"{bad} below their minimum")
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

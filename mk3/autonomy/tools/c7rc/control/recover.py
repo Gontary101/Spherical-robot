@@ -21,8 +21,8 @@ LEAN = math.radians(25)
 # On the flat, leaning more than NEAR: torque of the low and the high wheel as a sum of 1, (rising speed - what it should be), lean, speed, turn rate away
 # from the low side, swing, pitch rate. Found by random search (bench/tools/rise.py) on 10 new cases a round (side, attitude, grip 0.3 to 0.9, 4 kg, noisy
 # late sensors): gravity raises the robot by itself and slams the other wheel down; this one drives a curve whose centrifugal force holds it back.
-RISE = np.array([4.29, -0.44, -1.62, -17.47, 0.35, 0.87, 2.93, -9.33, -0.10, -5.35, 5.09, -0.23, 2.14, 2.37])
-FAST, SOFT, NEAR = 0.96, 0.80, 0.228       # rad/s it rises at most, rad/s per rad of lean, rad
+RISE = np.array([4.22, -1.14, -0.91, -14.07, 0.01, 1.31, 3.06, -10.25, 1.00, -6.19, 5.62, -0.62, 1.94, 2.11])
+FAST, SOFT, NEAR = 1.04, 0.89, 0.203       # rad/s it rises at most, rad/s per rad of lean, rad
 KP, KD, TB = 20.0, 4.0, 20.0               # each wheel, N m per rad and rad/s of the body on a slope, N m
 FOLD = 6.0                                 # rad/s, arms in
 
@@ -61,7 +61,7 @@ class GetUp:
         rolls the other way along its heading, 0.6 to 1.9 m; gentle: there is room for that. Without, the raised wheel lands with up to 2,500 N."""
         self.t += dt
         f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
-        f, b = AM.order(max(f - FOLD * dt, 0.0), max(b - FOLD * dt, 0.0), s["qF"], s["qR"])
+        f, b = AM.order(max(f - FOLD * dt, 0.0), max(b - FOLD * dt, 0.0), s["qF"], s["qR"], s.get("mast", 0.0))
         self.q = f, b
         T = [0.0, 0.0, *(W.clamp(90.0 * (r - s[q]) - 6.0 * s[dq], -40, 40) for r, q, dq in ((f, "qF", "dF"), (b, "qR", "dR")))]
         w = (s["wl"], s["wr"])
@@ -69,6 +69,9 @@ class GetUp:
         self.dlean += min(dt / 0.02, 1.0) * ((lean - (lean if self.lean is None else self.lean)) / dt - self.dlean)
         self.lean = lean
         self.up = abs(lean) < NEAR + 0.15 * self.up
+        if s.get("mast", 0.0) > AM.MAST and not self.up:       # the mast comes down first (2.5 s): only then can the arms get past its head
+            T[0], T[1] = (W.clamp(-1.5 * x, -10, 10) for x in w)
+            return np.array(T), False
         if gentle and not self.up and math.hypot(*grad) < 0.05:
             sg = math.copysign(1.0, lean)
             low = 0 if lean > 0 else 1

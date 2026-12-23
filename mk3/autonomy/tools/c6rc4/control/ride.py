@@ -19,15 +19,16 @@ YL, YR = np.array([W.S.WHEEL_IN * 1e-3 + 0.004, HO]), np.array([-W.S.WHEEL_IN * 
 
 BESIDE = HO + 0.06
 
-GATE = 0.014                               # m, steps up to this the robot's own map shows on smooth ground (in the town once in 10 m; 12 mm three times as often)
+GATE, GATE_KNOWN = 0.010, 0.020            # m, steps up to this both maps show on smooth ground now and then (7 times in 100 m); the same on a floor known to be smooth
+TALL = 1.0                                 # share of the planner's height that counts
 EDGE_V = np.array([[0.014, 0.020], [0.40, 0.30]])     # height of an edge (m): m/s
 
 
-def v_edge(e):
+def v_edge(e, gate=GATE):
     """The speed (m/s) at which the parts take an edge of height e (m) again and again; 9: such a low one is not told from the map's noise."""
     e = np.asarray(e, float)
     v = np.where(e > EDGE_V[0, -1], EDGE_V[1, -1] * np.sqrt(EDGE_V[0, -1] / np.maximum(e, 1e-3)), np.interp(e, *EDGE_V))
-    return np.where(e > GATE, v, 9.0)
+    return np.where(e > gate, v, 9.0)
 
 
 def steps(h, m=4, k=1, n=31):
@@ -42,9 +43,21 @@ def steps(h, m=4, k=1, n=31):
     return q - np.median(np.lib.stride_tricks.sliding_window_view(s, n, 1), 2)
 
 
-def calm(h, q, w):
+def seen(h, height, x, y):
+    """Edges under each tyre (2, x), m, where both maps show one: the one the low level places its feet by (2 cm cells: what steps() reads in it) and the planner's
+    (height.steps, the mean of all looks at an edge, 5 cm cells), if there is one. Each alone invents an edge every 3 to 5 m in the town; their errors have little in
+    common, and both together do so every 15 m."""
+    q = np.abs(steps(h[:4]))
+    if hasattr(height, "steps"):
+        t = height.steps(x[:4], y[:4])
+        t = np.pad(np.maximum(t[[0, 2]], t[[1, 3]]), ((0, 0), (4, 4)), "edge")               # (within 8 cm: one of them is 5 cm coarse and may have slipped)
+        q = np.minimum(q, TALL * np.lib.stride_tricks.sliding_window_view(t, 9, 1).max(2))
+    return q
+
+
+def calm(h, q, w, gate=GATE):
     """The ground without the map's noise: rows averaged over w samples to each side, but not across an edge."""
-    keep = np.array([np.convolve(x, np.ones(2 * w), "full")[w:w + len(x)] > 0 for x in q > GATE])
+    keep = np.array([np.convolve(x, np.ones(2 * w), "full")[w:w + len(x)] > 0 for x in q > gate])
     c = np.cumsum(np.pad(h, ((0, 0), (w + 1, w)), "edge"), 1)
     return np.where(np.concatenate([keep[[0, 0, 1, 1]], np.repeat(keep.any(0)[None], len(h) - 4, 0)]), h, (c[:, 2 * w + 1:] - c[:, :-2 * w - 1]) / (2 * w + 1))
 
@@ -59,6 +72,7 @@ class Ride:
     EDGE = 0.025                           # m it falls away there, from its inner edge to 6 cm outside
     OFF = 0.12                             # m it stops before such a slope (a wheel that slips off an edge beside it falls sideways)
     V_SIDE = 1.5                           # m/s, see look()
+    BLOW, V_BLOW, M_BLOW = 6.0, 0.5, 1.0   # m/s^2 up or down at 1 m/s that no smooth ground gives (3), an edge of 6 mm does (7 to 13): it takes the next 1 m at 0.5 m/s
     E_FREE, E_MAX, V_CALM, T_CALM = 0.10, 0.40, 0.9, 0.6     # rocking energy without / with full slow-down, m/s, s of memory
     XF = np.arange(-0.10, 1.69, 0.02)
     XS = XF[::2]
@@ -80,8 +94,8 @@ class Ride:
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.lean, self.az, self.vz1, self.lost = self.lean_out, 0.0, 0.0, 0.0
-        self.side_slope, self.lim, self.out, self.wall = 0.0, 9.0, False, False
+        self.lean, self.az, self.vz1, self.lost, self.t_hit = self.lean_out, 0.0, 0.0, 0.0, 0.0
+        self.side_slope, self.lim, self.out, self.wall, self.hit, self.gate = 0.0, 9.0, False, False, 0.0, GATE
 
     def look(self, s, height, v):
         """Speed limit from the map: the next 1.7 m every 10th step, the 1.7 m after that in between when it goes fast."""
@@ -92,10 +106,11 @@ class Ride:
         d = 1 if v >= 0 else -1
         c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
         X, Y = d * (self.XF[None, :] + 1.7 * far), np.concatenate([YL, YR, [BESIDE, -BESIDE]])[:, None]
-        h = height(s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y)
-        q = np.abs(steps(h[:4]))
+        X, Y = s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y
+        h = height(X, Y)
+        q = seen(h, height, X, Y)
         h, q = h[:, ::2], np.maximum(q[:, ::2], q[:, 1::2])
-        h = calm(h, q, 5)
+        h = calm(h, q, 5, self.gate)
         p = np.concatenate([np.repeat(h[:, :1], 7, 1), h, np.repeat(h[:, -1:], 7, 1)], 1)
         z = (np.lib.stride_tricks.sliding_window_view(p, 15, 1) + self.CAP).max(2)             # each tyre's inner and outer edge
         phi = (np.maximum(z[0], z[1]) - np.maximum(z[2], z[3])) / (2 * W.HW)
@@ -114,7 +129,7 @@ class Ride:
         v0 = np.where(self.W_ROLL * step > ok * min(self.KICK_E / self.KICK, 1.0), np.minimum(v0, edge), v0)
         # on uneven ground also what the side slope leaves of the energy that tips the robot over
         v0 = np.where(step > 0.03, np.minimum(v0, self.V_SIDE * left ** 2), v0)
-        v0 = np.minimum(v0, v_edge(q.max(0)[2:-1]))    # an edge under one tyre or both: what tread, tips and arms take
+        v0 = np.minimum(v0, v_edge(q.max(0)[2:-1], self.gate))    # an edge under one tyre or both: what tread, tips and arms take
         # before an edge up the front tip is in the air, and without it the robot can hardly brake: such stretches do not count
         rise = self.XS[1:-2][np.diff(h[:4], axis=1).max(0)[1:-1] > 0.008]
         x = self.XS[1:-2, None]
@@ -149,6 +164,9 @@ class Ride:
         self.rate += a * (w - self.rate)
         self.az += a * ((s["vz"] - self.vz1) / dt - self.az)
         self.vz1 = s["vz"]
+        # an edge nobody saw: the next one in the row has to come slower. By its blow, which grows with the speed
+        self.hit = self.M_BLOW if abs(self.az) > self.BLOW * max(abs(s["v"]), 0.5) and self.t_hit > 0.5 else max(self.hit - abs(s["v"]) * dt, 0.0)
+        self.t_hit += dt
         # energy of the rocking (turning and raised) as a share of what it takes from this slope over the crown; its last peak counts
         top = self.m * self.h / math.cos(self.lean)
         up = lambda x: top * math.cos(self.lean - min(x, self.lean))
@@ -167,7 +185,7 @@ class Ride:
         self.down = self.t_up > 0.02 and s["vz"] < self.VZ and self.az > -4.0 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
         x = s["roll"] - self.side_slope
         self.out = self.E > 0.12 and abs(x) > self.SOFT and x * self.rate > 0                      # leaning onto one crown and still going
-        lim = min(self.v_near, self.v_far, self.v_feel)
+        lim = min(self.v_near, self.v_far, self.v_feel, self.V_BLOW if self.hit else 9.0)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
         return clamp(self.PUSH * abs(self.rate), 0.0, most or self.P_MAX) if self.down else 0.0
 

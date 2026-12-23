@@ -218,14 +218,14 @@ SEEN = False                               # every run with the map as the robot
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None, late=None, seen=None):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None, late=None, seen=None, smooth=0.0):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from FALL in any attitude;
     cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
     doubt: fix -> fix, what the localisation makes of the true pose (t, position, yaw), with noise;
     on: go on after a fall. cargo: key of CARGO, the robot weighs itself too. seen: (m, seed), the map is one as
-    the robot makes it in the town, shifted by that. late: ("armF" or "armR", rad/s it can do at most[, rad where it sticks, seconds])."""
+    the robot makes it in the town, shifted by that. smooth: m/s, the given map says "smooth floor, known" (above 2.0: what it can, not what it may). late: ("armF" or "armR", rad/s it can do at most[, rad where it sticks, seconds])."""
     payload = CARGO[cargo] if cargo else payload
     xml, h = world or WD.flat()
     if mass:
@@ -257,6 +257,8 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
                 s = est.update(dict(z, fix=doubt(z["fix"])) if doubt and z["fix"] is not None else z, ll.alpha)
             else:
                 s = q
+            if smooth:
+                ll.smooth, ll.V_KNOWN = True, smooth
             a = time.thread_time()
             tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
             ms = 1e3 * (time.thread_time() - a)

@@ -8,6 +8,7 @@
 # 4. every corner in the picture and above the floor (apart.py); known answers of the contact check   5. verify.py inside: steps too   6. pictures
 # Seconds and free disk after every step; QUALITY=check: drafts of the pictures.   Log: out/new_robot.log. Exit 0: every step is good; 1: something is wrong with the robot or its ways; 3: a step broke off, nothing is known (tools/verdict.sh). Afterwards the other shots: tools/released.sh <controller> (contact with the new robot).
 set -uo pipefail
+{                                                               # read as a whole before it starts: somebody may edit this file while it runs
 cd "$(dirname "$0")/.."; F=$PWD; M=$(cd ../.. && pwd); mkdir -p out; L=out/new_robot.log; : > $L; p() { python3 paths.py "$1"; }; C=$(p CPU_SH); export WORKSHOP=${WORKSHOP:-$F/../world/out/workshop.blend}
 say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; T0=$SECONDS; now=""; Q=${QUALITY:-measure}
 step() { [ -z "$now" ] || echo "   step ${now%%.*}: $((SECONDS - T0)) s; free on this disk $(df -BM --output=avail . | tail -1 | tr -d ' ')" | tee -a $L; now=$1; T0=$SECONDS; say "$1"; }; end() { say "STOPPED: $*"; exit 1; }; broke() { say "STOPPED, NOT CHECKED: $*"; exit 3; }
@@ -44,3 +45,5 @@ if [ -n "${GPU_SESSION:-}" ] && [ -n "${STUDIO:-}" ]; then
   P=$(p FPY); $P finish.py frame inside 167 $Q | tee -a $L; FILM=$F/tools/film_inside_close.json $P finish.py frame inside_close 167 $Q | tee -a $L; ls -la out/inside*_167.jpg | tee -a $L
 else step "6. no pictures: GPU_SESSION and STUDIO are not given"; fi
 step "all good"
+exit
+}
