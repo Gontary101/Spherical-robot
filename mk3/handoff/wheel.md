@@ -1,7 +1,7 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
-Changed 23 December, 13:40 UTC. **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".
+Changed 23 December, 15:05 UTC (only the controller's speed, below). **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".
 - **Marks, N on one wheel:** edge 600 again and again, 738 for one hidden edge, 820 never; flat ground 1,440 again and again, 2,180 once.
 - **Drop:** 0.22 m empty, 0.20 m with 4 kg, no yield, wheel and frame calculated for 11.0 kN; in the bouncing after it the simulation counts 6.1 kN at most.
 - **Works:** `calc_wheel.py` 111 checks and `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo).
@@ -30,7 +30,7 @@ Changed 23 December, 13:40 UTC. **Wheel frozen in shape, everything calculated, 
 - Landing (full solid elements of the ring, held only at its nuts; frame by the fast model): 44 N at most, 2.10 % of strain at the web's root (r 238, 159 deg). At -10 C and with its face 0.5 mm further out 61 N and 2.11 %.
 - Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. Opposite the lip stands the rubber of the crown pad, 7.2 mm away (|y| 72.2; only the tread's edge above r 289 is at 68): it touches at 14 to 37 N, strain 0.8 to 2.5 %, just at the limit at 30 and 150 deg; of 50 N up to 36 N then press on the wheel. (Older 6 to 15 N and 44 N were for 3 mm: too careful.)
 - **Rubbing** at 1 m/s (friction 1.0 assumed, by hand, `calc_ring.rubbed`): 44 N of the 50 (now 36 N, so a fifth less of all that follows) give 44 W and 12 N m on the drive, the lip's face some 115 C within seconds, its other side 43 C after half a minute, 60 C after 45 s. 3 N m, the threshold
-  of the jam detection: 11 W, 47 C, harmless. PA12 stands it, the rubber strip may smear above some 90 C. Controller c6 has no detection: noise and a warm lip, no danger. c7 (not frozen on 23 December) lets the wheel go after 0.25 s from 6 N m on (`control.md`). Not needed, but possible: slippery tape (UHMW-PE) on the lip, a quarter of the heat (estimate); decided against on 23 December.
+  of the jam detection: 11 W, 47 C, harmless. PA12 stands it, the rubber strip may smear above some 90 C. Controller c6 has no detection: noise and a warm lip, no danger. c7 lets the wheel go after 0.25 s from 6 N m on (`control.md`). Not needed, but possible: slippery tape (UHMW-PE) on the lip, a quarter of the heat (estimate); decided against on 23 December.
 - **Fingers** (`calc_ring.fingers`): seam 3.0 mm at rest. 50 N away from the wheel open it to 13 mm over the top and 14 mm at front and rear, where the panel's wall stops the ring; a flat hand of 50 N, half of it sideways, to 8 ... 14 mm.
   Elsewhere it opens by less than 2 mm, the joints not at all. An 8 mm finger gets at most 26 N, a 12 mm one 47 N (limit usually named: 140 N, ISO/TS 15066, not read in the standard itself). The tread runs along the seam, never into it.
   A stiffer rim would be worse for fingers. Sentence for people: safety page of `guide.py`.
@@ -65,13 +65,13 @@ Decided on 22 December: no metal. With the printed rim a tumbled robot stands 0.
 A allows 0.08 m (11.0 kN per wheel, 50 g). D allows 0.15 m (8.1 kN, 39 g), 0.18 m (9.6 kN, 47 g) or 0.22 m (11.7 kN, 57 g); today's tread gives 36 g. One more mm of travel saves about 2 kN and 8 to 10 g.
 D changes the tread's law above 1,000 N on flat ground and above some 400 N on edges: every counted run would have to be repeated. A rubber strip on the rims instead gives about 100 g or more: no.
 
-**Edge, once: the limit is 820 N, 900 N is calculated reserve** (23 December; `calc_wheel.py` runs with 900: 111 checks, 0 below. Controller c7 stays below 738 N at 0.6 m/s, 120 of 120 runs in simulation, worst 725: 900 not needed)
+**Edge, once: the limit is 820 N, 900 N is calculated reserve** (23 December; `calc_wheel.py` runs with 900: 111 checks, 0 below. In simulation controllers c6 and c7 drive 0.5 m/s on unknown ground: one hidden edge up to 30 mm gives at most 703 N, slabs one after the other 778 N with c6, so 820 holds and 900 is not needed. At 0.6 m/s it would be up to 913 N: `control.md`)
 - What holds it: neither bond nor screws nor shell (28 of 54 MPa), but the rubber left between edge and skin: 0.9 mm by the law of `tyre.py`, 0.7 asked. That law comes from a too soft contact; the harder one leaves 1.0 to 1.4 mm.
 - Recommended to the builder, no condition: every side pad presses back with 560 to 890 N at 3.0 mm on the test stand (`cad/README.md`, "The tyre"). 495 N is the least; at 900 N a stone as sharp as R 2 then leaves just 0.7 mm.
 - Whoever wants 900 as a limit has to make that test a condition, for all 20 pads. Webs, disc, hub and bearings carry 2,180 N at the same place, the shell has 1.9, the printed rim is not in the way of this force.
 - Not covered: rubber warmer than 25 C (softer, not looked up), tearing at the bonded foot of the rib (bench test).
 - Hidden stone edge of 18 mm, 30 deg askew, 8 to 10 runs each with controller c6rc4: 0.8 m/s 683 to 748 N, 0.9 m/s 669 to 708, 1.0 m/s 864 to 995. The jump is a second hit: the robot hops on the first wheel's blow
-  (some 680 N) and the second wheel comes down on the edge. The speed at which that happens depends on the angle; control found up to 1,020 N at shallow angles with 0.7 m/s, hence 0.5 m/s on unknown ground with c6, 0.6 with c7.
+  (some 680 N) and the second wheel comes down on the edge. The speed at which that happens depends on the angle; control found up to 1,020 N at shallow angles with 0.7 m/s, hence 0.5 m/s on unknown ground, with c6 and with c7.
 - Other treads in the same runs at 1.0 m/s, largest N: rubber a quarter softer 788 (its limit falls faster), 1 mm more rubber 896, a third harder 879 (2 runs; a harder landing: the bearings have no reserve). Any of them voids
   every counted run.
 
