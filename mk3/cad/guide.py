@@ -376,6 +376,8 @@ def main(mods):
         "<b>Drop test of the finished robot, not done yet.</b> The makers of LiDAR, cameras, drives, computer, servo and speaker state no shock that they stand, or none that was found; that they survive a landing is not proven. "
         "First 50 mm, then 100, then 220, without cargo, the body level, wheels on a stone floor, power off. After each height: seam all around, drives turn without noise, LiDAR and both cameras give a picture and still agree with their calibration, "
         "computer starts, no crack at the ends of pan and deck beside their flanges. Stop at the first fault.",
+        "<b>Assumed, not known:</b> the maker of the drives (RS04) does not say what their housing is made of; its rear flange is calculated as die-cast aluminium with a yield strength of 140 MPa. "
+        "The deck must have 240 MPa after ageing to T6: ask the workshop for the certificate.",
         "<b>After a fall from more than 0.1 m,</b> and whenever something rattles: look at the four corners of each drawer, the lugs and the window of the battery packs, the teeth of the mast's rack, the stops under the mast; "
         "measure the seam between wheels and side plates (3 mm all around). LiDAR and cameras: their makers state no shock that they stand; compare their calibration.",
     ], 2)

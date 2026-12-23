@@ -149,8 +149,8 @@ extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 
 
 ## The deck: bend it soft, then age it
 
-The deck is the one sheet that is not 5052. For the order: "6061-T4, 3 mm, laser cut and deburred. Bend as delivered (T4), inner radius 3 mm; press in the PEM nuts; then age 8 h at 175 C to T6 (yield 240 MPa at least).
-Do not bend 6061-T6: it cracks." Afterwards lay it on a flat table: it may rock by 0.5 mm at most, else press it flat by hand. A workshop without an oven buys the ageing from a heat treater, it is a standard cycle.
+The deck is the one sheet that is not 5052. For the order: "6061-T4, 3 mm, laser cut and deburred. Bend as delivered (T4), inner radius 3 mm; press in the PEM nuts; then age 8 h at 175 C to T6, 240 MPa yield
+at least, with a certificate of it. Do not bend 6061-T6: it cracks." Afterwards lay it on a flat table: it may rock by 0.5 mm at most, else press it flat by hand. A workshop without an oven buys the ageing from a heat treater, it is a standard cycle.
 Anodise last.
 
 ## Service

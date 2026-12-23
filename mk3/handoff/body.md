@@ -1,20 +1,20 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 23 December, 10:47 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.** The CAD in the repository is still the old shape (side plate with its rim in one piece, shims at the ends of
-pan and deck); that way is dropped, the new shape is a draft and gets in when its falls hold.
-- **New shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside by 8 mm with 60 N instead of 940 N on the
-  aluminium one. Ends of pan and deck stand 1.5 mm off the plates, flanges to |x| 150 with the last screws at 140 and 138. Belt panels: side wall at |y| 55.6, from r 276 on at 51.5, a printed lip 0.6 mm thick on panel and drawer face closes the seam; their screws at
-  -14, 15 and 30 deg pass by the rim on metal bushes, so a piece of the rim changes with the panel in place.
-- **What decides:** level fall, drops at |y| 142 and 190, 50 N by hand, lifting, tumbled fall (600 N of the ground on the rim), all on a coarse mesh with 1.20 of 1.15. First run broke off in the mesher (cured in `calc_drop.py` of the draft: it now tries another surface mesh), the second one is queued. Then the full mesh, once.
-- **Why the old way was dropped:** without support the ends of pan and deck had 0.24 to 0.41 of 1.15 under the wheel's edge; with shims 0.53, because the plate comes in at an angle and no fit cures that.
-- **Lifting:** never at the rim (it gives way). Two sewn slings, one per side, round the spoke at 90 deg under the arch; they lie in the box of the charger. Still to be calculated with 1.5 on 35.7 kg, 60 % on one place.
-- **Light line:** at most 40 % (3.4 W per m), limited by a resistor of 6.8 ohm per side, because the printed rim leads its heat away badly.
-- **Holds with the loads of the fine mesh (`landing.npz`, from h9a),** judged at 80 % rebound of the tread: battery with its steel inserts 1.75 of 1.5 (lug 1.39 of 1.15), all modules and the drawer; lowest: rear belt panel 1.19, wall of
-  the rear bay 1.26, mast servo and its teeth 1.27 of 1.15. Servo and teeth would be at 1.11 if the tread gave everything back: the rebound test in `cad/PRINTING.md` has to show at most 80 %.
-- **Not yet proven on the new shape:** all of the hard landing on the full mesh and `--finer`, landing in time, arms on their plate, `calc_plate.py`, `calc_arm.py`.
-- **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; battery 1.5, all other modules 1.15 against yield; robot at most 35.70 kg; bench test of the arm's root 80 N m.
-- **To go on:** `python3 mk3/cad/calc_drop.py --only=frame` (about 30 GB of memory; `--coarse` to compare two drawings, `--finer` for the second mesh).
+Changed 23 December, 13:20 UTC. **The new shape is in the repository and its frame holds the hard landing on the full mesh** (`calc_drop.py --only=frame`, 662,055 nodes, 23 minutes on 4 cores, about 25 GB). Not frozen yet.
+- **Shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside. Ends of pan and deck stand 1.5 mm off the
+  plates. No window in the front of the side plate. Deck of 6061, bent as T4 and aged to T6 (order text in `cad/PRINTING.md`). Behind the rim the belt panels end at |y| 48.7, a printed lip of 0.6 mm closes the seam.
+- **Lowest factors against yield, 0.22 m:** level fall 1.43, axle 2 deg off 1.45, one wheel at |y| 142 1.24 and at |y| 190 1.32, with the wheel's edge on the rim (170 N) 1.24, tumbled with 600 N on the rim 1.23, all of 1.15;
+  hung on one place 1.71 of 1.5; 490 N on the raised head 1.78 of 1.2. Ends of the sheets stay 1.05 mm clear. 50 N by hand on the rim: 0.52 mm stay free, touches at 64 N. Lowest modes 59, 69, 94, 128 Hz.
+- **Passed on the same state:** `checks.py body` (0 problems, now with every load-carrying part meshed alone, `mesher.py`), `sweep.py`, `calc_body.py`, `sequence.py`.
+- **Order of building:** what is glued, riveted or pressed to a part, and its press nuts, now always moves with it (`sequence.py`, `service.py`). The mast goes into its box from above.
+- **Still running or open on this state:** arms on their plates (`--only=rear`, `--only=front`), `--finer`, `calc_landing.py`, `calc_modules.py`, `calc_plate.py`, `calc_arm.py`, `calc_room.py` (wheel), `service.py` with the new rule, `fea.py body`,
+  `checks.py --full`, the building guide looked at by eye.
+- **Assumed, the maker states nothing:** the drive's cast housing yields at 140 MPa; the deck's 240 MPa have to stand on the heat treater's certificate.
+- **Tumbled from low heights:** the drawer's face springs back up to about 0.07 m, the belt panel up to about 0.05 m, above that it gets dents: a wear part, print a spare.
+- **Lifting:** never at the rim. Two sewn slings, one a side, round the spoke at 90 deg under the arch. **Light line:** at most 40 % (resistor 6.8 ohm a side), the printed rim leads its heat away badly.
+- **Judged at 80 % rebound of the tread:** mast servo and its teeth 1.27 of 1.15; with full rebound 1.11. The rebound test in `cad/PRINTING.md` has to show at most 80 %.
+- **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; robot at most 36.2 kg (now 35.46 in the CAD); bench test of the arm's root 80 N m.
 
 ## What the next owner must know
 **Limits agreed:** robot 35.7 kg as built (`iface.M_ROBOT`), cargo at most 4 kg (1.5 per drawer, 1 in the rear bay). Landing 0.22 m empty, 0.20 m with 4 kg: factor 1.15 against yield at every pitch. Everything else

@@ -40,7 +40,7 @@ SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet; mill the seat of the printed rim (3.4 mm stay, its end rounded 1.5 mm) and the pockets on the inner face, two grooves for the leads of the light line on the outer one; countersink M4 and M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
-    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="6061-T4 sheet 3 mm, aged to T6 when finished", process="laser cut, deburr, bend while T4 (inner radius 3 mm), press PEM nuts, then age: 8 h at 175 C (yield 240 MPa at least)", price=60.0),
+    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="6061-T4 sheet 3 mm, aged to T6 when finished", process="laser cut, deburr, bend while T4 (inner radius 3 mm), press PEM nuts, then age to T6: 8 h at 175 C, 240 MPa yield, ask for the certificate", price=60.0),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
 

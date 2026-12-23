@@ -28,7 +28,7 @@ RHO_PA, RHO_CFK = 1.01e-9, 1.6e-9                                   # t/mm3
 ALLOW, RUB = 2.5, 1.0                                               # %, half of what the bars of the data sheet are bent to; friction of rubber on the ring (assumed, high)
 R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
 Y_PLATE, Y_ARCH, A_PLATE = 61.6, 65.0, 20.0                         # |y| of the metal over the flange: end of the plate; between A_PLATE and its mirror image (deg) the arch
-R_LIP, Y_LIP, T_WEB = 287.0, 65.0, 1.5
+R_LIP, Y_LIP, T_WEB, TREAD_IN = 287.0, 65.0, 1.5, 68.0               # TREAD_IN: |y| of the tread's edge above r 289; the wheel's face opposite the lip, under that edge, lies deeper: beside()
 FIT = 0.5                                                           # mm that the ring stands further out than drawn: print, plate, clamp (assumed)
 PULL, SPEED = 50.0, 1.0                                             # N by a hand at the lip; m/s of the wheel's edge
 LAW = (0, .5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14), (0, 14, 30, 47, 106, 231, 375, 725, 1129, 1566, 2507, 3536, 4610, 5774)          # mm, N: tread on flat ground, axle level (calc_wheel.flat_law())
@@ -384,7 +384,7 @@ def beside(G, P):
     from tri import tri
     tree, near, face = cKDTree(G.X[G.r > R_PLATE + 1]), {}, {}
     for n, p in P.items():
-        if n.startswith(("rim_", "led_line", "arch_")) or p.body == "wheelR":
+        if n.startswith(("rim_", "led_l", "arch_")) or p.body == "wheelR":
             continue
         b = p.shape.BoundingBox()
         if max(abs(b.ymin), abs(b.ymax)) < 45 or max(b.xmax, -b.xmin, b.zmax, -b.zmin) < 170:
@@ -424,8 +424,8 @@ def main(P=None, J=None):
     q = pulled(R, wheel, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217))
     print("   pulled at the lip, it meets the wheel at: " + ", ".join(f"{a} deg {F:.0f} N ({s:.1f} %; {w:.0f} mm at {PULL:.0f} N)" for a, F, _, s, _, w in q))
     bad += line("strain when it touches the turning wheel", max(v[3] for v in q), ALLOW, "%")
-    print(f"   a finger in the seam of {wheel - Y_LIP:.1f} mm. angle: lip pushed away from the wheel, N/mm (mm at {PULL:.0f} N); N on a finger of 8 / 12 mm; a hand of {PULL:.0f} N on its top moves it from / to the wheel; opened elsewhere by {PULL:.0f} N to the wheel")
-    for a, k, w, *t in fingers(R, wheel, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217)):
+    print(f"   a finger in the seam, {TREAD_IN - Y_LIP:.1f} mm wide between lip and the tread's edge (r 289, over it). angle: lip pushed away from the wheel, N/mm (mm at {PULL:.0f} N); N on a finger of 8 / 12 mm; a hand of {PULL:.0f} N on its top moves it from / to the wheel; opened elsewhere by {PULL:.0f} N to the wheel")
+    for a, k, w, *t in fingers(R, TREAD_IN, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217)):
         print(f"      {a:4d} deg: {k:4.1f} ({w:4.1f}); {t[0]:3.0f} / {t[1]:3.0f}; {t[2]:4.1f} / {t[3]:4.1f}; {t[4]:.1f} mm", flush=True)
     N = PULL - min(v[1] for v in q)
     print(f"   at 54 C it meets the wheel at some {min(v[1] for v in q) * E_HOT / E_PA:.0f} to {max(v[1] for v in q) * E_HOT / E_PA:.0f} N, bent the same")
