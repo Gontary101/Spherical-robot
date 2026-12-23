@@ -9,6 +9,7 @@ rim, which bends aside (calc_ring.py). Demanded: half of the strip's millimetre 
 force on the rim than calc_drop.py puts on the frame. Behind the rim only the wheels of the folded arm may be touched.
 """
 import copy
+import json
 import math
 import multiprocessing
 import os
@@ -541,7 +542,7 @@ def strip(pl, r):
 
 
 def landings(pl, HH):
-    """Every pitch of the body: forces, stresses, what is left of the strip. Returns the number of broken demands and the worst landing of each pitch."""
+    """Every pitch of the body: forces, stresses, what is left of the strip. Keep the extreme force and moment cases for clearance, but all contact patterns for strain."""
     print("\nlanding on the rim of the side plate, the worst of both loads, both shells and |y| 107 ... 190 for each pitch of the body")
     L = []
     for H in HH:
@@ -549,9 +550,11 @@ def landings(pl, HH):
         for y in (107.5, 130.0, 142.0, 155.0, 190.0):
             o = H.load(y, tuple(1500 * f for f in C.normal(y)), 0.0)
             L.append((H, y, dict(o, U=H.m.U.copy(), pk=H.m.pk.copy())))
-    bad, keep, big, low = 0, [], np.zeros(5), (9.0, 9.0)
+    bad, keep, loads, big, low = 0, [], [], np.zeros(5), (9.0, 9.0)
     for turn in range(0, 360, 15):
         R = [stop(H, pl, y, M, h, math.radians(turn), o) for H, y, o in L for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL))]
+        # Retain the force vectors without holding hundreds of full wheel displacement fields.
+        loads.extend(dict(turn=turn, shell=q["H"].lab, M=q["M"], h=q["h"], y=q["y"], N=q["N"]) for q in R)
         r = max(R, key=lambda q: q["N"].sum())
         t = max(R, key=lambda q: np.hypot(*(q["q"][3:5])) - 1e-3 * (q is r))
         p, left, w = max((strip(pl, q) for q in R), key=lambda v: 1 - v[1])
@@ -578,7 +581,7 @@ def landings(pl, HH):
                                              ("straps of the wheel", "pairs buckle", low[1], 1.0, "x", low[1]), ("inner bearings", "static load, kN", big[3], W.BRG["C0"] / C.SHARE[0] / 1e3, "kN", W.BRG["C0"] / C.SHARE[0] / 1e3 / big[3]),
                                              ("outer bearing", "static load, kN", big[4], W.BRG["C0"] / C.SHARE[1] / 1e3, "kN", W.BRG["C0"] / C.SHARE[1] / 1e3 / big[4])):
         ROWS.append(("landing on the rim, every pitch", part, what, float(val), float(allow), unit, float(sf), 1.0))
-    return bad, keep
+    return bad, keep, loads
 
 
 ON_RING = ("plate_rim", "rim_strip", "led_line")                       # bend with the printed rim,
@@ -639,15 +642,67 @@ def hardest(pl, H):
     return int(bad)
 
 
-def strained(pl, res):
-    """Strain of the printed rim as it is really held, by its nuts and by the metal that it can only press on, under the forces of the landings."""
+def strain_bounds(R, U):
+    """Upper bound in percent for each load in U, over exactly the elements and Gauss points of Ring.strain.
+    An absolute principal strain cannot exceed the Frobenius norm. Each engineering shear is twice the tensor
+    entry, which appears twice in the norm, hence the factor 1/2 on its square.
+    """
+    square = np.zeros(U.shape[2])
+    T = R.T[R.sound]
+    if not len(T):
+        raise RuntimeError("no PA12 elements to check for rim strain")
+    for start in range(0, len(T), 4096):
+        q = T[start:start + 4096]
+        u = U[q].reshape(len(q), 30, -1)
+        for L in R.D.GAUSS:
+            e = R.D.strain(R.X, q, L)[0] @ u
+            f2 = (e[:, :3] ** 2).sum(1) + .5 * (e[:, 3:] ** 2).sum(1)
+            square = np.maximum(square, f2.max(0))
+    if not np.isfinite(square).all():
+        raise RuntimeError("nonfinite rim strain")
+    return 100 * np.sqrt(square)
+
+
+def peak_strain(R, N, batch=24):
+    """Largest absolute principal strain, its location and the load index. No force threshold or assumption
+    that the largest point load or the largest sum produces the largest strain.
+    """
+    ids = np.unique(N, axis=0, return_index=True)[1]
+    ids = ids[np.argsort(-N[ids].sum(1))]
+    peak = (-1., None, None)
+    for start in range(0, len(ids), batch):
+        group = ids[start:start + batch]
+        # The flange can lift off the metal. Solve that contact problem separately for every force pattern
+        # before batching the linear solves, just as Ring.bent does for one pattern.
+        F = np.column_stack([np.r_[N[i], R.press(N[i], R.W)] for i in group])
+        U = R.motion(R.sets + R.metal, F)
+        bound = strain_bounds(R, U)
+        for j in np.argsort(-bound):
+            if bound[j] + 1e-10 < peak[0]:
+                break
+            value, where = R.strain(U[:, :, j])
+            if value > peak[0]:
+                peak = value, where, group[j]
+    return peak
+
+
+def strained(pl, loads):
+    """Check all landing patterns from the clamped rim against a rim held by its nuts and unilateral contact."""
     import calc_body
     R = calc_ring.Ring(calc_ring.segments(), screws=calc_ring.screws(calc_body.built(("wheel", "arm", "body"))[1])).places(STN)
-    N = np.array([r["N"] for r in res])
-    e = max(((*R.strain(R.bent(N[i])), i) for i in np.unique(np.r_[N.sum(1).argmax(), [j for j in N.argmax(0) if N[j].sum() > 5]])), key=lambda v: v[0])
-    r, bad = res[e[2]], e[0] > calc_ring.ALLOW
-    print(f"\nstrain of the printed rim held by its nuts: at most {e[0]:.2f} % of {calc_ring.ALLOW} at r {e[1][0]}, {e[1][1]} deg, pitch {r['turn']:.0f} on |y| {r['y']:.0f}, {N[e[2]].sum():.0f} N{'   LOW' if bad else ''}", flush=True)
-    ROWS.append(("landing on the rim, every pitch", "printed rim", "strain", e[0], calc_ring.ALLOW, "%", calc_ring.ALLOW / e[0], 1.0))
+    if len(pl.st) != len(R.st) or not np.allclose(pl.st, R.st, rtol=0, atol=1e-5):
+        raise RuntimeError("rim stations changed between load and strain calculations")
+    N = np.stack([r["N"] for r in loads])
+    value, (radius, angle), i = peak_strain(R, N)
+    r, bad = loads[i], value > calc_ring.ALLOW
+    print(f"\nstrain of the printed rim held by its nuts: {value:.2f} % of {calc_ring.ALLOW} at r {radius}, {angle} deg, pitch {r['turn']} on |y| {r['y']:g}, {N[i].sum():.2f} N"
+          f", {r['shell']}, {r['M']:g} kg from {r['h']:g} m, maximum of {len(loads)} cases{'   LOW' if bad else ''}", flush=True)
+    # A replay on the same rim needs every force, including small loads, and the station order.
+    record = dict(pitch_deg=r["turn"], shell=r["shell"], mass_kg=r["M"], drop_m=r["h"], contact_y_mm=r["y"],
+                  strain_percent=value, radius_mm=radius, angle_deg=angle, station_columns=["r0_mm", "r1_mm", "angle_rad", "half_width_rad"],
+                  stations=R.st, inward_N=N[i].tolist())
+    print("critical rim load " + json.dumps(record, allow_nan=False, separators=(",", ":")), flush=True)
+    ROWS.append(("landing on the rim, every pitch", "printed rim", "strain", value, calc_ring.ALLOW, "%", calc_ring.ALLOW / max(value, 1e-12), 1.0))
     return int(bad)
 
 
@@ -706,7 +761,7 @@ def main(pl=None, sol=None):
     pl = pl or Frame().flex(STN)
     print(f"frame: {len(pl.X)} nodes; the snout's seat leans {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
     HH = wheels()
-    bad, res = landings(pl, HH)
+    bad, res, loads = landings(pl, HH)
     sol, use, fall, level = sol or solids(), [], [], []
     for H in HH:
         for off in (0.0, 18.0):
@@ -727,7 +782,7 @@ def main(pl=None, sol=None):
     way = (.34, .67, 1.0)
     print(len(use), "loads of use,", len(fall), "drops", flush=True)
     rim_ = [i for i, n in enumerate(sol[0]) if n.startswith(ON_RING)]
-    bad += strained(pl, res) + hardest(pl, HH[0]) + behind(pl, res, sol)
+    bad += strained(pl, loads) + hardest(pl, HH[0]) + behind(pl, res, sol)
     S_ = sol[1]
     off_rim = (sol[0], S_[~(np.isin(S_[:, 0], rim_) & (S_[:, 2] > 249) & (S_[:, 3] < 66))], *sol[2:])      # the rim itself: seam()
     for what, cs, need in (("use, body at any pitch", [c for c in use if not c.name.startswith("LC3")], FREE),
