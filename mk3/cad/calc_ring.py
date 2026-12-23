@@ -229,9 +229,11 @@ class Ring:
 
 def segments(P, s="L"):
     """One side of the ring out of the drawn parts."""
-    q = {n: p.shape for n, p in P.items() if n.startswith((f"plate_rim_{s}", f"rim_strip_{s}"))}
+    import body as B
+    q = {n: p.shape for n, p in P.items() if n.startswith(f"plate_rim_{s}")}
     assert q, "body.py has no printed rim"
-    return q
+    b = solid(B.strip(0.0, 0.0))                                    # its 0.1 mm of tape taken as carbon
+    return q | {f"rim_strip_{s}": b if s == "L" else B.c2(b)}
 
 
 def screws(J, s="L"):

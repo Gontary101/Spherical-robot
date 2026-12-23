@@ -57,6 +57,15 @@ Decided on 22 December: no metal, a limit of 0.05 m for a tumbled robot (`cad/RE
 A allows 0.08 m (11.0 kN per wheel, 50 g). D allows 0.15 m (8.1 kN, 39 g), 0.18 m (9.6 kN, 47 g) or 0.22 m (11.7 kN, 57 g); today's tread gives 36 g. One more mm of travel saves about 2 kN and 8 to 10 g.
 D changes the tread's law above 1,000 N on flat ground and above some 400 N on edges: every counted run would have to be repeated. A rubber strip on the rims instead gives about 100 g or more: no.
 
+**What holds the 820 N on an edge** (asked on 23 December; decided: no change of the wheel or of the tread's law)
+- Neither bond nor screws. With the softest print that is still accepted (side pads 0.75 of the best value) 0.7 mm of rubber are left between edge and skin at 805 N, with an average one at 1,060 N; the shell's corner would allow
+  some 1,270 N (factor 1.3). "Once" could become 900 N with a stricter test of the printed pads (at least 560 N at 3.0 mm on the edge, 495 today). Still to do for that: the pad's table goes to 3.5 mm, 900 N needs 3.8; stones
+  sharper than R 4.
+- Hidden stone edge of 18 mm, 30 deg askew, 8 to 10 runs each with controller c6rc4: 0.8 m/s 683 to 748 N, 0.9 m/s 669 to 708, 1.0 m/s 864 to 995. The jump is a second hit: the robot hops on the first wheel's blow
+  (some 680 N) and the second wheel comes down on the edge. The speed at which that happens depends on the angle.
+- Other treads in the same runs at 1.0 m/s, largest N: rubber a quarter softer 788 (but its limit falls to about 600), 1 mm more rubber 896 (limit about 885), a third harder 879 (2 runs; limit about 1,090, but a harder
+  landing: the bearings have no reserve). Limits by hand. Any of them voids every counted run.
+
 **Traps**
 - `mk3/out/pad_on_edge.json` (shape of the pressed tread, for the film) is made by `python3 mk3/cad/pad_shapes.py`, which needs CalculiX (6 minutes on 4 cores). The table goes up to 2,200 N on flat ground since 23 December (`mk3/cad/pad_shapes.py`, for the film; the limits of use below are unchanged), edges up to 600 N: never stretch the
   last shape, add a load in `LOADS` instead. After a change of the tread it has to run again.

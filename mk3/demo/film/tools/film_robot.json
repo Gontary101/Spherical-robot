@@ -3128,7 +3128,7 @@
       1.4,
       1.1
      ],
-     "power": 55,
+     "power": 14,
      "colour": [
       0.92,
       0.96,
@@ -3158,7 +3158,8 @@
      "arm_(plug|tipplug|journal)_screw_R\\d?",
      "arm_detent_plunger_R\\d",
      "omni_.*_R\\d+",
-     "tip_.*_R\\d?"
+     "tip_.*_R\\d?",
+     "led_line_L"
     ],
     "clear": 1,
     "shell": "plate_L",
@@ -3446,20 +3447,20 @@
     },
     {
      "at": [
-      58.7,
-      -1.35,
-      0.55
+      59.7,
+      -1.7,
+      0.22
      ],
      "to": [
       60,
       -0.2,
-      0.12
+      0.14
      ],
      "size": [
-      0.5,
+      0.8,
       0.3
      ],
-     "power": 14,
+     "power": 45,
      "colour": [
       1,
       0.97,

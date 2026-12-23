@@ -26,7 +26,7 @@ import filmspec as FS  # noqa: E402
 
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), dict(F=(.12, .9), R=(.3, 1.08)), .9                     # s: robot lifts off, arms swing out (one ahead: side by side their tips would meet halfway), the first part leaves
-OVER, NEXT, HOVER, CROWD = 2.6, .10, .22, 120                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor; so many pieces on their way at the same time
+OVER, NEXT, HOVER, CROWD = 2.6, .10, .22, 150                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor; so many pieces on their way at the same time
 AWAY = .5                                                        # share of its line that a piece takes for a first small move (off a wall, out of a thread) before it leaves along the line
 RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps

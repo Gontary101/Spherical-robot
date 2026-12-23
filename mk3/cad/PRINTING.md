@@ -91,8 +91,8 @@ the other side. The heads of the ring's screws sit in the strip's holes, below i
 - Wheel upright on flat ground: at most 2180 N per wheel once, 1440 N for 20,000 times.
 - Drop on any point without yield in the load path: 0.22 m at 35.7 kg, 0.20 m with 4 kg of cargo, arms stowed. The inner bearings' static rating sets it, then the
   straps of the disc. The shell itself yields a little at some fillets (up to 14 % strain, it breaks at 25 %).
-- **A fall on both wheels at once is allowed from that height only with the body upright within 30 deg, belly down.** Tumbled further, or switched off: 0.05 m (0.04 m with cargo). From higher the rims
-  of the side plates may hit the ground: look at them, the plates and the drives before driving on (Service, below). **Whoever carries the robot sets it down belly first.**
+- **A fall on both wheels at once is allowed from that height only with the body upright within 30 deg, belly down.** Tumbled further, or switched off: no damage up to 0.06 m. From higher the printed rims
+  of the side plates hit the ground and may lose segments: look at them before driving on (Service, below). **Whoever carries the robot sets it down belly first.**
 
 **Criteria that were changed on the way, so that nobody has to find out alone:**
 
@@ -150,7 +150,7 @@ extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 
 
 After a landing within the limit (0.22 m, 0.20 m with cargo): look at the shell where it landed, at the inner fillets beside the disc's flange. White lines or a crack: change the segment.
 
-After a fall from higher up, or tumbled or switched off from more than 0.05 m, or if nobody knows the height, before the robot drives again:
+After a fall from higher up, or tumbled or switched off from more than 0.06 m, or if nobody knows the height, before the robot drives again:
 
 1. Drives without power: turn each wheel by hand once round, slowly. It must run evenly. If it catches or grinds, change the inner bearings; they are the first to give.
 2. Take the cap and the foam plug off and look along the ten pairs of straps. A strap that is bent, or a crack at its root: change disc or star.
@@ -160,8 +160,8 @@ After a fall from higher up, or tumbled or switched off from more than 0.05 m, o
 5. Shell: no crack along the seams and at the inner fillets. Pads: every stud in its place.
 6. While the cap is off: the screws of hub and snout still hold their torque.
 7. If the arms were out: move both once through their whole range by hand.
-8. If the robot had tumbled: look along the round rims of both side plates, between the wheels. A flat or bright spot on the lip, or a bow in the rim: lay a ruler of 150 mm on the inner face there.
-   More than 0.5 mm of light, or a crack: change the plate.
+8. If the robot had tumbled: look along the printed rims of both side plates, between the wheels, also at the root of the thin web. White line, crack, or a lip that stands out or in by more than 1 mm: change that
+   segment (wheel off, its own five to seven screws).
 9. If a tip of an arm took a side blow (the robot fell over onto an arm that was out): the bearing in the side plate at that arm's pivot (61902) and the one inside the arm's motor may have small dents.
    Motor without power, take the tip and swing the arm slowly from stop to stop, twice. A click or a rough spot always at the same angle: change the 61902; if it stays, the motor. Then push the tip
    sideways by hand, both ways: more play than at the other arm means the same.

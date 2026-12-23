@@ -154,7 +154,7 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 09:50 UTC)
+### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 10:22 UTC)
 Changed 23 December, 09:55 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo). Drop without yield 0.22 m empty, 0.20 m with 4 kg.
 - **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. On today's stiff frame that gives 0.94 kN on the rim; pan and deck do not bear it.
@@ -295,8 +295,8 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 23 Dec, 09:34 UTC)
-23 December 2026, 09:40 UTC. No final frame exists yet.
+### film (`mk3/handoff/film.md`, changed 23 Dec, 10:22 UTC)
+23 December 2026, 10:25 UTC. No final frame exists yet.
 - **What counts as proven for a shot** (`filmspec.fit`, `filmspec.proven`; each check refuses to run when its known answers are wrong): 1. `verify.py`: robot against the world and loose things in **every** frame, people and the robot's bent rubber every Nth (final: 6), steps; 2. `joints.py`: the robot's moving parts against each other over the whole recording, **every 4 mm of motion**, and the arms by the controller's own table (`control/arms.py`); 3. `record.py` "touch": everything the robot touches at **every physics step**, nothing hard deeper than 1 mm. Older recordings lack it and are refused. **"0 violations" from before 23 December 06:00 UTC proves nothing.** Exit codes of every check: 0 clean, 1 found something, **3 NOT CHECKED** (broke off, file or shot missing); any other code (137 memory, 124, 97) also means not checked (`filmspec.checked`, `tools/verdict.sh`).
 - **Found by it:** in `unfold` and `getup` the front and rear arm go through each other for 0.07 s (c6rc3 and older; 14 mm deep): control changes unfold with c6, getup with c7. In the picture only, cured: the mast's pinion did not turn (`Actors.pinion`); the four screws of the rear tip's second wheel turned with the first one and swept 6.5 mm through its plates (`robot_materials.two_wheels`; cause: robot.glb has the screws of both in one node).
 - **Checked again** with c6rc3 on J6: end, push, ramp 0 violations; home NOT (arms). Everything is run again with c6 and the frozen CAD; no more checks on c6rc3.
