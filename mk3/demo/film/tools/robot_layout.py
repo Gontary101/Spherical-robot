@@ -159,6 +159,9 @@ class Box:
         c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][k % 4]; return Box([(n, c * x - s * y, s * x + c * y, (q + k) % 4) for n, x, y, q in self.at], *((self.w, self.h) if k % 2 == 0 else (self.h, self.w)))
 
 
+def flat(b): return [x for y in b for x in (flat(y) if isinstance(y, (list, tuple)) else [y])]
+
+
 class Desk:
     """Sets the pieces like type: rows and columns of boxes."""
     def __init__(self, I): self.I, self.left, self.back = I, dict.fromkeys(I), False      # back: right to left, for the half that is the mirror image
@@ -172,11 +175,11 @@ class Desk:
 
     def row(self, *b, gap=GAP, w=None, foot=False, down=False):
         """Side by side; w: spread to this width. foot: on one line instead of centred."""
-        b = [x for y in b for x in (y if isinstance(y, list) else [y]) if x.w][::-1 if self.back and not down else 1]; W = sum(x.w for x in b); g = gap if w is None or len(b) < 2 else (w - W) / (len(b) - 1); h = max((x.h for x in b), default=0); x0 = -(W + g * (len(b) - 1)) / 2; o = []
+        b = [x for x in flat(b) if x.w][::-1 if self.back and not down else 1]; W = sum(x.w for x in b); g = gap if w is None or len(b) < 2 else (w - W) / (len(b) - 1); h = max((x.h for x in b), default=0); x0 = -(W + g * (len(b) - 1)) / 2; o = []
         for x in b: o += x.moved(x0 + x.w / 2, (x.h - h) / 2 if foot else 0); x0 += x.w + g
         return Box(o, max(W + g * (len(b) - 1), 0), h)
 
-    def col(self, *b, gap=GAP, h=None): return self.row(*[x.turned(1) for y in b for x in (y if isinstance(y, list) else [y])], gap=gap, w=h, down=True).turned(-1)      # from top to bottom
+    def col(self, *b, gap=GAP, h=None): return self.row(*[x.turned(1) for x in flat(b)], gap=gap, w=h, down=True).turned(-1)      # from top to bottom
 
     def grid(self, b, n, gap=GAP): return self.col([self.row(b[i:i + n], gap=gap) for i in range(0, len(b), n)], gap=gap)
 
@@ -229,7 +232,7 @@ def compose(I):
     arm, bay, big, star, pack = [], [], [], [], []
     for e, s in (("F", "L"), ("R", "R")):
         D.back = s == "R"; a = lambda *p, k=0: D.all(*[x.replace("*", e) for x in p], k=k); b = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k)
-        x = [D.col(a("arm_tube_*", "arm_tip_*")), a("arm_act_*", "arm_ring_*", "arm_hub_*"), D.col(a(r"skate_core_*\d", r"omni_plates_*\d"))]; t = half - sum(y.w + GAP for z in x for y in (z if isinstance(z, list) else [z])); arm.append(D.row(x, D.flow(a(r"arm_\w+_*\d?", r"(tip|skate|omni)_\w+_*\d?") + [D.screws(f"fasteners_arm_(arm|tip){e}.*", .9 * t)], t), w=half))
+        x = [D.col(a("arm_tube_*", "arm_tip_*")), a("arm_act_*", "arm_ring_*", "arm_hub_*"), D.col(a(r"skate_core_*\d", r"omni_plates_*\d"))]; t = half - sum(y.w + GAP for y in flat(x)); arm.append(D.row(x, D.flow(a(r"arm_\w+_*\d?", r"(tip|skate|omni)_\w+_*\d?") + [D.screws(f"fasteners_arm_(arm|tip){e}.*", .9 * t)], t), w=half))
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
         big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, -(I["star_" + s]["size"][1] - I["led_line_" + s]["size"][1]) / 2)}))
         c = D.grid(D.all(rf"cells_{s}#\d+"), 13, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
@@ -253,4 +256,6 @@ def draw(B, I, G, J, path, s=800):
 RGB = dict(rubber=(45, 45, 48), tyre=(40, 40, 42), nylon=(70, 72, 76), alu=(205, 207, 210), alu_dark=(60, 62, 66), steel=(170, 170, 172), brass=(200, 160, 80), cap=(40, 42, 46), motor=(50, 50, 54))
 
 if __name__ == "__main__":
-    I, G, J = items(); B, D = compose(I); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
+    import pickle; C = os.path.join(FS.ROBOT, "items.pkl")
+    if not os.path.exists(C): pickle.dump(items(), open(C, "wb"))
+    I, G, J = pickle.load(open(C, "rb")); B, D = compose(I); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
