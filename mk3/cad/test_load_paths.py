@@ -5,6 +5,7 @@ import unittest
 import numpy as np
 import body as B
 import scan_deck
+import probe_rim
 
 
 class LoadPaths(unittest.TestCase):
@@ -43,6 +44,15 @@ class LoadPaths(unittest.TestCase):
             self.assertEqual(j.info["engagement"], 7.)
             self.assertEqual(j.info["tapped_depth"], 7.)
         self.assertAlmostEqual(parts["deck"].shape.Volume(), 137759.73377, places=2)
+
+    def test_load_mapping(self):
+        old = [(252., 261., 1., .1), (262., 274., 1., .1), (280., 286., 2., .1)]
+        new = [(263., 273., 1., .1), (252., 260., 1., .1)]
+        raw = [[1., 2., 0.], [0., 0., 0.]]
+        np.testing.assert_equal(probe_rim.regrid(new, old, raw), [[2., 1.], [0., 0.]])
+        for bad in (new[1:], new + new, [(251., 275., 1., .1)]):
+            with self.assertRaises(ValueError):
+                probe_rim.regrid(bad, old, raw)
 
     def test_peak_matches_direct(self):
         rng = np.random.default_rng(591)
