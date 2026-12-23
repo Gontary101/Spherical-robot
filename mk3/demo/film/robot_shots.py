@@ -110,7 +110,8 @@ def stage(until, bare=False):
     if step is None: raise SystemExit(f"{until} is no step of sequence.json")
     if not bare: there |= step["parts"]
     late = set(); plan = os.path.join(BF.ROBOT, RB.OUT)           # cables that are laid after this step in the assembly are not there yet
-    if os.path.exists(plan): Q = json.load(open(plan)); t = (Q["units"].get(until) or Q["pieces"].get(until) or {}).get("t", 0); late = {n for n, x in Q["pieces"].items() if x.get("lay") and x["in"] == "robot" and x["t"] < t}
+    if not os.path.exists(plan): raise SystemExit(f"NOT CHECKED: {plan} is missing: which cables are laid after this step is not known (tools/robot_build.py makes it)")
+    Q = json.load(open(plan)); t = (Q["units"].get(until) or Q["pieces"].get(until) or {}).get("t", 0); late = {n for n, x in Q["pieces"].items() if x.get("lay") and x["in"] == "robot" and x["t"] < t}
     near = {}
     for a, b, *_ in J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
     for n, p in P.items():
