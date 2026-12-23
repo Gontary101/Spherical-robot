@@ -29,6 +29,9 @@ DRIFT = 0.008                     # m/s: 1 % of the distance at walking speed
 R_BALL, HALF_LEN, HALF_ARM = spec.R_SPHERE * 1e-3, 0.50, 0.07
 
 
+AROUND = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], bool)
+
+
 class ElevationMap:
     N = 960                       # 48 m; recentred when the robot gets near the rim
     HALF = 120                    # cells: half window updated per scan (6 m)
@@ -132,6 +135,10 @@ class ElevationMap:
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
         layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.thru, self.hb, self.ev)
         h, var, seen, hit, free, up, born, side, mx, my, mn, thru, hb, ev = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        # one deep cell in the middle of ground is no pit but a return from below it (dust, reflections); it would lower the reference for all round it
+        seen_ = np.where(np.isnan(h), np.inf, h)
+        lone = (h < ndi.minimum_filter(seen_, footprint=AROUND) - 0.05) & (ndi.uniform_filter(np.isfinite(seen_).astype(np.float32), 3) * 9 > 4.5)
+        h[lone], var[lone], ev[lone], hb[lone] = np.nan, 1.0, 0.0, 0
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -229,6 +236,7 @@ class ElevationMap:
         K = pv / (pv + r2)
         hh[cells[same]] = old[same] + (K * df)[same]
         vv[cells[same]] = np.maximum((1 - K) * pv, 0.5 * far[cells] ** 2)[same]
+        uu[cells[same]] = np.maximum(uu[cells[same]] - 0.25, 0.0)    # nothing but the ground this time
         rise = ~same & (new | (df > 0))
         uu[cells[rise]] += np.minimum(m[rise], 1.0)                  # a second scan, that is, and no ray through it in between
         first = rise & ((uu[cells] >= 2) | (new & ~ob & ~deep[cells]))

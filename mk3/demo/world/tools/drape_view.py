@@ -9,6 +9,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "cloud")]
 import drape  # noqa: E402
+drape.OUT = os.path.abspath(os.environ.get("DRAPE_VIEW", drape.OUT))
 
 VIEW = dict(scarf=((-1.7, 0.6, -0.1), (-0.05, 0, -0.42), 50), jacket=((-2.2, 0.9, 0.0), (-0.05, 0, -0.45), 50), bag=((-1.1, 0.55, 0.55), (0.0, 0, 0.19), 50), cover0=((5.5, -4.5, 2.2), (0, 0, 0.6), 35), cover1=((5.5, 4.5, 2.2), (0, 0, 0.6), 35))
 out, names = sys.argv[1], sys.argv[2:]
