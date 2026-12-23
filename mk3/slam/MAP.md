@@ -1,4 +1,4 @@
-# The map in pieces: interface between slam/ and autonomy/ (agreed with autonomy on 22 Dec; built on both sides: `mapper.py`, `new_map` and `learner` in autonomy/stack.py; not run together yet)
+# The map in pieces: interface between slam/ and autonomy/ (agreed with autonomy on 22 Dec; built on both sides: `mapper.py`, `new_map` and `learner` in autonomy/stack.py)
 
 Basis: the autonomy agent's proposal (cut at `Atlas.learn`, pieces of about 12 x 12 m with their own pose, grid drawn anew, rolling 48 m map never corrected).
 
@@ -28,15 +28,18 @@ autonomy's own closed cells of the last 5 s carried over, `jams` thrown away whe
 
 **Drops, edges and stairs never come from `prior`, only from the fresh rolling map. Where `prior` shows free ground and the rolling map a drop, the rolling map wins.**
 
-**Not sure.** After switching on in a known map: `sure` = False until found (reloc.py). Only then it may drive to see more: in `odom`, at most 0.4 m/s and 5 m, never towards ground that is not seen.
+**Not sure.** After switching on in a known map: `sure` = False until found (reloc.py). NOT BUILT, on autonomy's list: a search drive in `odom`, by the fresh rolling map only, at most 0.4 m/s, no edge, ramp or road, up to about 15 m, then stand and ask. Until then: **after being carried it stands and waits for a person; it does not search by itself** (slam needs about 10 m of driving before it can say anything).
 `sure` = False during a drive (the track was cut: `LIO.anew` has grown, slam calls `Mapper.gap(sound, far)` with what `anew` says; from then on `Mapper.sure` is False and `p2m()` is None until the pieces are joined): it stops, a new odometry begins, and it goes on only when `sure` is True again or a person says so.
 
-**The three states of `sure`** (asked for by the coordinator on 23 Dec)
+**The three states of `sure`** (asked for by the coordinator on 23 Dec; the numbers are `JOIN` and `MANY` in `slam.py`)
 - `False`: put down or carried and not found yet. As above: it stands.
-- `"provisional"`: joined to the old map by one loop only, which says the same as the odometry's guess across the cut. There is a `p2m`. The robot drives at most 0.5 m/s and crosses no edge and no ramp on purpose (they never come from the old
-  map anyway: it must have seen them itself). A cell closed in the old map STAYS closed, seen again or not (autonomy's reading, agreed). `prior["own"]` marks the cells seen since the cut; not used by autonomy so far. NOTE: the word counts as true in Python; ask `sure is True`.
-- `True`: a second look, only with what was seen after the joining, says the same (tuning drive 151: after 2 to 3.5 m more). If it says something else the joining is taken back: `sure` = False again, `p2m` = None, `number` counts up, and only three
-  loops can join it then. Tried with a joining put 1 m wrong on purpose: taken back after 3.2 m of way.
+- `"provisional"`: joined to the old map by three loops that agree and have together seen 10 m of ground, more than speak against it. There is a `p2m`. A goal may be driven to, at most 0.5 m/s, no edge and no ramp crossed on purpose, no stairs
+  (they never come from the old map anyway: it must have seen them itself). A cell closed in the old map STAYS closed, seen again or not (autonomy's reading, agreed). `prior["own"]` marks the cells seen since the cut; not used by autonomy so far.
+  NOTE: the word counts as true in Python; ask `sure is True`.
+  **A provisional map may be used to drive locally, never to announce "arrived" at a place of the old map** (agreed with autonomy on 23 Dec). It can be wrong by a whole street where houses are alike (README: 30 m), and it can be replaced by a better
+  one: then `number` counts up and the goal moves by as much. Autonomy 37b8935d does not keep this line yet (stack.py says "arrived" without asking `sure`); its next version stands and says "unsure" instead.
+- `True`: four loops that agree, their middles 25 m apart, each to a place that is there only once on all the ground known. Until then a joining gives way to one that has more loops for it: then `number` counts up and the map lies anew; if every joining loop is thrown out, `sure` = False again.
+  From provisional to sure it took 20 to 45 m more of driving over ground of the old map (8 tries, ordinary streets); standing or new ground brings nothing. Where many houses look alike it can stay provisional, or not found, for a long time. That is meant so.
 
 **Rules given by people** (`closed`: road beside its crossings; `stairs`; `roads`) live in the frame of the map they were drawn in. With a map made by the robot itself they must be drawn on that map once.
 

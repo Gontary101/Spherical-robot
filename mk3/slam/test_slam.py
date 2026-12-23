@@ -100,6 +100,63 @@ def test_loops():
     print(f"ok  the same place from the other direction: {100 * e:.1f} cm off; with a copy of the street in the map too: refused (lead {both['lead']:.2f})")
 
 
+def test_votes():
+    """Which loops count for and against each other when it is decided whether they are taken (slam.story, Slam._enough). No scans: a straight way with a keyframe every metre."""
+    import slam
+    at = lambda x, y=0.0: slam.turn(0) + np.pad([[x], [y]], ((0, 2), (3, 0)))  # noqa: E731
+
+    def robot(*gaps):                                              # 100 m, back over the same 100 m from `gaps` on; the odometry is right
+        S = slam.Slam()
+        x = [*range(101), *range(99, -1, -1)]
+        S.G.odo = S.G.T = [at(float(k)) for k in x]
+        S.way, S.G.gaps, S.X = [float(k) for k in range(len(x))], list(gaps), [None] * len(x)
+        return S
+
+    def loop(S, q, t, wrong=0.0):                                  # says that q stands where it truly stands seen from t, or `wrong` metres further on
+        return dict(q=q, t=t, wq=S.way[q], wt=S.way[t], seen=(S.way[q] - 2.0, S.way[q] + 2.0), D=np.linalg.inv(S.G.odo[t]) @ at(wrong) @ S.G.odo[q])
+    S = robot(60, 110)                                             # known map: keyframes 0 to 59; a piece of map of its own: 60 to 109; now: from 110 on
+    right, elsewhere = loop(S, 145, 55), loop(S, 135, 65, 12.0)    # one into the map, right; one into the other piece, wrong: nothing can be said about them together
+    assert slam.story(right, elsewhere, S.G) == 0 and slam.story(elsewhere, right, S.G) == 0
+    S.wait = [elsewhere, loop(S, 120, 80, 12.0), loop(S, 125, 75, 12.0)]
+    assert S._enough(right) == ([], False, [])                     # it counts as nothing: not as agreement
+    S.wait += [loop(S, 150, 50)]
+    assert not S._enough(loop(S, 155, 45))[1]                      # two right ones and three elsewhere are two
+    S.wait += [loop(S, 155, 45)]
+    m, enough, _ = S._enough(loop(S, 160, 40))
+    assert len(m) == 2 and enough                                  # and not against: three right ones over 10 m join in spite of the wrong ones elsewhere
+    S.G.loops = m + [loop(S, 160, 40)]
+    assert S.G.joined(0, 160) and not S.G.firm(0, 160)             # but provisionally
+    S.G.loops += [loop(S, 175, 25)]
+    assert S.G.firm(0, 160)                                        # four over 25 m: sure
+    two = [loop(S, 145 + 10 * k, 55 - 10 * k) | dict(lone=False) for k in range(5)]
+    S.G.loops = two
+    assert S.G.joined(0, 160) and not S.G.firm(0, 160)             # five, but to places of which there are more: they never make it sure
+    S.wait = [loop(S, 160 + 5 * k, 40 - 5 * k, 30.0) | dict(lone=False) for k in range(2)]
+    assert not S._enough(loop(S, 170, 30, 30.0) | dict(lone=False))[2] and S._enough(loop(S, 170, 30, 30.0)) == (S.wait, True, two)      # they give way to three with one that is there only once
+    S.G.gaps, few = [40, 100], [loop(S, 60, 20)]                     # a piece of 60 keyframes between two cuts, held by one loop
+    S.G.loops = few + [loop(S, q, 200 - q) for q in (110, 118, 126, 138)]
+    assert S.G.joined(0, 150) and S.G.firm(50, 150) and not S.G.firm(0, 150)
+    S.G.loops += [loop(S, q, 200 - q) for q in (165, 170, 175)]    # the last piece is firm with the middle one, so what leads from either of them to the first counts together
+    assert S.G.firm(0, 150) and S.G.firm(0, 50)
+    S.G.gaps = [100]
+    S.G.loops, S.wait = [], S.wait + [loop(S, 158, 42, 12.0), loop(S, 159, 41, 12.0)]
+    assert not S._enough(loop(S, 160, 40))[1]                      # two that contradict in the same piece of map do count against
+    S.wait = [loop(S, 172 + k, 28 - k) for k in range(5)]
+    assert not S._enough(loop(S, 177, 23))[1]                      # six right ones, but from 5 m of way only: they all look at the same thing
+    S.G.loops = [loop(S, 130 + 5 * k, 70 - 5 * k, 12.0) for k in range(3, 6)]
+    S.wait = [loop(S, 160 + 5 * k, 40 - 5 * k) for k in range(3)]
+    S.G.T = S.G.odo[:110] + [at(12.0) @ q for q in S.G.odo[110:]]  # where the wrong ones have laid it
+    assert S._enough(loop(S, 175, 25)) == (S.wait, True, S.G.loops)      # a provisional joining gives way to one that has more for it
+    S = robot()                                                    # nothing cut, 12 m wrong: identical houses
+    S.wait = [loop(S, 170, 30, 12.0)]
+    assert not S._enough(loop(S, 175, 25, 12.0))[1]
+    S.wait = [loop(S, 170, 30, 0.8)]
+    assert S._enough(loop(S, 175, 25, 0.8))[1]                     # the odometry can be off so far: two are enough
+    S.wait = [loop(S, 150 + 5 * k, 50 - 5 * k, 12.0) for k in range(5)]
+    assert S._enough(loop(S, 176, 24, 12.0))[1]                    # the odometry was that far off after all: many say so
+    print("ok  loops that cannot be compared count neither for nor against; what the odometry speaks against needs four over 25 m")
+
+
 def test_faces():
     import faces
     import small_gicp
@@ -128,6 +185,7 @@ if __name__ == "__main__":
     test_faces()
     test_propagate()
     test_loops()
+    test_votes()
     if len(sys.argv) > 1:
         test_late(sys.argv[1])
         test_blind(sys.argv[1])

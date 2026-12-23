@@ -75,19 +75,24 @@ def propagate(I, t, p, v, R, ba, bg, g, P, q, at):
     return t, p, v, R, P, T, X, Q
 
 
-@nb.njit(cache=True)
+@nb.njit(cache=True, parallel=True)
 def deskew(x, s, T, X, Q, p, R):
     """Points x (IMU-centred, body axes) at times s, put into the frame of pose (p, R)."""
-    y = np.empty_like(x)
-    n = len(T)
-    W = np.empty((n - 1, 3))
-    for k in range(n - 1):
-        W[k] = log3(Q[k].T @ Q[k + 1])
-    for i in range(len(x)):
+    y, n = np.empty_like(x), len(T)
+    W, S, A, B = np.empty((n - 1, 3)), np.empty(n - 1), np.empty((n - 1, 3, 3)), np.empty((n - 1, 2, 3))
+    for k in range(n - 1):                                         # between two stamps: a turn about one axis and a straight way
+        w = log3(Q[k].T @ Q[k + 1])
+        S[k] = math.sqrt(w[0] ** 2 + w[1] ** 2 + w[2] ** 2)
+        W[k], A[k], B[k, 0], B[k, 1] = w / max(S[k], 1e-12), R.T @ Q[k], R.T @ (X[k] - p), R.T @ (X[k + 1] - X[k])
+    for i in nb.prange(len(x)):
         k = min(max(np.searchsorted(T, s[i]) - 1, 0), n - 2)
         u = (s[i] - T[k]) / (T[k + 1] - T[k])
-        z = Q[k] @ (exp3(W[k] * u) @ x[i]) + X[k] + u * (X[k + 1] - X[k])
-        y[i] = R.T @ (z - p)
+        a, b, c, x0, x1, x2 = W[k, 0], W[k, 1], W[k, 2], x[i, 0], x[i, 1], x[i, 2]
+        g, h = math.sin(S[k] * u), 1 - math.cos(S[k] * u)
+        c0, c1, c2 = b * x2 - c * x1, c * x0 - a * x2, a * x1 - b * x0
+        v0, v1, v2 = x0 + g * c0 + h * (b * c2 - c * c1), x1 + g * c1 + h * (c * c0 - a * c2), x2 + g * c2 + h * (a * c1 - b * c0)
+        for j in range(3):
+            y[i, j] = A[k, j, 0] * v0 + A[k, j, 1] * v1 + A[k, j, 2] * v2 + B[k, 0, j] + u * B[k, 1, j]
     return y
 
 
@@ -118,8 +123,7 @@ class LIO:
     def _insert(self, c, T):
         """The map holds the last `span` to 2 * `span` metres of way and no more: every scan goes into two maps, and when the younger one has `span` metres in it, it takes over. Kept longer, the
         first map of a place comes back into sight after a round with the drift of the round in it, and pulls the pose over by 0.1 to 0.2 m within a second or two (measured)."""
-        self.map.insert(c, T)
-        self.next.insert(c, T)
+        faces.insert((self.map, self.next), c, T)
         if self.key is not None:
             self.gone += np.linalg.norm(self.p - self.key[0])
         if self.gone > self.o["span"]:
@@ -161,7 +165,8 @@ class LIO:
         return -self.R.T @ self.g / G
 
     def sure(self):
-        """1 sigma of the place, level, along the direction known worst (m), by the filter's own reckoning."""
+        """1 sigma of the place, level, along the direction known worst (m), by the filter's own reckoning. NOT how far the pose is off: the map it is held against rolls along with the robot. Its 95 % radius stays at 2 cm
+        and covers the true drift in 9 to 10 % of all pieces of 100 m (9 drives). For that take slam.LIKELY. Good only for this: does the scene hold the pose at the moment, or not?"""
         return math.sqrt(max(np.linalg.eigvalsh(self.P[:2, :2])[-1], 0.0))
 
     def lost(self):
@@ -170,7 +175,8 @@ class LIO:
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
-        than 0.8 m (0.5 m if meanwhile a tenth of a scan has not fitted) or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.54 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down
+        than 0.8 m (0.5 m if meanwhile a tenth of a scan has not fitted) or 10 deg away from IMU and wheels within a second (only what the scan itself fixes to 5 cm counts in full: along a smooth street front it wanders;
+        ordinary drives: at most 0.47 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down
         without driving (`_lifted`). All that needs nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`.
         Kept in `anew`: time, why, the last moment when everything was sound, and how far (m) it can have got since then at most."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
@@ -216,6 +222,7 @@ class LIO:
         """One scan (points in the body frame as the mounting is believed, their times; or None) and the IMU rows since the last one. W: angles of the main
         wheels since the last scan (time, left, right). Returns the pose at self.t (the last IMU stamp)."""
         self.levelled = None
+        nb.set_num_threads(min(max(self.o["threads"], 1), nb.config.NUMBA_NUM_THREADS))
         if self.t is None:
             self._start(I)
         p0 = self.p
@@ -241,10 +248,10 @@ class LIO:
             T1 = self._T() @ self._turn
             self.pulls = [q for q in self.pulls if q[0] > self.t - 1.0]
             self.share.append(m.num_inliers / max(c.size(), 1))    # of the last second
-            self.pull = np.linalg.norm(sum((np.array(q[1:]) for q in self.pulls), np.zeros((2, 3))), axis=1)
+            *self.pull, tug = np.linalg.norm(sum((np.array(q[1:]) for q in self.pulls), np.zeros((3, 3))), axis=1)
             if self.bad >= 10:                                     # it does not come back to the old map: driven on without sight, or carried with its eyes shut
                 self.cut("no scan fits")
-            elif self._calm() and (self.pull[0] > (0.8 if min(self.share) > 0.9 else 0.5) or self.pull[1] > math.radians(10)):
+            elif self._calm() and (tug > (0.8 if min(self.share) > 0.9 else 0.5) or self.pull[1] > math.radians(10)):
                 self.cut("scans pull it away")
             self._lifted(I, p0)
             if ok and self.bad == 0 and self.key is not None and not self.air and not self.up_ and self.pull[0] < 0.3 and self.pull[1] < 0.1 and self.t - max([-math.inf] + [q[0] for q in self.anew[-1:]]) > 3.0:
@@ -344,7 +351,7 @@ class LIO:
         J[:3, 18:21], J[3:, 18:21] = np.eye(3), skew(self.l)
         if share < 0.3 or z @ np.linalg.solve(J @ self.P @ J.T + S + np.diag([1e-4] * 3 + [1e-3] * 3), z) > 60:
             return False
-        self.pulls.append((self.t, self.R @ z[3:], z[:3]))
+        self.pulls.append((self.t, self.R @ z[3:], z[:3], self.R @ np.linalg.solve(np.eye(3) + S[3:, 3:] / 0.05 ** 2, z[3:])))
         E = self._correct(z, J, S)
         self._turn[:3, :3], self._turn[:3, 3] = E, self.l - E @ self.l      # this scan was de-skewed with the mounting as believed before
         return True

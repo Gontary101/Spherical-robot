@@ -2,11 +2,11 @@
 The pieces come one after the other as on the robot. For each new one: where in the older map does it fit (loops.fit), confirmed by registration (loops.register), then
   1. it must fit well by itself (SCORE, SHARE, AGAINST),
   2. no other place within reach may fit nearly as well (LEAD),
-  3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved.
-Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that tell the same story, JOIN - 1 more than tell another one,
-after at least one whole piece (10 m) of way. If it is known how far it can have got at most since the last sound moment (LIO.anew: 2 m/s times the time), only places within that reach count, and after a short
-lift (reach up to NEAR) 4 m of way are enough: a street that looks alike elsewhere is then out of the question. And one loop is enough if it says what the odometry had guessed across the cut (GUESS): with the LiDAR
-open it often did not lose its way in the hands at all, but by itself it cannot know that. The guess is not used to search: only the best of all places within reach is held against it, or it would find what it wants to find.
+  3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved. That is enough only where the odometry can be off so far in earnest (LIKELY), and only there it looks.
+     If nothing has fitted for LOST m on ground that it should know, it looks further away (REACH), but what it finds there needs MANY loops that agree, more than contradict it.
+Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that agree, which is provisional (Graph.firm says no) until there are MANY. If it is known how far it can have got at most since the last
+sound moment (LIO.anew: 2 m/s times the time), only places within that reach count. What the odometry had guessed across the cut
+is not used at all: a robot carried by one house further in a street of identical houses would find its wrong guess confirmed.
 Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
 Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
 carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none; bound = 0: does not use how far it can have got."""
@@ -22,10 +22,13 @@ SCORE, SHARE, AGAINST, LEAD, RIVALS, APART = 0.70, 0.70, 0.12, 0.10, 6, 12.0    
 CROSS = 0.78                                                       # instead of SCORE when it looks across a cut, without knowing the direction (tuning: 146 of 153 right ones stay, the 8 wrong ones go)
 OLD = 25.0                                                         # m of way that must lie between
 LATE = 1.0                                                         # s: keyframes are handed over so much later, because a jump is noticed only after some scans; what came in between is thrown away
-JOIN = 3                                                           # loops that must agree before two sides of a cut are joined
-GUESS = 0.3, 0.01, 3.0, 0.3                                        # m + share of the way, deg + deg per root metre
-NEAR = 8.0                                                         # m
-REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
+JOIN = 3, 9.5                                                      # so many loops must agree, and their pieces must have seen so many metres of ground, before two sides of a cut are joined: provisional
+MANY = 4, 25.0                                                     # and so many, their middles so far apart, before that is sure, or before a loop is taken that the odometry speaks against:
+                                                                   # ground never seen may look like known ground further on, and then no better place speaks against it (identical houses, version 2: 4 of 36 drives, two loops, 12 m wrong)
+LIKELY = (1.0, 0.01, 4.0, 0.3)                                     # m + share of the way, deg + deg per root metre: looked for only so far from where the odometry says. Measured on 9 known drives with version 2, most in 5549 pieces of
+                                                                   # 100 m: 0.75 m, 0.71 deg; in 3387 of 200 m: 0.67 m, 0.95 deg. So 2.6 times the worst ever seen. The filter's own sigma is no measure: it stays at 1 cm, because its map rolls along
+REACH = (1.5, 0.05, 10.0, 0.8)                                     # as far as that only when nothing has fitted for LOST m although the odometry says that it is on known ground; then MANY loops are needed
+LOST = 25.0
 
 
 def heading(T):
@@ -97,6 +100,21 @@ class Graph:
             have |= more
         return part(b) in have
 
+    def firm(self, a, b):
+        """Is that sure? Between two pieces of map lead MANY loops, over so many metres. Pieces held together like that count as one from then on: what leads to either of them then speaks for both, because loops that
+        contradict each other cannot both stay in the balance. A loop to a place of which there are more says nothing here (Slam._lone)."""
+        of, L_ = list(range(len(self.gaps) + 1)), [(self.part(g["t"]), self.part(g["q"]), g["wq"]) for g in self.loops if g.get("lone", True)]
+        while of[self.part(a)] != of[self.part(b)]:
+            ways = {}
+            for x, y, w in L_:
+                if of[x] != of[y]:
+                    ways.setdefault((min(of[x], of[y]), max(of[x], of[y])), []).append(w)
+            one = next((k for k, w in ways.items() if len(w) >= MANY[0] and max(w) - min(w) >= MANY[1]), None)
+            if one is None:
+                return False
+            of = [one[0] if c == one[1] else c for c in of]
+        return True
+
     def close(self, new):
         """Takes loops in and balances; loops that then do not sit in their place are thrown out, worst first. Returns those that stayed out."""
         for lp in new:                                             # the first one across a gap: what lies behind the gap is laid there as a whole, for the balancing would not find that by itself
@@ -118,13 +136,24 @@ class Graph:
         return out
 
 
-def same_story(a, b, G):
-    """Do two loops agree? The way round over both of them and the odometry between must close. Only neighbours can say so: over a long way the odometry would forgive too much."""
+def within(E, w, law):
+    return np.linalg.norm(E[:3, 3]) < law[0] + law[1] * w and abs(heading(E)) < math.radians(law[2] + law[3] * math.sqrt(max(w, 0.0)))
+
+
+def story(a, b, G):
+    """Do two loops agree? The way round over both of them and the odometry between must close. 1: yes. Only neighbours can say so: over a long way the odometry would forgive too much.
+    -1: they contradict each other. 0: neither, because they are too far apart or lead to different pieces of map. That counts for nothing, not against and not for."""
     w = abs(a["wq"] - b["wq"]) + abs(a["wt"] - b["wt"])
-    if w > 60 or G.part(a["q"]) != G.part(b["q"]) or G.part(a["t"]) != G.part(b["t"]):
-        return False
+    if G.part(a["q"]) != G.part(b["q"]) or G.part(a["t"]) != G.part(b["t"]):
+        return 0
     E = a["D"] @ L.inv(G.odo[a["q"]]) @ G.odo[b["q"]] @ L.inv(b["D"]) @ L.inv(G.odo[b["t"]]) @ G.odo[a["t"]]
-    return np.linalg.norm(E[:3, 3]) < 0.15 + 0.03 * w and abs(heading(E)) < math.radians(2 + 0.6 * math.sqrt(w))
+    if w > 60:
+        return 0 if within(E, w, REACH) else -1
+    return 1 if within(E, w, (0.15, 0.03, 2.0, 0.6)) else -1
+
+
+def same_story(a, b, G):
+    return story(a, b, G) > 0
 
 
 def look(q, old, place, reach, can=lambda t, A: True):
@@ -160,7 +189,7 @@ def look(q, old, place, reach, can=lambda t, A: True):
 
 def loop(q, t, m, lead):
     s, share, against = m[2], m[3], m[5] / max(m[4], 1)
-    return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=np.linalg.norm(m[0][:2, 3]) < APART and s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
+    return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, seen=q.seen, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=np.linalg.norm(m[0][:2, 3]) < APART and s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
 
 
 class Slam:
@@ -169,7 +198,7 @@ class Slam:
     def __init__(self, loops=True):
         self.taken = []
         self.G, self.X, self.way, self.P, self.wait, self.log, self.events, self.loops, self.next, self.first = Graph(), [], [], [], [], [], [], loops, L.PIECE / 2, 0
-        self.early, self.reach = [], {}
+        self.early, self.reach, self.fits = [], {}, 0.0            # fits: way at which something has last fitted, or it was on ground it did not know
 
     def gap(self, sound=None, far=math.inf):
         """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 1.5, 3, 4.5, 6 and 8 m of way, and first of all it
@@ -185,7 +214,7 @@ class Slam:
 
     def _piece(self, k, m):
         q = L.Piece([self.G.odo[i] for i in k], [self.X[i] for i in k], m, float(self.way[k[m]]))
-        q.key = int(k[m])
+        q.key, q.seen = int(k[m]), (float(self.way[k[0]]), float(self.way[k[-1]]))
         return q
 
     def add(self, T, x):
@@ -206,81 +235,86 @@ class Slam:
             self.next += L.STEP
         return moved
 
-    def _witness(self, q, lp):
-        """Across a cut: is there one loop at the place found (lp) that says what IMU, wheels and scans had guessed across the cut? G.T goes on with that guess, which knows nothing of any loop. Tried with lp itself and with
-        the three last pieces before the cut that lie there, because the guess is good for a short way only. If it says the same within half as much, a smaller share is enough: a piece that drives on into new ground
-        shares little with the old one."""
-        G = self.G
-        if G.part(q.key) not in self.reach:                        # switched off, or put down somewhere: there is no guess
-            return None
-        at = next(t for t in self.P if t.key == lp["t"])
-        A = L.flat(G.T[at.key]) @ at.B @ lp["D"] @ L.inv(q.B)
-        for t in [at] + [t for t in self.P if t is not at and q.at - t.at < 30 and not G.joined(t.key, q.key) and np.linalg.norm((G.T[t.key] - A)[:2, 3]) < 9][:-4:-1]:
-            x = lp
-            if t is not at:
-                M = L.inv(L.flat(G.T[t.key])) @ A
-                m = L.register(q, t, M[0, 3], M[1, 3], heading(M))
-                if m is None:
-                    continue
-                x = loop(q, t, m, lp["lead"])
-            w = abs(x["wq"] - x["wt"])
-            E = L.inv(G.T[x["t"]]) @ G.T[x["q"]] @ L.inv(x["D"])
-            far = max(np.linalg.norm(E[:3, 3]) / (GUESS[0] + GUESS[1] * w), abs(heading(E)) / math.radians(GUESS[2] + GUESS[3] * math.sqrt(w)))
-            if w < 60 and x["s"] > CROSS and x["against"] < AGAINST and x["lead"] > LEAD and (x["share"] > SHARE and far < 1 or x["share"] > 0.6 and far < 0.5):
-                return x
-        return None
+    def _enough(self, lp):
+        """Loops that wait and tell the same story as lp; whether it may be taken with them; and loops that have to go for it. Two are enough while the odometry agrees. Where it does not, MANY are needed; across a cut, where it
+        says nothing, JOIN: always more than contradict. A joining that is not firm yet gives way to one that has more for it: first more loops to places that are there only once, then more loops."""
+        G, said = self.G, [story(lp, w, self.G) for w in self.wait]
+        mates, against = [w for w, k in zip(self.wait, said) if k > 0], sum(k < 0 for k in said)
+        votes = lambda a: len(a) - against >= MANY[0] - 1 and lp["wq"] - min(g["wq"] for g in a) >= MANY[1]  # noqa: E731
+        join = len(mates) - against >= JOIN[0] - 1 and max(g["seen"][1] for g in mates + [lp]) - min(g["seen"][0] for g in mates + [lp]) >= JOIN[1]
+        if not G.joined(lp["t"], lp["q"]):
+            return mates, join, []
+        agree = mates + [g for g in G.loops[-6:] if story(lp, g, G) > 0]
+        if agree and within(L.inv(G.T[lp["t"]]) @ G.T[lp["q"]] @ L.inv(lp["D"]), lp["wq"] - lp["wt"], LIKELY):
+            return mates, True, []
+        old = [g for g in G.loops if {G.part(g["t"]), G.part(g["q"])} == {G.part(lp["t"]), G.part(lp["q"])}] if G.part(lp["t"]) != G.part(lp["q"]) and not G.firm(lp["t"], lp["q"]) else []
+        much = lambda a: (sum(g.get("lone", True) for g in a), len(a))  # noqa: E731
+        if join and old and much(mates + [lp]) > much(old) and all(story(lp, g, G) < 0 for g in old):
+            return mates, True, old
+        return mates, bool(agree and votes(agree)), []
+
+    def _lone(self, q, lp):
+        """Is there only one such place on all the ground known, before and after the cut? In a town of equal houses the next street looks as this one does; if the right one has not been seen before, no better place speaks
+        against the wrong one (measured: 4 of 4 such joinings became sure, 30 m wrong). Such loops may join provisionally, but never make it sure."""
+        G, here = self.G, {}
+        for t in self.P:
+            if G.joined(t.key, lp["t"]) and G.part(t.key) != G.part(q.key):
+                here[t.key] = L.flat(G.T[lp["t"]] @ lp["D"])
+            elif G.joined(t.key, q.key):
+                here[t.key] = L.flat(G.T[q.key])
+        far = lambda t, A: np.linalg.norm((A - here[t.key])[:2, 3]) > 1.0 or abs(wrap(heading(A) - heading(here[t.key]))) > math.radians(15)  # noqa: E731
+        x = look(q, [t for t in self.P if t is not q and t.key in here], lambda t: L.flat(G.T[t.key]), lambda t: None, far)
+        return x is None or x["s"] * x["share"] < lp["s"] * lp["share"] - LEAD
 
     def seek(self, q):
         G = self.G
+        here = G.T[q.key][:2, 3]
+        known = any(q.at - t.at > OLD and G.joined(t.key, q.key) and np.linalg.norm(G.T[t.key][:2, 3] - here) < 5.0 for t in self.P if t is not q)
+        self.fits = self.fits if known else max(self.fits, q.at)
+        law = REACH if q.at - self.fits > LOST else LIKELY
 
         def reach(t):
-            if not G.joined(t.key, q.key):
+            if not G.firm(t.key, q.key):                           # also while it is only provisional: otherwise nothing would ever speak against a wrong joining
                 return None
             D, w = L.inv(L.flat(G.T[t.key])) @ L.flat(G.T[q.key]), q.at - t.at
-            r = REACH[0] + REACH[1] * w
+            r = law[0] + law[1] * w
             if np.linalg.norm(D[:2, 3]) > r + 9.0:                 # they would hardly overlap
                 return False
-            return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
-        lp, one, can, (ref, far) = None, None, lambda t, A: True, self.reach.get(G.part(q.key), (None, math.inf))
+            return D[0, 3], D[1, 3], heading(D), r, math.radians(law[2] + law[3] * math.sqrt(w))
+        lp, can, (ref, far) = None, lambda t, A: True, self.reach.get(G.part(q.key), (None, math.inf))
         if ref is not None and not G.joined(ref, q.key):           # first where it can be at all
             at, D = G.T[ref][:2, 3], L.inv(L.flat(G.T[q.key])) @ G.T[G.gaps[G.part(q.key) - 1]]
             r = far + np.linalg.norm(D[:2, 3]) + L.HALF
             can = lambda t, A: not G.joined(ref, t.key) or np.linalg.norm((A @ D)[:2, 3] - at) < far  # noqa: E731
             lp = look(q, [t for t in self.P if t is not q and G.joined(ref, t.key) and np.linalg.norm(G.T[t.key][:2, 3] - at) < r], lambda t: L.flat(G.T[t.key]), lambda t: None, can)
-            one = lp and self._witness(q, lp)
-            if lp is not None and not one and not (lp["ok"] and lp["s"] > CROSS):
+            if lp is not None and not (lp["ok"] and lp["s"] > CROSS):
                 lp["ok"] = False
                 self.log.append(lp)
                 lp = None
         lp = lp or look(q, [t for t in self.P if t is not q and q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach, can)
+        if lp is not None and not G.firm(lp["t"], lp["q"]):
+            lp["ok"] = bool(lp["ok"] and lp["s"] > CROSS)
+            lp["lone"] = lp["ok"] and self._lone(q, lp)
         q.rot, q.hrot = {}, None                                   # large, and not needed again
         if lp is None:
             return False
-        if not G.joined(lp["t"], lp["q"]):
-            one = one or self._witness(q, lp)
-            lp = one or lp
-            lp["ok"] = bool(one or lp["ok"] and lp["s"] > CROSS)
         self.log.append(lp)
         if not lp["ok"]:
             return False
-        mates = [w for w in self.wait if same_story(lp, w, G)]
-        if G.joined(lp["t"], lp["q"]):
-            enough = mates or any(same_story(lp, g, G) for g in G.loops[-6:])
-        else:                                                      # across a cut
-            rest = [w for w in self.wait if w not in mates and G.part(w["q"]) == G.part(lp["q"]) and not G.joined(w["t"], w["q"])]
-            near = ref is not None and far <= NEAR and G.joined(ref, lp["t"])
-            enough = one or len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= (4.0 if near else L.PIECE - 0.5)
+        mates, enough, old = self._enough(lp)
         if not enough:
             self.wait.append(lp)
             return False
-        before = G.T[-1].copy()
+        before, was = G.T[-1].copy(), np.array(G.T)
+        G.loops = [g for g in G.loops if not any(g is x for x in old)]
         self.taken += mates + [lp]
+        self.fits = q.at
         thrown = G.close(mates + [lp])
         self.wait = [w for w in self.wait if w not in mates]
         self.events.append((len(self.X) - 1, float(np.linalg.norm(G.T[-1][:3, 3] - before[:3, 3])), len(thrown)))
         print(f"way {self.way[-1]:6.1f} m: loop to way {lp['wt']:6.1f} (score {lp['s']:.2f}, share {lp['share']:.2f}, against {lp['against']:.2f}, lead {lp['lead']:.2f}), {len(G.loops)} loops, "
               f"robot moved {self.events[-1][1]:.2f} m, thrown out {len(thrown)}", flush=True)
-        return True
+        return bool(np.abs(np.array(G.T) - was).max() > 1e-4)      # nothing has moved (all thrown out again): nobody needs a new map
 
 
 def main():
@@ -309,16 +343,17 @@ def main():
         j = int(np.searchsorted(t, s, "right")) - 1 if np.isfinite(s) else -1
         if i not in bound or r > bound[i][1]:                      # several cuts before the next keyframe: the longest reach
             bound[i] = (j, r) if j >= 0 else (None, math.inf)
-    S, live, sure = Slam(o.get("loops", 1)), [], []
+    S, live, sure, firm = Slam(o.get("loops", 1)), [], [], []
     for i in range(len(T)):
         if i in gaps:
             S.gap(*bound.get(i, (None, math.inf)))
         S.add(T[i], X[i])
         live.append(S.G.T[-1])                                     # the pose the robot had at that time
-        sure.append(S.G.joined(0, i))                              # and whether it knew where it is
+        sure.append(S.G.joined(0, i))                              # and whether it knew where it is, provisionally
+        firm.append(S.G.firm(0, i))                                # and for sure
     f = lambda q: np.array([[x[c] for c in ("t", "q", "s", "share", "against", "lead", "ok")] for x in q]).reshape(-1, 7)  # noqa: E731
     d = lambda q: np.array([x["D"] for x in q]).reshape(-1, 4, 4)  # noqa: E731
-    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), sure=sure, gaps=sorted(gaps), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), taken=f(S.taken), taken_D=d(S.taken), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
+    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), sure=sure, firm=firm, gaps=sorted(gaps), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), taken=f(S.taken), taken_D=d(S.taken), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
                         log_D=d(S.log), events=np.array(S.events).reshape(-1, 3))
 
 

@@ -56,6 +56,7 @@ class Piece:
     def __init__(self, T, X, mid, at):
         """T: poses of the keyframes, X: their points (body frame), mid: which of them carries the piece, at: way driven until there (m)."""
         self.mid, self.at, A = mid, at, inv(flat(T[mid]))
+        self.seen = at, at                                         # way driven at its first and last keyframe (slam.py sets it)
         self.B = A @ T[mid]                                        # the middle keyframe in the piece
         V, F, P = np.zeros((N, N), np.int32), np.zeros((N, N), np.int32), []
         for t, x in zip(T, X):

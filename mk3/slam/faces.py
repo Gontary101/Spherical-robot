@@ -75,11 +75,15 @@ def _grow(keys, V):
     return k, W
 
 
+PARTS = 16                                                         # the points are gone through in so many parts, summed up in their order: the result does not depend on the number of threads
+
+
 @nb.njit(cache=True)
-def _match(keys, V, P, C, D, R, t, size, far, faces, q, M):
-    """For every point the mean it belongs to (q) and the weight matrix (M). Returns which have one."""
-    ok, o = np.zeros(len(P), np.bool_), np.zeros(3)
-    for n in range(len(P)):
+def _match(keys, V, P, C, D, R, t, size, far, faces, q, M, ok, a0, a1):
+    """For the points a0 to a1 the mean each belongs to (q) and the weight matrix (M: 00, 01, 02, 11, 12, 22); ok: has one."""
+    o = np.zeros(3)
+    for n in range(a0, a1):
+        ok[n] = False
         p = _mul(R, P[n], t)
         i = _find(keys, _key(p[0], p[1], p[2], size))
         if keys[i] == -1:
@@ -105,22 +109,80 @@ def _match(keys, V, P, C, D, R, t, size, far, faces, q, M):
         a, b, c, e, g_, h = B[0] + v[f + 4] * w, B[1] + v[f + 5] * w, B[2] + v[f + 6] * w, B[3] + v[f + 7] * w, B[4] + v[f + 8] * w, B[5] + v[f + 9] * w
         A0, A1, A2 = e * h - g_ * g_, c * g_ - b * h, b * g_ - c * e
         u = 1.0 / (a * A0 + b * A1 + c * A2)
-        M[n, 0, 0], M[n, 0, 1], M[n, 0, 2] = A0 * u, A1 * u, A2 * u
-        M[n, 1, 0], M[n, 1, 1], M[n, 1, 2] = A1 * u, (a * h - c * c) * u, (b * c - a * g_) * u
-        M[n, 2, 0], M[n, 2, 1], M[n, 2, 2] = A2 * u, (b * c - a * g_) * u, (a * e - b * b) * u
+        M[n, 0], M[n, 1], M[n, 2], M[n, 3], M[n, 4], M[n, 5] = A0 * u, A1 * u, A2 * u, (a * h - c * c) * u, (b * c - a * g_) * u, (a * e - b * b) * u
         ok[n] = True
-    return ok
 
 
 @nb.njit(cache=True)
+def _sums(P, q, M, ok, R, t, a0, a1, S):
+    """Normal equations over the points a0 to a1: S[0] how many, 1 to 6 the vector, 7 to 27 the lower half of the matrix. Movement on the right: J = [R [p]x, -R], so all is done in the body, with N = R^T M R."""
+    for n in range(a0, a1):
+        if not ok[n]:
+            continue
+        x, y, z = P[n, 0], P[n, 1], P[n, 2]
+        p, m = _mul(R, P[n], t), M[n]
+        dx, dy, dz = q[n, 0] - p[0], q[n, 1] - p[1], q[n, 2] - p[2]
+        W = _back(R, m)
+        e0, e1, e2 = R[0, 0] * dx + R[1, 0] * dy + R[2, 0] * dz, R[0, 1] * dx + R[1, 1] * dy + R[2, 1] * dz, R[0, 2] * dx + R[1, 2] * dy + R[2, 2] * dz
+        g0, g1, g2 = W[0] * e0 + W[1] * e1 + W[2] * e2, W[1] * e0 + W[3] * e1 + W[4] * e2, W[2] * e0 + W[4] * e1 + W[5] * e2
+        S[0] += 1
+        S[1] += -(y * g2 - z * g1)                                 # K^T g = -p x g, and K = [p]x
+        S[2] += -(z * g0 - x * g2)
+        S[3] += -(x * g1 - y * g0)
+        S[4] -= g0
+        S[5] -= g1
+        S[6] -= g2
+        # N K, columns 0 to 2: K = [[0, -z, y], [z, 0, -x], [-y, x, 0]]
+        a00, a01, a02 = W[1] * z - W[2] * y, -W[0] * z + W[2] * x, W[0] * y - W[1] * x
+        a10, a11, a12 = W[3] * z - W[4] * y, -W[1] * z + W[4] * x, W[1] * y - W[3] * x
+        a20, a21, a22 = W[4] * z - W[5] * y, -W[2] * z + W[5] * x, W[2] * y - W[4] * x
+        S[7] += z * a10 - y * a20                                  # K^T N K
+        S[8] += -z * a00 + x * a20
+        S[9] += -z * a01 + x * a21
+        S[10] += y * a00 - x * a10
+        S[11] += y * a01 - x * a11
+        S[12] += y * a02 - x * a12
+        for j, v in enumerate((a00, a01, a02, a10, a11, a12, a20, a21, a22)):
+            S[13 + j] -= v                                         # lower left: -N K
+        for j in range(6):
+            S[22 + j] += W[j]
+
+
+@nb.njit(cache=True)
+def _back(R, m):
+    """R^T M R for a symmetric M given as 00, 01, 02, 11, 12, 22; the result likewise."""
+    a = [(m[0] * R[0, j] + m[1] * R[1, j] + m[2] * R[2, j], m[1] * R[0, j] + m[3] * R[1, j] + m[4] * R[2, j], m[2] * R[0, j] + m[4] * R[1, j] + m[5] * R[2, j]) for j in (0, 1, 2)]
+    d = lambda i, j: R[0, i] * a[j][0] + R[1, i] * a[j][1] + R[2, i] * a[j][2]  # noqa: E731
+    return d(0, 0), d(0, 1), d(0, 2), d(1, 1), d(1, 2), d(2, 2)
+
+
+@nb.njit(cache=True, parallel=True)
+def _step(keys, V, P, C, D, R, t, size, far, faces, q, M, ok):
+    S, n = np.zeros((PARTS, 28)), len(P)
+    for k in nb.prange(PARTS):
+        a, b = n * k // PARTS, n * (k + 1) // PARTS
+        _match(keys, V, P, C, D, R, t, size, far, faces, q, M, ok, a, b)
+        _sums(P, q, M, ok, R, t, a, b, S[k])
+    for k in range(1, PARTS):
+        S[0] += S[k]
+    return S[0]
+
+
+@nb.njit(cache=True, parallel=True)
 def _error(P, q, M, ok, R, t):
-    s = 0.0
-    for n in range(len(P)):
-        if ok[n]:
-            p, m = _mul(R, P[n], t), M[n]
-            x, y, z = q[n, 0] - p[0], q[n, 1] - p[1], q[n, 2] - p[2]
-            s += 0.5 * (m[0, 0] * x * x + m[1, 1] * y * y + m[2, 2] * z * z) + m[0, 1] * x * y + m[0, 2] * x * z + m[1, 2] * y * z
-    return s
+    e, m_ = np.zeros(PARTS), len(P)
+    for k in nb.prange(PARTS):
+        s = 0.0
+        for n in range(m_ * k // PARTS, m_ * (k + 1) // PARTS):
+            if ok[n]:
+                p, m = _mul(R, P[n], t), M[n]
+                x, y, z = q[n, 0] - p[0], q[n, 1] - p[1], q[n, 2] - p[2]
+                s += 0.5 * (m[0] * x * x + m[3] * y * y + m[5] * z * z) + m[1] * x * y + m[2] * x * z + m[4] * y * z
+        e[k] = s
+    r = 0.0
+    for k in range(PARTS):
+        r += e[k]
+    return r
 
 
 @nb.njit(cache=True)
@@ -135,29 +197,13 @@ def _exp(w):
 @nb.njit(cache=True)
 def _align(keys, V, P, C, D, R, t, size, far, faces, most, eps_r, eps_t):
     """Levenberg-Marquardt as in small_gicp: movement on the right, order rotation, translation."""
-    q, M, lam, done, it = np.zeros((len(P), 3)), np.zeros((len(P), 3, 3)), 1e-3, False, 0
+    q, M, ok, lam, done, it = np.zeros((len(P), 3)), np.zeros((len(P), 6)), np.zeros(len(P), np.bool_), 1e-3, False, 0
     H, e, n_in = np.zeros((6, 6)), 0.0, 0
     for it in range(most):
-        ok = _match(keys, V, P, C, D, R, t, size, far, faces, q, M)
-        H[:] = 0.0
-        b, J, W, n_in = np.zeros(6), np.zeros((3, 6)), np.zeros((6, 3)), 0
-        J[:, 3:] = -R
-        for n in range(len(P)):
-            if ok[n]:
-                n_in += 1
-                x, y, z = P[n]
-                for j in range(3):
-                    J[j, 0], J[j, 1], J[j, 2] = R[j, 1] * z - R[j, 2] * y, R[j, 2] * x - R[j, 0] * z, R[j, 0] * y - R[j, 1] * x
-                p, m = _mul(R, P[n], t), M[n]
-                for i in range(6):
-                    for j in range(3):
-                        W[i, j] = J[0, i] * m[0, j] + J[1, i] * m[1, j] + J[2, i] * m[2, j]
-                    b[i] += W[i, 0] * (q[n, 0] - p[0]) + W[i, 1] * (q[n, 1] - p[1]) + W[i, 2] * (q[n, 2] - p[2])
-                    for j in range(i + 1):
-                        H[i, j] += W[i, 0] * J[0, j] + W[i, 1] * J[1, j] + W[i, 2] * J[2, j]
-        for i in range(6):
-            for j in range(i):
-                H[j, i] = H[i, j]
+        S = _step(keys, V, P, C, D, R, t, size, far, faces, q, M, ok)
+        n_in, b = int(S[0]), S[1:7].copy()
+        for i, j, k in ((0, 0, 7), (1, 0, 8), (1, 1, 9), (2, 0, 10), (2, 1, 11), (2, 2, 12), (3, 0, 13), (3, 1, 14), (3, 2, 15), (4, 0, 16), (4, 1, 17), (4, 2, 18), (5, 0, 19), (5, 1, 20), (5, 2, 21), (3, 3, 22), (4, 3, 23), (5, 3, 24), (4, 4, 25), (5, 4, 26), (5, 5, 27)):
+            H[i, j] = H[j, i] = S[k]
         e, good = _error(P, q, M, ok, R, t), False
         for _ in range(10):
             d = np.linalg.solve(H + lam * np.eye(6), -b)
@@ -193,6 +239,25 @@ class Map:
         while 2 * (self.n + len(P)) > len(self.keys):
             self.keys, self.V = _grow(self.keys, self.V)
         self.n += _insert(self.keys, self.V, P, C, D, T[:3, :3].copy(), T[:3, 3].copy(), self.size, self.faces)
+
+
+@nb.njit(cache=True, parallel=True)
+def _both(a, U, b, V, P, C, D, R, t, size, faces):
+    n = np.zeros(2, np.int64)
+    for k in nb.prange(2):
+        n[k] = _insert(a, U, P, C, D, R, t, size, faces) if k == 0 else _insert(b, V, P, C, D, R, t, size, faces)
+    return n
+
+
+def insert(maps, c, T):
+    """The same scan into two maps at once."""
+    P, C, D = _parts(c)
+    for m in maps:
+        while 2 * (m.n + len(P)) > len(m.keys):
+            m.keys, m.V = _grow(m.keys, m.V)
+    a, b = maps
+    for m, k in zip(maps, _both(a.keys, a.V, b.keys, b.V, P, C, D, T[:3, :3].copy(), T[:3, 3].copy(), a.size, a.faces)):
+        m.n += int(k)
 
 
 def align(m, c, T, far=1.0, most=20, eps_r=math.radians(0.1), eps_t=1e-3):

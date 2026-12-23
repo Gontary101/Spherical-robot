@@ -322,6 +322,9 @@ def loops(folder, files):
                 print(f"      cut at {z['t'][a] - z['t'][0]:.1f} s, way {way[a]:.0f} m, {b - a} keyframes until the next: " + (f"joined again after {way[a + k[0]] - way[a]:.1f} m, {z['t'][a + k[0]] - z['t'][a]:.0f} s, then {e[a + k[0]]:.2f} m off"
                       if len(k) else "not joined before the next cut or the end"))
             print(f"      while it says it knows where it is: at most {e[s].max():.2f} m off")
+            if "firm" in z.files:
+                s = z["firm"]
+                print("      sure (not only provisionally) after " + ", ".join(f"{way[a + k[0]] - way[a]:.1f} m, {z['t'][a + k[0]] - z['t'][a]:.0f} s" if len(k) else "-" for k in (np.flatnonzero(s[a:b]) for a, b in zip(g, [*g[1:], len(G)]))) + f"; while sure at most {e[s].max():.2f} m off")
 
 
 def reloc(folder, files):
@@ -330,8 +333,8 @@ def reloc(folder, files):
     f = truth(folder)
     for d, n in zip(files[::2], files[1::2]):
         z, g = np.load(n), truth(d)
-        if "until" in z.files:                                     # as it is used: metres and seconds until it is sure; the pose measured against the nearest old keyframe
-            a, G = z["until"], f(z["map_t"])
+        for stage in [s for s in ("first", "until") if s in z.files]:      # as it is used: metres and seconds until it is sure (first: provisionally); the pose measured against the nearest old keyframe
+            a, G = z[stage], f(z["map_t"])
             q, P = g(z["odo_t"][a[:, 4].astype(int)]), a[:, 5:].reshape(-1, 4, 4)
             t = np.array([np.argmin(np.linalg.norm(G[:, :3, 3] - x[:3, 3], axis=1)) for x in q])
             e = inv(inv(G[t]) @ q) @ inv(z["map_T"][t]) @ P
@@ -339,9 +342,10 @@ def reloc(folder, files):
             can = np.array([np.linalg.norm(G[:, :3, 3] - x[:3, 3], axis=1).min() < 5 for x in g(a[:, 0])])
             r = s & (off < 0.5) & (w < 5)
             v = lambda x: "%.0f / %.0f / %.0f" % (*np.percentile(x, [50, 90]), x.max()) if len(x) else "-"  # noqa: E731
-            print(f"{os.path.basename(n):30s} put down {len(a)} times, {int(can.sum())} on known ground: sure and right {int(r.sum())}, SURE AND WRONG {int((s & ~r).sum())}, never sure {int((~s).sum())} ({int((~s & can).sum())} of them on known ground); "
+            print(f"{os.path.basename(n):30s} {'provisional: ' if stage == 'first' else ''}put down {len(a)} times, {int(can.sum())} on known ground: sure and right {int(r.sum())}, SURE AND WRONG {int((s & ~r).sum())}, never sure {int((~s).sum())} ({int((~s & can).sum())} of them on known ground); "
                   f"until sure, median / 90 % / most: {v(a[r, 2])} m, {v(a[r, 3])} s; off {100 * np.median(off[r]) if r.any() else 0:.0f} cm median, {100 * off[r].max() if r.any() else 0:.0f} at most"
                   + "".join(f"\n      wrong: put down at {x[1]:.0f} m, sure after {x[2]:.0f} m, off {y:.2f} m, {v_:.1f} deg" for x, y, v_ in zip(a[s & ~r], off[s & ~r], w[s & ~r])))
+        if "until" in z.files:
             continue
         a, G = z["tries"], f(z["map_t"])
         q, P = g(a[:, 0]), a[:, 9:].reshape(-1, 4, 4)
