@@ -496,18 +496,25 @@ def kerbs(coll):
     b.obj("kerb_joints", coll)
 
 
-def setts(coll):
-    """Band of small setts: every row shows a random row of the scan; near the route the relief is real."""
+def setts(coll, near=(L.CORRIDOR[0] - 0.7, L.CORRIDOR[1] + 0.7), closed=False):
+    """Band of small setts: every row shows a random row of the scan; in the y range `near` the relief is real. closed: each row has sides down into the sand
+    (mend.py puts that one in the place of the first when everything lies on the ground)."""
     x0, x1 = L.X_KERB + L.KERB_W + 0.004, L.X_BAND - 0.004
     b = MB(9)
     for y, h, k, off, t in L.sett_rows():
-        near = L.CORRIDOR[0] - 0.7 < y < L.CORRIDOR[1] + 0.7
-        X, F = np.meshgrid(np.linspace(x0, x1, 122 if near else 7), np.linspace(0, 1, 15 if near else 2), indexing="ij")
+        rel = near[0] < y < near[1]
+        X, F = np.meshgrid(np.linspace(x0, x1, 122 if rel else 7), np.linspace(0, 1, 15 if rel else 2), indexing="ij")
         Y = y + F * h
         uv = L.sett_uv(X, 1 - F, k, off)                       # row k, top of the picture = far side
-        Z = L.sett_plane(X, Y) + (L.sett_relief(uv) if near else 0.0)
-        b.sheet(np.stack([X, Y, Z], -1), "setts", uv, tint=t, uvoff=False)
-    y0, y1 = L.CORRIDOR[0] - 0.8, L.CORRIDOR[1] + 0.8         # sand and a little moss in the joints, a few millimetres below the stones
+        Z = L.sett_plane(X, Y) + (L.sett_relief(uv) if rel else 0.0)
+        P = np.stack([X, Y, Z], -1)
+        b.sheet(P, "setts", uv, tint=t, uvoff=False)
+        if closed:                                             # the side of a stone shows what lies as far inside as the side is deep: no streaks
+            for e, w, inn, flip in ((P[:, 0], uv[:, 0], uv[:, 1] - uv[:, 0], True), (P[:, -1], uv[:, -1], uv[:, -2] - uv[:, -1], False), (P[0], uv[0], uv[1] - uv[0], False), (P[-1], uv[-1], uv[-2] - uv[-1], True)):
+                d = np.array([0.0, 0.004, 0.013])
+                inn = inn / np.linalg.norm(inn, axis=-1, keepdims=True) / L.SETT_TILE
+                b.sheet(np.stack([e - (0, 0, q) for q in d], 1), "setts", np.stack([w + inn * q for q in d], 1), tint=t - 0.6, uvoff=False, flip=flip)
+    y0, y1 = near[0] - 0.1, near[1] + 0.1                     # sand and a little moss in the joints, a few millimetres below the stones
     X, Y = np.meshgrid(np.linspace(x0, x1, 106), np.linspace(y0, y1, int((y1 - y0) / 0.009)), indexing="ij")
     b.sheet(np.stack([X, Y, L.sett_sand(X, Y)], -1), "sett_sand", np.stack([X, Y], -1), uvoff=False)
     b.obj("setts", coll)
@@ -543,7 +550,8 @@ def slab(b, s, mat, src, flip=False, r=0.0028):
         m = np.array([q[i][0] + q[j][0], q[i][1] + q[j][1], 0]) / 2
         n1, n2 = bl.unit(R @ np.array([m[0], m[1], 0.8])), R @ m
         b.raw([wt[i], w[i], w[j], wt[j]], np.array([[0, 1, 2, 3]]), mat, uv(np.array([top[i], out[i], out[j], top[j]])), np.array([bl.unit(R[:, 2] + 0.35 * m), n1, n1, bl.unit(R[:, 2] + 0.35 * m)]), s["tint"], uvoff=False)
-        b.raw([w[i], low[i], low[j], w[j]], np.array([[0, 1, 2, 3]]), mat, uv(np.array([out[i], out[i] * (0.99, 0.99, 1), out[j] * (0.99, 0.99, 1), out[j]])), np.array([n1, n2, n2, n1]), s["tint"] - 1.2, uvoff=False)
+        sx, sy = (np.array([m[0], m[1], 0]) / np.hypot(m[0], m[1]) * q_ for q_ in (0.020, 0.020 + float(np.mean(w[[i, j], 2] - low[[i, j], 2]))))           # the scan 20 mm inside its joint, as high as the side: no streaks
+        b.raw([w[i], low[i], low[j], w[j]], np.array([[0, 1, 2, 3]]), mat, uv(np.array([out[i] - sx, out[i] - sy, out[j] - sy, out[j] - sx])), np.array([n1, n2, n2, n1]), s["tint"] - 1.2, uvoff=False)
 
 
 def bedsheet(b, x0, x1, y0, y1, z, mat, d=0.25):

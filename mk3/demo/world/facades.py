@@ -370,6 +370,17 @@ def inhabit(n, img, mask, i):
     return img * m[..., None] + glass * (1 - m[..., None]), m
 
 
+def mended(a):
+    """Front n1: at the foot of the door's right frame the plaster has come off the stone. The front is built flat and its door frame mirrored, so the damage
+    became an ornament without depth: the frame above it, which leans 0.114 to the side, is carried on down over it."""
+    from scipy import ndimage as nd
+    y, x = np.mgrid[0:a.shape[0], 0:a.shape[1]].astype(np.float32)
+    m = nd.gaussian_filter(((x > 905) & (x < 1106 - 0.114 * (y - 1296)) & (y > 1290) & (y < 1407)).astype(np.float32), 2.5)[..., None]
+    d = 118.0
+    q = np.stack([nd.map_coordinates(a[..., c], [y - d, x + 0.114 * d], order=1, mode="nearest") for c in range(3)], -1)
+    return (a * (1 - m) + q * m).astype(a.dtype)
+
+
 def main(only=(), meta=False):
     from PIL import Image
     os.makedirs(OUT, exist_ok=True)
@@ -410,7 +421,7 @@ def main(only=(), meta=False):
             continue
         s = f()
         if not meta:
-            save("fac_" + n, canvas(s, ppm))
+            save("fac_" + n, mended(canvas(s, ppm)) if n == "n1" else canvas(s, ppm))
         js["front"][n] = dict(w=s["w"], h=s["h"], scan=s["scan"], scale=s["scale"], tone=s.get("tone"), gf=s.get("gf"), win=place(s["scan"], s["parts"]) + s.get("extra", []))
         print("front", n, round(s["w"], 2), round(s["h"], 2), len(js["front"][n]["win"]), "windows", flush=True)
     js["front"] = {n: js["front"][n] for n in FRONTS if n in js["front"]}

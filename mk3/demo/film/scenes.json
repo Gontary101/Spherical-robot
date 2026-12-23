@@ -7,7 +7,135 @@
   "solids": [
    "c4d776f242a5",
    "034d62609b4b"
-  ]
+  ],
+  "never_shown": [
+   {
+    "what": "back door of the library (the town has a way through, the picture a closed lift)",
+    "x": [
+     25.9,
+     26.2
+    ],
+    "y": [
+     0.9,
+     2.0
+    ],
+    "z": [
+     1.02,
+     3.22
+    ],
+    "seen": [
+     [
+      [
+       24.0,
+       1.45,
+       2.2
+      ],
+      [
+       26.0,
+       1.45,
+       2.2
+      ]
+     ]
+    ],
+    "hidden": [
+     [
+      [
+       12.0,
+       1.45,
+       2.2
+      ],
+      [
+       26.0,
+       1.45,
+       2.2
+      ]
+     ],
+     [
+      [
+       24.0,
+       1.45,
+       2.2
+      ],
+      [
+       20.0,
+       1.45,
+       2.2
+      ],
+      "turned"
+     ]
+    ]
+   },
+   {
+    "what": "bare soil behind the north end of the street (no ground was built from y 48 on)",
+    "x": [
+     -30,
+     60
+    ],
+    "y": [
+     48,
+     110
+    ],
+    "z": [
+     -0.62,
+     -0.62
+    ],
+    "ground": true,
+    "seen": [
+     [
+      [
+       5.1,
+       42.1,
+       1.5
+      ],
+      [
+       9.9,
+       49.4,
+       -0.62
+      ]
+     ]
+    ],
+    "hidden": [
+     [
+      [
+       22.0,
+       -1.0,
+       2.2
+      ],
+      [
+       22.0,
+       70.0,
+       0.0
+      ]
+     ],
+     [
+      [
+       5.1,
+       42.1,
+       1.5
+      ],
+      [
+       5.1,
+       20.0,
+       0.0
+      ],
+      "turned"
+     ]
+    ]
+   }
+  ],
+  "never_touched": {
+   "why": "stones of the old walls lie up to 40 mm behind the shape (world/oldwall.py)",
+   "solids": "^(terrace_wall\\d|rampwall\\d|south_wall|stairside\\d(\\d|w))(_c\\d+)*$",
+   "for_example": [
+    "terrace_wall1",
+    "terrace_wall2",
+    "rampwall3",
+    "rampwall5",
+    "south_wall",
+    "stairside00",
+    "stairside1w"
+   ]
+  }
  },
  "studio": {
   "name": "workshop",

@@ -158,7 +158,7 @@ TURN = np.diag([-1.0, -1, 1])                                    # the layout is
 WINDOW = re.compile(r"ring_screw_\w+").fullmatch                 # as in cad/sequence.py: screws in the windows of the ring between the drives go out of their thread, then sideways
 SNAP = re.compile(r"\bsnaps over ([\d.]+) mm")                   # the same: what the CAD says about a link; for so long the two may touch
 FITS = .00012, .0002, .0003, .00045, .0006, .0008, .001           # m: two parts that the CAD links may overlap as deep as in their seat, 1 mm at most, all the way out (World.fit() in cad/sequence.py)
-SPRING = [(re.compile(r"arm_detent_plunger_(\w)\d"), r"arm_detent_pin_\1\d"), (re.compile(r"latch_ball_(\w)"), r"latch_\1")]      # a ball on a spring gives way: up to 1 mm deep in what it holds is its travel, not a fault
+SPRING = [(re.compile(r"arm_detent_plunger_(\w)\d"), r"arm_detent_pin_{}\d"), (re.compile(r"latch_ball_(\w)"), r"latch_{}")]      # a ball on a spring gives way: up to 1 mm deep in what it holds is its travel, not a fault
 ROTOR = .026                                                     # m: the middle of an arm's drive turns with the arm (radius 25.95 mm in cad/sweep.py)
 
 
@@ -179,7 +179,7 @@ class Build:
             for k in (n, n + "~"): v = self.tri[k].reshape(-1, 3); self.mid[k] = (v.min(0) + v.max(0)) / 2; self.rad[k] = float(np.linalg.norm(v - self.mid[k], axis=1).max()); self.body[k] = self.body[n]
         C = {n for n, p in P.items() if p[3] == "consumable"}; self.soft = {frozenset((self.piece[a], self.piece[b])) for a, b, *_ in self.J["links"] if (a in C or b in C) and a in self.piece and b in self.piece}      # a cable and what the CAD says holds it (snap clip, terminal, plug, slit grommet)
         self.snap = {frozenset((self.piece[l[0]], self.piece[l[1]])): float(SNAP.search(l[2])[1]) / 1e3 for l in self.J["links"] if len(l) > 2 and SNAP.search(l[2]) and l[0] in self.piece and l[1] in self.piece}
-        self.links = {frozenset((self.piece[l[0]], self.piece[l[1]])) for l in self.J["links"] if l[0] in self.piece and l[1] in self.piece} - self.soft; self.give = {frozenset((n, m)): .001 for a, b in SPRING for n in self.tri if (k := a.fullmatch(n)) for m in self.tri if re.fullmatch(k.expand(b), m)}
+        self.links = {frozenset((self.piece[l[0]], self.piece[l[1]])) for l in self.J["links"] if l[0] in self.piece and l[1] in self.piece} - self.soft; self.give = {frozenset((n, m)): .001 for a, b in SPRING for n in self.tri if (k := a.fullmatch(n)) for m in self.tri if re.fullmatch(b.format(k[1]), m)}
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri if n[-1] != "~"})
 
     def joint(self, n): return self.J["joints"].get(re.sub("_(nut|washer|nwasher)$", "", n), {})

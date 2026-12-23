@@ -29,10 +29,16 @@ def inside(c, P):
 class Town:
     def __init__(self, S, moving=()):
         import bpy
-        self.S, self.dg, self.moving, self.clear = S, bpy.context.evaluated_depsgraph_get(), set(moving), {}
+        moving = set(moving); self.off = [o for o in S.objects if not o.hide_viewport and (o.hide_render or o.name in moving or GREEN.match(o.name))]      # out of the way of the rays until done()
+        for o in self.off: o.hide_viewport = True
+        bpy.context.view_layer.update(); self.S, self.dg, self.clear, self.known = S, bpy.context.evaluated_depsgraph_get(), {}, {}
+
+    def done(self):
+        import bpy
+        for o in self.off: o.hide_viewport = False
+        self.off = []; bpy.context.view_layer.update()
 
     def through(self, o, i):
-        if o.name in self.moving or o.hide_render or GREEN.match(o.name): return True
         if o.name not in self.clear: me = o.evaluated_get(self.dg).data if o.type == "MESH" else None; self.clear[o.name] = (me, [bool(m and GLASS.search(m.name)) for m in me.materials] if me else [])
         me, m = self.clear[o.name]; k = me.polygons[i].material_index if me and any(m) and i < len(me.polygons) else 0; return bool(m) and k < len(m) and m[k]
 
@@ -48,7 +54,14 @@ class Town:
             if left <= 0: return True
         return True                                                  # that many panes: say yes, somebody looks
 
-    def looks(self, c, P): I = np.flatnonzero(inside(c, P)); return [P[i] for i in I if self.sees(c["pos"], P[i])]
+    def looks(self, c, P):
+        """The points of P in the picture and in sight. A camera that stays within the same 30 mm looks at each point once."""
+        out, at = [], tuple(int(round(v / .03)) for v in c["pos"])
+        for i in np.flatnonzero(inside(c, P)):
+            k = (at, tuple(P[i]))
+            if k not in self.known: self.known[k] = self.sees(c["pos"], P[i])
+            if self.known[k]: out.append(P[i])
+        return out
 
 
 def aim(at, to, lens):
@@ -69,10 +82,11 @@ def look(F, s, S, act):
     """[(what, frame, points in sight, one of them)] of every frame that shows a place it must not show."""
     mov = {c.name for o in [*act.dynamic, *act.loose] for c in [o, *o.children_recursive]} | {o.name for p in act.people for o in p["meshes"]}; T = Town(S, mov); test(T); out = []; rays = 0
     for p in places():
-        P = points(p); done = None
+        P = points(p)
         for k in range(s["n"]):
             c = FS.camera(F, s, k); I = P[inside(c, P)]; rays += len(I)
-            if len(I) and (v := T.looks(c, P)): out.append((p["what"], k, len(v), tuple(np.round(v[0], 2))))
+            if len(I) and (v := T.looks(c, P)): out.append((p["what"], k, len(v), tuple(float(q) for q in np.round(v[0], 2))))
+    T.done()
     print(f"  {s['id']}: {len(places())} places that must not be seen, {s['n']} frames, {rays} rays, {len(out)} frames show one", flush=True); return out
 
 
@@ -86,3 +100,28 @@ def touches(s, r):
 
 
 def key(s): return FS.hashlib.sha1(json.dumps([places(), s["camera"], s["from"], s["dur"], s["n"], s["speed"]], sort_keys=True).encode()).hexdigest()[:12]
+
+
+def main():
+    """$BPY unseen.py -- [shot,shot]: the cameras alone, before a shot is verified; every frame of what has a recording, and what has none by the place of its camera, looking all round."""
+    import os, sys, bpy
+    import blender_film as BF
+    a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []; F = FS.film(); raw = {s["id"]: s for s in json.load(open(os.environ.get("FILM") or os.path.join(FS.HERE, "film.json")))["shots"]}
+    ids = a[0].split(",") if a else [i for i, s in raw.items() if s.get("scene", "campus") == "campus"]; FS.known(ids, list(raw))
+    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(FS.WORLD), use_scripts=False, load_ui=False); BF.choose_scene("campus"); bpy.context.view_layer.update(); S = bpy.context.scene; bad = left = 0
+
+    class Nobody: dynamic, loose, parts, people = [], [], {}, []
+    for i in ids:
+        s = next((s for s in F["shots"] if s["id"] == i), None)
+        if s:
+            L = look(F, s, S, Nobody); t = touches(s, FS.rec(s["rec"])) if "touch" in FS.rec(s["rec"]) else None; bad += bool(L or t)
+            for w in dict.fromkeys(x[0] for x in L): k = [x for x in L if x[0] == w]; print(f"FAIL {i}: {w}: {len(k)} frames, {k[0][1]} to {k[-1][1]}, at most {max(x[2] for x in k)} points, one at {k[0][3]}")
+            for x in t or []: print(f"FAIL {i}: touches {x}")
+            if t is None: left += 1; print(f"NOT CHECKED {i}: the recording does not say what the robot touches")
+        elif "pos" in (c := FS.numbers(raw[i]["camera"])) and not isinstance(c["pos"], dict):
+            T = Town(S); n = {p["what"]: sum(T.sees(c["pos"], q) for q in points(p)) for p in places()}; left += 1; T.done(); print(f"{i}: no recording; from its place, looking anywhere: " + "; ".join(f"{v} points in sight of {w}" for w, v in n.items()))
+        else: left += 1; print(f"NOT CHECKED {i}: no recording, and its camera follows the robot")
+    print(f"{bad} shots with something they must not have; {left} not checked to the end", flush=True); sys.stdout.flush(); os._exit(1 if bad else 3 if left else 0)
+
+
+if __name__ == "__main__": FS.checked(main)

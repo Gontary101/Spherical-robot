@@ -28,7 +28,7 @@ RHO_PA, RHO_CFK = 1.01e-9, 1.6e-9                                   # t/mm3
 ALLOW, RUB = 2.5, 1.0                                               # %, half of what the bars of the data sheet are bent to; friction of rubber on the ring (assumed, high)
 R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
 Y_PLATE, Y_ARCH, A_PLATE = 61.6, 65.0, 20.0                         # |y| of the metal over the flange: end of the plate; between A_PLATE and its mirror image (deg) the arch
-R_LIP, T_WEB = 287.0, 1.5
+R_LIP, Y_LIP, T_WEB = 287.0, 65.0, 1.5
 FIT = 0.5                                                           # mm that the ring stands further out than drawn: print, plate, clamp (assumed)
 PULL, SPEED = 50.0, 1.0                                             # N by a hand at the lip; m/s of the wheel's edge
 LAW = (0, .5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14), (0, 14, 30, 47, 106, 231, 375, 725, 1129, 1566, 2507, 3536, 4610, 5774)          # mm, N: tread on flat ground, axle level (calc_wheel.flat_law())
@@ -265,6 +265,33 @@ def pulled(G, wheel, angles):
     return out
 
 
+def fingers(G, wheel, angles, behind=51.5):
+    """What the soft ring does to a finger in the seam. For each angle, 15 mm of the lip: N/mm when it is pushed away from the wheel, mm at PULL, N on fingers of 8 and 12 mm between lip and wheel (beyond `behind`, |y|, stands
+    something hard), mm by which PULL on the lip's top (a hand laid on it, half of it sideways, both ways) moves it from the wheel and to it, mm by which PULL towards the wheel opens the seam anywhere else."""
+    grip = [G.at(281.0, 287.0, math.radians(a), math.radians(1.5)) for a in angles]
+    g, out, lip = len(grip), [], np.flatnonzero(G.r > 279.0)
+    W = G.flex(grip + G.metal)
+    top = np.flatnonzero(G.r > R_LIP - .1)
+    for i, a in enumerate(angles):
+        way = lambda F: W[i, i] * F + W[i, g:] @ lcp(W[g:, g:], G.gap + W[g:, i] * F)
+        k = PULL / way(PULL)
+        n = top[abs((G.a[top] - math.radians(a) + math.pi) % (2 * math.pi) - math.pi) <= math.radians(2)]
+        f = np.zeros((3 * len(G.X), 2))
+        for j, m in enumerate((-.5, .5)):
+            for q, x in enumerate((-math.cos(math.radians(a)), m, -math.sin(math.radians(a)))):
+                f[3 * n + q, j] = PULL * x / len(n)
+        u = np.zeros_like(f)
+        u[G.free] = G.solve(f[G.free])
+        u = u.reshape(len(G.X), 3, 2)[grip[i], 1].mean(0) if len(n) else np.zeros(2)
+        x = lcp(W[g:, g:], G.gap - W[g:, i] * PULL)
+        v = G.motion([grip[i], *G.metal], np.r_[-PULL, x])[lip, 1, 0]
+        far = abs((G.a[lip] - math.radians(a) + math.pi) % (2 * math.pi) - math.pi) > math.radians(3)
+        w = way(PULL)
+        stop = G.X[grip[i], 1].max() - 5.0 - behind
+        out.append((a, k, w, *(k * max(t - wheel + G.X[grip[i], 1].max(), 0) if t - wheel + G.X[grip[i], 1].max() < stop else math.inf for t in (8.0, 12.0)), -u[0], u[1], max(0.0, -v[far].min())))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ ground on the rim, body tumbled
 def ground(h, M, tilt):
     """Radius at which flat ground ends up beside the rim, |y| 64, in a fall from h (m) on both wheels, the axle `tilt` deg off level. Law of the tread: calc_wheel.py."""
@@ -387,12 +414,15 @@ def main(P=None, J=None):
     q = pulled(R, wheel, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217))
     print("   pulled at the lip, it meets the wheel at: " + ", ".join(f"{a} deg {F:.0f} N ({s:.1f} %; {w:.0f} mm at {PULL:.0f} N)" for a, F, _, s, _, w in q))
     bad += line("strain when it touches the turning wheel", max(v[3] for v in q), ALLOW, "%")
+    print(f"   a finger in the seam of {wheel - Y_LIP:.1f} mm. angle: lip pushed away from the wheel, N/mm (mm at {PULL:.0f} N); N on a finger of 8 / 12 mm; a hand of {PULL:.0f} N on its top moves it from / to the wheel; opened elsewhere by {PULL:.0f} N to the wheel")
+    for a, k, w, *t in fingers(R, wheel, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217)):
+        print(f"      {a:4d} deg: {k:4.1f} ({w:4.1f}); {t[0]:3.0f} / {t[1]:3.0f}; {t[2]:4.1f} / {t[3]:4.1f}; {t[4]:.1f} mm", flush=True)
     N = PULL - min(v[1] for v in q)
     print(f"   at 54 C it meets the wheel at some {min(v[1] for v in q) * E_HOT / E_PA:.0f} to {max(v[1] for v in q) * E_HOT / E_PA:.0f} N, bent the same")
     print(f"   {PULL:.0f} N press it on the wheel with at most {N:.0f} N: rubbing {RUB * N:.0f} N, {RUB * N * SPEED:.0f} W at {SPEED:g} m/s, {RUB * N * .28:.0f} N m on the drive; "
           f"with {RUBBING[0]:g} N m the drive gives {RUBBING[1]:g} and nothing else happens")
     print(f"   something hard jammed between lip and wheel: the drive presses with {JAMMED[0]:g} to {JAMMED[1]:g} N m, that is {JAMMED[1] / .28:.0f} N at the edge, and holds {JAMMED[2]:g} N m standing: switch off first (guide)")
-    bad += line("height of a tumbled fall without damage", tumbled(wheel - 65.0), .05, "m", low=False)
+    bad += line("height of a tumbled fall without damage", tumbled(wheel - Y_LIP), .05, "m", low=False)
     print(f"{bad} below their minimum")
     return bad
 
