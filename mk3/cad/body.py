@@ -1724,7 +1724,7 @@ SPEC.update({
     "lte_ant": dict(pn="flexible LTE antenna 80 x 15, SMA lead", supplier="Mouser", price=8.0, verified=False, source="usual size of the class"),
     "wifi_ant": dict(pn="Molex 146153 flex antenna, U.FL", supplier="Mouser", price=3.5, verified=False, source="usual size"),
     "light_lens": dict(material="opal polycarbonate rod 8 mm, one side milled flat", process="cut 88 mm, bond", finish="none", price=3.0, qty_note="4 pieces"),
-    "light_pcb": dict(pn="aluminium LED strip 12 V, 8 mm wide, 80 mm, 3 W (front warm white, rear red)", supplier="LED dealers", price=24.0, verified=False, source="estimate only, quote required for precurved laminate, sealed edges"),
+    "light_pcb": dict(pn="aluminium LED strip 12 V, 8 mm wide, 80 mm, 3 W (front warm white, rear red)", supplier="LED dealers", price=4.0, verified=False, source="usual size of the class"),
     "speaker": dict(pn="Visaton K 50 WP 8 Ohm (2915)", supplier="Mouser / RS 431-8484", price=9.0, verified=True, source="Visaton data sheet: 50 mm, cut-out 46, 48 g, IP65 from the front; depth 18.5 (RS)"),
     "power_button": dict(pn="16 mm illuminated button IP65 on a blank D plate (Neutrik DBA)", supplier="Mouser / Thomann", price=11.0, verified=False, source="usual sizes"),
     "charge_socket": dict(pn="Neutrik NL4MP (charger 53.3 V 10 A, and 48 V out)", supplier="Thomann / Mouser", price=2.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A"),
