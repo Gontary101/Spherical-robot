@@ -154,7 +154,7 @@ The numerical examples above predate the change of flange, fastener circle and r
 
 Do not use the former sheet-metal drawing for this candidate. Mill the channel from stress-relieved 7075-T651 plate. Require certified minima of 430 MPa yield and 490 MPa tensile for the relevant stock thickness and directions. Check through-thickness properties and corrosion protection. Rough both faces in stages and measure flatness and rail spacing unclamped before finishing. The 300 × 120 mm channel has a 4 mm web, 7 mm rails, inside R4, outside R7. Keep the IMU datum and four windows.
 
-Tap 14 M4 × 0.7 holes through the rails. Preserve the countersinks in the side plates. Use M4 × 12 flat-head 8.8 screws, no clinch nuts here. Mask threads during anodising. Measure the installed length, effective engagement, torque–tension scatter, thread stripping load and clearance to the moving drawer. Check that removing the short ears does not expose a path for loose payload. The nominal assembly and linear calculations cannot qualify these details.
+Tap 14 M4 × 0.7 holes through the rails. Preserve the countersinks in the side plates. Use M4 × 12 flat-head screws with class 10.9 shank strength (ISO 10642 reduced head loadability, verify 010.9 marking and head proof). Keep the 2.9 N m torque target, subject to a preload test with the actual finish and threadlocker. No clinch nuts here. Mask threads during anodising. Measure the installed length, effective engagement, torque–tension scatter, thread stripping load and clearance to the moving drawer. Check that removing the short ears does not expose a path for loose payload. The nominal assembly and linear calculations cannot qualify these details.
 
 ## Service
 
