@@ -1,0 +1,35 @@
+--- a/mk3/stairs/next/ctl.py
++++ b/mk3/stairs/next/ctl.py
+@@ -346,8 +346,14 @@
+                 if fF>press: fF=press+(fF-press)*clamp(1.-NK_*(phi+NO*om-pr-NM),0.,1.)      # the nose is already too high and rising: no more lift from the front tip
+                 fR=max(fR+(1.-wn)*dn,0.) if mem[3]>0 else fR
+             if mem[12]>0 and mem[2]>0 and z+tfz-H[k]-TR<-.05: fF=press      # back down, and the front tip fell to the tread below: it only holds the nose
++            # Approach speed of the rear tip from the planar arm Jacobian.
++            # Approximate constant deceleration after 8 ms transport and sampling.
++            # The 0.14 kg m² includes the reflected rotor. 50% is an unverified allowance.
++            closing = max(v + PX*math.sin(phi)*om - L*math.sin(aR)*(dR + om), 0.)
++            decel = max(-L*math.sin(aR)*lift/.14*.5, 1.)
++            lead = .008*closing + .5*closing*closing/decel
+             if i>1 and mem[12]==0 and mem[3]>0:                     # the rear tip nears the riser in front of it: its load goes over to the wheels bit by bit, not at once
+-                fR*=clamp((X[i-1]-mem[19]+mem[15]-x-TR-rl-.06*max(v,0.)-trx)/max(fd,.002)+.15,0.,1.)
++                fR*=clamp((X[i-1]-mem[19]+mem[15]-x-TR-rl-lead-trx)/max(fd,.002)+.15,0.,1.)
+             up=kp*(pr-phi)-kd*om
+             T=FRIC*clamp(vr/.03,-1.,1.)+kv*(vr-v)+f*cg*R*M*G*math.sin(a)+kT*up
+             if mem[12]>0: mem[28]=clamp(mem[28]+400.*(vr-v)*dt,-90.,40.); T+=mem[28]; T=min(T,max(RT*(PR-phi)-RD*om,-TN))      # the wheels give way slowly until it rolls back; no more braking than the pitch allows, it throws the nose up. Nose very high: they even drive back a little, that brings it down, and only then the front tip can brake
+@@ -362,14 +368,14 @@
+             if mem[10]>.12: mem[3]=0                               # it stands still past the steep part: the rear tip is caught at the riser in front of it
+             if i>1 and mem[3]==0 and mem[12]==0 and STALL>0.:          # too slow for the rest of the height: v = 1.72 a carries it over the top, the wheels' torque alone the last 5 degrees. Then back at once, while the rear arm still has time to come down
+                 mem[27]=mem[27]+dt if v<STALL*1.72*(a-.10) else 0.
+-            if VGO>0. and i>1 and mem[3]>0 and mem[12]==0 and mem[91]==0. and X[i-1]-mem[19]+mem[15]-x-TR-rl-.06*max(v,0.)-trx<.03:      # the last moment both arms still stand: is it fast enough to get over the top without the rear one?
++            if VGO>0. and i>1 and mem[3]>0 and mem[12]==0 and mem[91]==0. and X[i-1]-mem[19]+mem[15]-x-TR-rl-lead-trx<.03:      # the last moment both arms still stand: is it fast enough to get over the top without the rear one?
+                 mem[91]=max(v,.001)/(1.72*max(a,.05))              # 1: the speed that lifts it over the top by itself, without the wheels
+                 if mem[91]<VGO: mem[12]=1; mem[91]=0.; mem[5]=mem[26]=mem[27]=mem[28]=0.; mem[9]+=1; mem[18]+=1      # no: back down on both arms
+                 if mem[9]>=TRIES: mem[17]=1
+             if i>1 and mem[3]>0 and mem[12]==0:                              # before the rear arm lies on the nosing behind or its tip runs into the riser: lift it
+                 ex,ez=X[i-1]-mem[19]+mem[15]-x,H[i-1]-z       # nosing i-1 from the axle, as measured one step ago
+                 bx,bz=-PX*math.cos(phi),-PX*math.sin(phi); c_=((ex-bx)*(trz-bz)-(ez-bz)*(trx-bx))/L      # distance of the nosing from the arm's middle line
+-                if (c_>-.021-.04*clamp(v-.4,0.,.3) and trx<ex<bx) or (trz-TR<ez and trx>ex-TR-rl-.06*max(v,0.)): mem[3]=0
++                if (c_>-.021-.04*clamp(v-.4,0.,.3) and trx<ex<bx) or (trz-TR<ez and trx>ex-TR-rl-lead): mem[3]=0
+             if mem[2]==0 and mem[3]==0: T+=clamp(kwp*(pr-phi)-kwd*om,-wmax,wmax)     # no arm stands: the wheels hold the pitch
+             clear=1.; wm=99.
+             if mem[12]>0 and i>1:                             # on the way back the rear arm reaches past the nosing behind to the tread below that: it must not lie on the edge
