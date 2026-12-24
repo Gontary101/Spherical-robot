@@ -373,8 +373,12 @@ class Build:
 
 class World:
     """Where every body is at every moment (steps of DT), and whether a new way is free."""
-    def __init__(self, B, T=20.0):
-        self.B, self.r = B, np.arange(0, T, DT); self.N = list(B.tri); self.i = {n: k for k, n in enumerate(self.N)}; K = len(self.r); self.p, self.q, self.c = np.zeros((len(self.N), K, 3), np.float32), np.zeros((len(self.N), K, 4), np.float32), np.zeros((len(self.N), K, 3), np.float32)
+    def __init__(self, B, T=20.0, precise=False):
+        # The fine pass uses relative angular speed derived from dot products
+        # of consecutive quaternions. A float32 round trip can make a pair
+        # rigidly attached to an open arm seem to move at every sample.
+        dtype = float if precise else np.float32
+        self.B, self.r = B, np.arange(0, T, DT); self.N = list(B.tri); self.i = {n: k for k, n in enumerate(self.N)}; K = len(self.r); self.p, self.q, self.c = np.zeros((len(self.N), K, 3), dtype), np.zeros((len(self.N), K, 4), dtype), np.zeros((len(self.N), K, 3), np.float32)
         self.rad = np.array([B.rad[n] for n in self.N]); self.obj = {}; self.lo, self.hi = (np.array([getattr(B.tri[n], k)((0, 1)) for n in self.N]) for k in ("min", "max"))
         self.down = np.zeros(len(self.N))                        # from when on a piece lies on the floor
         for n in self.N: self.put(n)
@@ -423,6 +427,25 @@ LAPS = (0, .5), (1, .8), (2, 1.1), (1, 1.6), (2, 2.1)             # every way ro
 WATCH = [n for n in os.environ.get("WATCH", "").split(";") if n]      # names, with ; between them: every try of these is printed; ONLY=units: the plan ends when the robot is in its units
 
 
+def unit_stroke(move, clearance):
+    """Limit the straight part of a downward extraction before trying lateral paths.
+
+    frame() continues along the extraction axis after the bend starts. Bound even
+    its largest continuation by the available height less 20 mm. The resulting
+    shorter stroke still has to pass the pair and floor checks along the curve.
+    """
+    if move.get("stop") and move["dir"][2] < 0 and clearance > 0:
+        drop = -move["dir"][2] * float(along(1., 2., .3, True) / go(.6))
+        reserve = min(.02, .1 * clearance)
+        return min(move["L"], math.floor(1e4 * (clearance - reserve) / drop) / 1e4)
+    return move["L"]
+
+
+def unit_floor(path, ks, bottom):
+    """A unit translates without turning. Its lowest assembled vertex follows its frame."""
+    return float(path[ks, 2].min()) + bottom < -2e-4
+
+
 def schedule(B, free=False, faults=None):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions.
     First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other.
@@ -441,7 +464,7 @@ def schedule(B, free=False, faults=None):
         up = {q: n for n, _ in B.items("robot") for q in (members(n) if B.Q.get(n) else [n])}
         for q in [*k["turns"], *k["slides"]]:
             if q in P and "on" not in P[q]: P[q]["lock"] = {"of": up[q], **({"slide": k["slides"][q]} if q in k["slides"] else {"at": k["at"], "turn": k["turn"]})}
-    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) for n, x in B.L["pieces"].items() if "R" in x}; W = None if free else World(B); leaves = lambda m: P[P[m]["on"]].get("t", 1e9) if "on" in P[m] else P[m].get("t", 1e9)      # when it leaves its unit
+    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) for n, x in B.L["pieces"].items() if "R" in x}; W = None if free else World(B, precise=faults is not None); leaves = lambda m: P[P[m]["on"]].get("t", 1e9) if "on" in P[m] else P[m].get("t", 1e9)      # when it leaves its unit
 
     def out(q, t=None):
         """Corners of a piece in the pose of the assembly: arms swung out."""
@@ -504,6 +527,10 @@ def schedule(B, free=False, faults=None):
             if bad and (best is None or bad[0] - t - w > best[2]): best = dict(x[n]), bad, bad[0] - t - w      # the one that comes furthest, should none be free
             if not bad: break
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
+            # All remaining attempts start at this moment or later. A hit
+            # before that is on the unchanged carrier path. Keep the fault.
+            # Locks can start turning TURNED seconds before the extraction.
+            if faults is not None and 0 < bad[0] < t + w - TURNED - DT: break
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
             moving = moving and faults is None                   # mending: all ways round before it starts later, for what it held waits for it
             c = c + 1 if not moving and c < (len(ROUND) * (len(LAPS) if B.rad[n] > .2 else 3) if n in P else 3 * len(ASIDE) - 1) else 0; i += (1 if moving else 2) * (c == 0)
@@ -525,10 +552,13 @@ def schedule(B, free=False, faults=None):
         def put(t, c):
             if u != "robot" and B.items(u)[-1][0] == n: U[n] = {"in": u, "t": round(t, 4), "T": .001, "dir": d.round(5).tolist(), "L": 0.0, "stay": 1}; return      # the last one stays where the unit hovers
             g = at + [*ASIDE[c // 3 % len(ASIDE)], .15 * (c % 3)]; f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
-            if c: a = f + mid + d * L; w = g + mid - a; U[n]["by"] = round_(c, d, a, f, w, float(np.linalg.norm(w)))
+            U[n]["L"] = unit_stroke(U[n], f[2] + box[0][2])
+            if c: a = f + mid + d * U[n]["L"]; w = g + mid - a; U[n]["by"] = round_(c, d, a, f, w, float(np.linalg.norm(w)))
 
         def test():
-            p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); ks, free_ = way(n, U[n], .3); bad = W.hits(model, box, p + mid, rad, p, q, ks, own | free_); looks.append(bad)
+            p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); ks, free_ = way(n, U[n], .3)
+            bad = (0., "floor~") if unit_floor(p, ks, box[0][2]) else W.hits(model, box, p + mid, rad, p, q, ks, own | free_)
+            looks.append(bad)
             if bad or not U[n]["L"] or len(looks) > 3 * len(ASIDE): return bad
             for v_ in {P[q]["in"] for q in members(u) if q not in M and "t" not in P[q]} - {u}:      # room for the ways of the parts between it and the other units of the same whole that hover there
                 w_ = frame(plan, v_, W.r[-1:])[0]; T_ = np.concatenate([corners(q) for q in members(v_)]) + w_
@@ -590,12 +620,17 @@ def schedule(B, free=False, faults=None):
     if faults is not None:
         def fine(L, span=None):
             """The first two that go through each other, one of them in L; span: only between these moments."""
+            # Restrict the broad phase to the requested interval. meet still
+            # receives the complete time base and the same mask on that grid.
+            sl = slice(W.r.searchsorted(span[0]), W.r.searchsorted(span[1], "right")) if span else slice(None)
+            C = W.c[:, sl]
             for g in L:
-                i = W.i[g]; near = np.linalg.norm(W.c - W.c[i][None], axis=2) < (W.rad + W.rad[i] + .004)[:, None]; X = W.p[i].astype(float), W.q[i].astype(float)
-                if span: near &= ((W.r >= span[0]) & (W.r <= span[1]))[None]
+                i = W.i[g]; near = np.linalg.norm(C - C[i][None], axis=2) < (W.rad + W.rad[i] + .004)[:, None]; X = W.p[i], W.q[i]
+                mask = np.zeros(len(W.r), bool)
                 for j in np.flatnonzero(near.any(1)):
                     if j == i or W.N[j] == g + "~" or W.N[j] + "~" == g or span and W.N[j].rstrip("~") in L: continue
-                    t, _ = meet(B, plan, g, W.N[j], W.r, near[j], .0015, X, (W.p[j].astype(float), W.q[j].astype(float)), TOUCH / 2)
+                    mask[sl] = near[j]
+                    t, _ = meet(B, plan, g, W.N[j], W.r, mask, .0015, X, (W.p[j], W.q[j]), TOUCH / 2)
                     if t is not None: return t, W.N[j]
             return None
 
@@ -605,14 +640,19 @@ def schedule(B, free=False, faults=None):
 
         def around(n):
             """A unit goes round what is in its way to the place where it hovers: same moments, same place, so that nothing after it changes. -> is there such a way"""
-            u, M, x = U[n]["in"], members(n), U[n]; T = np.concatenate([out(q) for q in M]); mid = (T.min((0, 1)) + T.max((0, 1))) / 2; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); d = np.array(x["dir"]); old = x.get("by"); f = frame(plan, u, np.array([x["t"]]))[0]; w = np.array(x["at"]) - f - d * x["L"]
+            u, M, x = U[n]["in"], members(n), U[n]; T = np.concatenate([out(q) for q in M]); mid = (T.min((0, 1)) + T.max((0, 1))) / 2; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); d = np.array(x["dir"]); old = x.copy(); f = frame(plan, u, np.array([x["t"]]))[0]
+            box = T.min((0, 1)), T.max((0, 1))
+            x["L"] = unit_stroke(x, f[2] + box[0][2])
+            w = np.array(x["at"]) - f - d * x["L"]
             model = B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = np.array([q in set(M) for q in W.N])[:, None]; far = float(np.linalg.norm(w))
-            for c in range(1, len(LAPS) * len(ROUND) + 1):
-                x["by"] = round_(c, d, f + mid + d * x["L"], f, w, far); p = frame(plan, n, W.r); ks, free_ = way(n, x, .3); bad = W.hits(model, (T.min((0, 1)), T.max((0, 1))), p + mid, rad, p, np.tile([1.0, 0, 0, 0], (len(p), 1)), ks, own | free_)
+            for c in range(0 if x["L"] != old["L"] else 1, len(LAPS) * len(ROUND) + 1):
+                x["by"] = round_(c, d, f + mid + d * x["L"], f, w, far) if c else [0, 0, 0]
+                p = frame(plan, n, W.r); ks, free_ = way(n, x, .3)
+                bad = (0., "floor~") if unit_floor(p, ks, box[0][2]) else W.hits(model, box, p + mid, rad, p, np.tile([1.0, 0, 0, 0], (len(p), 1)), ks, own | free_)
                 if not bad: [W.put(q) for q in M]; bad = fine(M, (x["t"], x["t"] + x["T"]))
                 if n in WATCH: print(f"    {n} way {c}: {bad}", flush=True)
                 if not bad: return True
-            x.pop("by") if old is None else x.update(by=old); [W.put(q) for q in M]; return False
+            x.clear(); x.update(old); [W.put(q) for q in M]; return False
 
         def riding(q, r):
             """The unit that carries this piece at this moment."""
@@ -621,16 +661,19 @@ def schedule(B, free=False, faults=None):
                 if not U[u].get("stay") and U[u]["t"] - .01 <= r <= U[u]["t"] + U[u]["T"] + .01: o = u if o is None or U[u]["t"] > U[o]["t"] else o
                 u = U[u]["in"]
             return o
-        new, units = [], []; last = lambda r, a, b: max((n for n in (a.rstrip("~"), b.rstrip("~")) if "t" in P[n] and P[n]["t"] - .01 <= r <= P[n]["t"] + P[n]["T"] + .01), key=lambda n: (n not in B.wire, "on" not in P[n], P[n]["t"]), default=None)
+        new, units = [], []
         for r, a, b in sorted(faults):
-            n = last(r, a, b)
+            # The floor is a fixed obstacle. Only the real piece or its carrier can move.
+            pieces = [q.rstrip("~") for q in (a, b) if q != "floor~"]
+            moving = (q for q in pieces if "t" in P[q] and P[q]["t"] - .01 <= r <= P[q]["t"] + P[q]["T"] + .01)
+            n = max(moving, key=lambda q: (q not in B.wire, "on" not in P[q], P[q]["t"]), default=None)
             if n in new: continue
-            if n is None and b != "floor~" and (V := sorted({v for q in (a.rstrip("~"), b.rstrip("~")) if (v := riding(q, r))}, key=lambda v: -U[v]["t"])):      # two units, or a unit and what stands in its way
+            if n is None and (V := sorted({v for q in pieces if (v := riding(q, r))}, key=lambda v: -U[v]["t"])):      # two units, or a unit and what stands in its way
                 if not set(V) & set(units):
                     v = next((v for v in V if around(v)), None); units.extend(V); print(f"  {a} / {b} at {r:.3f} s: " + (f"{v} goes round" if v else f"no other way for {', '.join(V)}"), flush=True)
                     if not v: stuck.append((V[0], (r, b), None))
                 continue
-            if b == "floor~" or n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
+            if n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
             u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear(); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"]); W.put(n); pads(n, u); new.append(n)
         plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces and {len(units)} units have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return [n for n, *_ in stuck]
     k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
@@ -736,7 +779,10 @@ def prove(step, cores, part=0, parts=1):
         if n in B.wire or n[-1] == "~": continue
         p, q, _ = pose(plan, n, rs); z = p[:, 2] + 2 * (np.stack([q[:, 1] * q[:, 3] - q[:, 0] * q[:, 2], q[:, 2] * q[:, 3] + q[:, 0] * q[:, 1], .5 - q[:, 1] ** 2 - q[:, 2] ** 2], 1) @ B.hull(n).T).min(1); low.append((float(z.min()), n, float(rs[z.argmin()])))
         if z.min() < -5e-4: under[n] = [round(low[-1][2], 3), n, "floor~"]
-    m = 24 * cores * parts; WORK = (B, plan, step, m, only); o, t0 = [], time.time(); mine = range(part, m, parts) if only is None or only else []
+    # check() evaluates each trajectory on the full time grid before visiting
+    # its subset of pairs. Give each worker one strided subset, so it only pays
+    # this cost once. Across all parts the first indices still partition range(N).
+    m = cores * parts; WORK = (B, plan, step, m, only); o, t0 = [], time.time(); mine = range(part, m, parts) if only is None or only else []
     with get_context("fork").Pool(cores) as pool:
         for x in pool.imap_unordered(job, mine, 1): o.append(x); print(f"  share {len(o)} of {len(mine)}, {time.time() - t0:.0f} s, {sum(len(y[0]) for y in o)} faults so far", flush=True)
     r = dict(head, faults=[list(b) for x in o for b in x[0]] + list(under.values()), touches=[list(b) for x in o for b in x[3]], pairs=sum(x[1] for x in o), looks=sum(x[2] for x in o), low=min(low)[0] if low else 9.0)
