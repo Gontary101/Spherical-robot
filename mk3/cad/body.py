@@ -1346,9 +1346,15 @@ def drawer_face():
     s = s.cut(behind_rim()).fuse(edge_lip(a0 + .3, a1 - .3))
     s = s.cut(box(DX[1] - 1, DX[1] + 1.2, -60, 0.4 - DY + 10, -200, 0))         # tab at the corner of the drawer
     room = box(0, 400, y0 - 6, y1, -181, 0)                         # with the lip
+    # The left pads translate past the opposite wheel's rear land. Keep the
+    # same 5.5 mm centre-to-edge distance as on the free end of the upper pad.
+    # With the Ø4 insert this leaves a 3.5 mm wall and 1.2 mm running clearance.
+    pad_start = min(y for y, _ in FACE_SCREWS) - 5.5
+    if pad_start < -DY or YP - H_BACKING <= DY:
+        raise ValueError("drawer or screw pad exceeds the rear backing clearance")
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
-        s = s.fuse(box(DX[1] + 1, DX[1] + 12, *((-58, y + 5.5) if y < 0 else (y - 5.5, 32)), z0, z1))
+        s = s.fuse(box(DX[1] + 1, DX[1] + 12, *((pad_start, y + 5.5) if y < 0 else (y - 5.5, 32)), z0, z1))
     s = s.cut(box(DX[1] - 5, DX[1] + 13, -DY - .2, 31.2, DZ[0] - 9, DZ[0] + TS), box(DX[1] - 5, DX[1] + 8.4, 31, 47, DZ[0] - 9, DZ[0] + TS), box(DX[1] - 5, DX[1] + 13, -DY - .2, 47, DZ[1] - 2 * TS, 0))
     s = max(s.clean().Solids(), key=lambda q: q.Volume())
     return solid(s.intersect(room).clean())
