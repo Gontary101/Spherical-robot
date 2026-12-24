@@ -1,0 +1,24 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -98,7 +98,21 @@
+     """The way up (ctl.control); a step that fails is gone back down with the controller above, the same as for the way down. P: the climber's table and then this one's (NB).
+     memory: 0-31 as in ctl.py, 32 on the way back down, 33-64 the memory of the way down"""
+     if mem[32]==0.:
++        first_rest = mem[1]==1. and mem[0]==0.
++        if mem[72]!=0.:
++            s=s.copy()
++            s[6]-=mem[72]
+         control(s,P,mem,X,H,n,M,dt,tau)
++        if first_rest and mem[0]==1. and mem[3]==2.:
++            # At the first settled notch the rear roller and main wheels
++            # share the approach plane. Linearize the relative height
++            # constraint to estimate the pitch offset in radians.
++            phi=s[6]
++            aR=STOW-s[13]-phi
++            gap=R-SINK-PX*math.sin(phi)+L*math.sin(aR)-TR
++            arm=PX*math.cos(phi)+L*math.cos(aR)
++            if arm>.2 and abs(gap)<.02:
++                mem[72]=clamp(mem[72]-gap/arm,-.02,.02)
+         if mem[0]==1 and mem[12]>0 and mem[14]<BACKA:         # the climber has just given this step up; low over the notch it settles back by its own rules
+             mem[32]=1.; mem[33:65]=0.; mem[33]=1.; mem[34]=mem[1]; mem[33+17]=1.; mem[33+29]=s[6]
+     if mem[32]>0.:
