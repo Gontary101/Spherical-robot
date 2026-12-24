@@ -1,0 +1,60 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -111,0 +112,53 @@
++@njit(cache=True)
++def _reach(s,mem,H,n,dt,tau):
++    # During ascent the planted front roller loses reach when pitch outpaces translation.
++    # Measure change from planting to cancel the absolute position error of the next edge.
++    # Memory 73..75 holds initial reach, initial pitch and filtered reach rate.
++    i=int(mem[1])
++    if i<2 or i>=n or mem[0]!=1. or mem[12]>0. or mem[2]!=2. or mem[3]!=2.:
++        mem[73]=0.
++        return
++    x,z,phi,om=s[0]+mem[15],s[2]+mem[16],s[6],s[7]
++    h=z+PX*math.sin(phi)-H[i+1]-TR
++    arm=math.sqrt(max(L*L-h*h,0.))
++    reach=x+PX*math.cos(phi)+arm
++    if mem[73]==0.:
++        mem[73]=reach
++        mem[74]=phi
++        mem[75]=0.
++        return
++    rate=s[3]-PX*math.sin(phi)*om-h*(s[5]+PX*math.cos(phi)*om)/max(arm,.08)
++    mem[75]+=min(dt/.02,1.)*(rate-mem[75])
++    loss=mem[73]-reach
++    d=loss-.020-.060*min(mem[75],0.)
++    if mem[74]>.15 or loss<.005 or d<=0.:
++        return
++    # Shift demanded vertical force from the front support to the rear, reducing nose-up moment.
++    shift=min(4000.*d,50.)
++    lf=max(L*math.cos(STOW-s[12]+phi),.08)
++    lr=max(L*math.cos(STOW-s[13]-phi),.08)
++    tau[2]=clamp(tau[2]-shift*lf,-120.,120.)
++    tau[3]=clamp(tau[3]+shift*lr,-120.,120.)
++
++@njit(cache=True)
++def _landing(s,mem,tau,X,H,n):
++    # Until the first settled notch the pitch datum is unavailable.
++    # The raised tip can still land on the second tread if the nose drops.
++    if n<2 or mem[1]!=1. or mem[0]!=0. or mem[2]!=0.:
++        return
++    # First edge fixed, next tread at 320 +/- 5 mm with up to 3% scale error.
++    # If the map also places the second flat below its surveyed interval,
++    # use a conservative speed on the apparently long, low approach.
++    if X[2]-X[1] <= .325*1.03 or H[2]>=2.*.1286-.005:
++        return
++    k=2
++    aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++    J=L*math.cos(aF)
++    gap=s[2]+mem[16]+tz-TR-H[k]
++    room=s[0]+mem[15]+tx-X[k]
++    if J>.1 and -.05<gap<0.045 and room>-0.1 and s[7]<0.0 and vF<-0.2:
++        # Solve vF=vz+PX*cos(phi)*om+J*(om-dF) for the joint rate
++        # giving the requested descent. Keep any stronger upward command.
++        cmd=gF+16.0*(vF+0.2)/J
++        tau[2]=min(tau[2],max(cmd,-40.))
++
+@@ -131,0 +185 @@
++        _reach(s,mem,H,n,dt,tau)
+@@ -132,0 +187 @@
++        _landing(s,mem,tau,X,H,n)
