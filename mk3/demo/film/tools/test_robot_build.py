@@ -78,6 +78,30 @@ class UnitFloor(unittest.TestCase):
         self.assertEqual(rb.unit_stroke(motion, 1.0), motion["L"])
         self.assertEqual(rb.unit_stroke(motion | {"dir": [0, 0, 1]}, 0.1), motion["L"])
 
+    def test_move_forward_before_descending(self):
+        delta = np.array([-0.3652, -0.2353, -0.694])
+        bends = np.asarray(rb.high_bends(delta))
+        self.assertIn([-0.2942, -0.1896, 0.1], bends.tolist())
+        self.assertTrue(np.all(bends[:, 2] > 0))
+        self.assertTrue(np.all((bends[:, :2] @ delta[:2]) > 0))
+        self.assertEqual(rb.high_bends(-delta), [])
+        self.assertEqual(rb.high_bends([0, 0, -0.7]), [])
+
+    def test_wait_for_obstruction_on_same_axis(self):
+        shim = {
+            "in": "axle",
+            "t": 14.752,
+            "s": 0.3,
+            "T": 0.879,
+            "dir": [0, 1, 0],
+        }
+        drive = {"in": "axle", "t": 14.897, "dir": [0, 1, 0]}
+        self.assertEqual(rb.release_wait(shim, drive, 14.77), 0.23)
+        self.assertEqual(rb.release_wait(shim, drive, 13.194), 0)
+        self.assertEqual(rb.release_wait(shim, drive | {"in": "other"}, 14.77), 0)
+        self.assertEqual(rb.release_wait(shim, drive | {"dir": [0, -1, 0]}, 14.77), 0)
+        self.assertEqual(rb.release_wait(shim, None, 14.77), 0)
+
     @unittest.skipUnless(
         importlib.util.find_spec("fcl"), "python-fcl is needed for path planning"
     )

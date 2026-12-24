@@ -441,6 +441,38 @@ def unit_stroke(move, clearance):
     return move["L"]
 
 
+def high_bends(w):
+    """Move towards the destination before descending between waiting units.
+
+    The ordinary detours go to the sides of the route, or vertically up
+    and down. A transverse wall across the route calls for both forward
+    displacement and lift. Try shorter bends first, in units of ROOM.
+    """
+    horizontal = np.array([w[0], w[1], 0.])
+    distance = float(np.linalg.norm(horizontal))
+    if distance <= ROOM or w[2] >= -ROOM: return []
+    direction = horizontal / distance
+    bends = [ROOM * (reach * direction + [0., 0., lift])
+             for reach in (1.5, 2.5, 3.5, 4.5, 5.5) if reach * ROOM <= distance
+             for lift in (1, 2, 3)]
+    return [v.round(4).tolist() for v in sorted(bends, key=np.linalg.norm)]
+
+
+def release_wait(x, obstacle, r):
+    """Two sliders leave the same carrier along one axis.
+
+    If the first one runs into the second before either can bend, try
+    starting behind the obstruction once it has begun to move. The regular
+    search and collision checks still apply if this attempt fails.
+    """
+    if (obstacle and obstacle.get("in") == x["in"] and obstacle.get("dir") == x.get("dir")
+            and x["t"] < r < x["t"] + x.get("s", 0) * x["T"] and r < obstacle.get("t", 0)):
+        # Mend tries every second delay. Start with the first of those
+        # options that puts extraction behind the obstruction.
+        return next((w for w in DELAY[::2] if x["t"] + w > obstacle["t"]), 0)
+    return 0
+
+
 def unit_floor(path, ks, bottom):
     """A unit translates without turning. Its lowest assembled vertex follows its frame."""
     return float(path[ks, 2].min()) + bottom < -2e-4
@@ -519,14 +551,15 @@ def schedule(B, free=False, faults=None):
             if bad := W.over(g, x["t"] + x["T"], team): return bad
         return None
 
-    def try_(n, put, test, t):
+    def try_(n, put, test, t, wait=0):
         """Tries moments and ways until one is free; keeps the first one if none is."""
         best, i, c = None, 0, 0
-        for k in range(1 if free else TRY):
-            w = DELAY[i]; put(t + w, c); x = P if n in P else U; bad = None if free else test()
+        for k in range(1 if free else TRY + bool(wait)):
+            w = wait if wait and k == 0 else DELAY[i]; put(t + w, c); x = P if n in P else U; bad = None if free else test()
             if bad and (best is None or bad[0] - t - w > best[2]): best = dict(x[n]), bad, bad[0] - t - w      # the one that comes furthest, should none be free
             if not bad: break
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
+            if wait and k == 0: continue
             # All remaining attempts start at this moment or later. A hit
             # before that is on the unchanged carrier path. Keep the fault.
             # Locks can start turning TURNED seconds before the extraction.
@@ -645,13 +678,19 @@ def schedule(B, free=False, faults=None):
             x["L"] = unit_stroke(x, f[2] + box[0][2])
             w = np.array(x["at"]) - f - d * x["L"]
             model = B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = np.array([q in set(M) for q in W.N])[:, None]; far = float(np.linalg.norm(w))
-            for c in range(0 if x["L"] != old["L"] else 1, len(LAPS) * len(ROUND) + 1):
-                x["by"] = round_(c, d, f + mid + d * x["L"], f, w, far) if c else [0, 0, 0]
+            start = 0 if x["L"] != old["L"] else 1
+            bends = [round_(c, d, f + mid + d * x["L"], f, w, far) if c else [0, 0, 0]
+                     for c in range(start, len(LAPS) * len(ROUND) + 1)]
+            for c, bend in enumerate(bends + high_bends(w), start):
+                x["by"] = bend
                 p = frame(plan, n, W.r); ks, free_ = way(n, x, .3)
                 bad = (0., "floor~") if unit_floor(p, ks, box[0][2]) else W.hits(model, box, p + mid, rad, p, np.tile([1.0, 0, 0, 0], (len(p), 1)), ks, own | free_)
                 if not bad: [W.put(q) for q in M]; bad = fine(M, (x["t"], x["t"] + x["T"]))
                 if n in WATCH: print(f"    {n} way {c}: {bad}", flush=True)
                 if not bad: return True
+                # All bends are multiplied by S, which is exactly zero in
+                # the initial straight section. Its collisions remain faults.
+                if 0 < bad[0] < x["t"] + .3 * x["T"] - DT: break
             x.clear(); x.update(old); [W.put(q) for q in M]; return False
 
         def riding(q, r):
@@ -674,7 +713,11 @@ def schedule(B, free=False, faults=None):
                     if not v: stuck.append((V[0], (r, b), None))
                 continue
             if n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
-            u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear(); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"]); W.put(n); pads(n, u); new.append(n)
+            obstacle = next((P[q] for q in pieces if q != n), None)
+            wait = release_wait(P[n], obstacle, r)
+            u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear()
+            try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"], wait)
+            W.put(n); pads(n, u); new.append(n)
         plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces and {len(units)} units have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return [n for n, *_ in stuck]
     k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
     if os.environ.get("ONLY") == "units": raise SystemExit(f"{len(stuck)} not free: {stuck}")
