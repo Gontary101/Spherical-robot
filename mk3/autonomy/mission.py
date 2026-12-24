@@ -118,13 +118,20 @@ class Mission:
     def patrol(self, points, rounds=1, frame="map", now=False):
         self._add(dict(kind="patrol", points=[tuple(p) for p in points], heading=None, frame=frame, i=0, rounds=rounds, skipped=[]), now)
 
-    def follow(self, near=None, seconds=None, now=False, *, observations_only=False):
+    def follow(self, near=None, seconds=None, now=False, *, observations_only=False, fixed_map=False):
         """Follow the person closest to the point near (odometry frame), or to the robot.
 
         observations_only is an experiment. It fixes the age of an occluded
         guide but worsens crossing clearance in test_mission.py. See research.md.
+        fixed_map additionally rejects guide centres in fixed obstacles on
+        a registered prior. Use only a current survey of fixed obstacles.
         """
-        self._add(dict(kind="follow", near=near, seconds=seconds, observations_only=observations_only), now)
+        if fixed_map and not observations_only:
+            raise ValueError("fixed_map requires observations_only")
+        task = dict(kind="follow", near=near, seconds=seconds, observations_only=observations_only)
+        if fixed_map:
+            task["fixed_map"] = True
+        self._add(task, now)
 
     def return_home(self, now=False, why="asked to"):
         self._add(dict(kind="return home", points=[tuple(self.home)], heading=None, frame="map", i=0, rounds=1, why=why), now)
@@ -333,6 +340,38 @@ class Mission:
         w = slice(max(i - 3, 0), i + 4), slice(max(j - 3, 0), j + 4)
         return bool((m.t_free[w] > q["t"] + 0.5).mean() > 0.7 and m.t_hit[w].max() < self.t - 1.0)
 
+    def _fixed_obstacle(self, a):
+        """Veto an impossible guide centre, never remove a collision track.
+        An unavailable, provisional or out-of-bounds map provides no veto.
+        """
+        nav = self.nav
+        prior = nav.prior
+        if prior is None or nav.sure is not True or nav.p2m is None:
+            return False
+        c, s, tx, ty = nav.p2m
+        x, y = a[1:3]
+        j = math.floor((c * x - s * y + tx - prior["origin"][0]) / prior["cell"])
+        i = math.floor((s * x + c * y + ty - prior["origin"][1]) / prior["cell"])
+        occ = prior["occ"]
+        return 0 <= i < occ.shape[0] and 0 <= j < occ.shape[1] and bool(occ[i, j])
+
+    def _match(self, q, people, measured):
+        """Continue a track, or attempt to identify a missing one."""
+        nav = self.nav
+        same = [a for a in nav.people if a[0] == q["id"]]
+        # Keep coasted tracks in collision avoidance. A prediction cannot
+        # refresh the guide's sighting, add trail points or justify a new ID.
+        # Hold the ID while its track exists but lacks a usable measurement.
+        if measured and same and not any(a[0] == q["id"] for a in people):
+            same = []
+        elif same:
+            start = {k.id: k.z0 for k in nav.tracker.tracks}     # (whoever turned up right beside them may be them: the number can stay behind on a post)
+            q["others"] |= {a[0] for a in people if math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8
+                            and np.linalg.norm(start.get(a[0], np.full(2, 1e3)) - q["x"]) > 1.5}
+        else:
+            same = self._again(q, people)
+        return same
+
     def _follow(self, p, cmd):
         k, nav = self.task, self.nav
         me = nav.pos[:2]
@@ -341,6 +380,8 @@ class Mission:
             return cmd
         measured = k.get("observations_only", False)
         people = [a for a in nav.people if a[8] == 0] if measured else nav.people
+        if k.get("fixed_map", False):
+            people = [a for a in people if not self._fixed_obstacle(a)]
         q = self.person
         if q is None:
             ref = me if k["near"] is None else np.asarray(k["near"])
@@ -349,17 +390,7 @@ class Mission:
                 a = min(c, key=lambda x: x[0])[1]
                 self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set(), was=[], trail=[np.array(a[1:3])])
         else:
-            same = [a for a in nav.people if a[0] == q["id"]]
-            # Keep coasted tracks in collision avoidance. A prediction cannot
-            # refresh the guide's sighting, add trail points or justify a new ID.
-            if measured and same and same[0][8] != 0:
-                same = []
-            elif same:
-                start = {k.id: k.z0 for k in nav.tracker.tracks}     # (whoever turned up right beside them may be them: the number can stay behind on a post)
-                q["others"] |= {a[0] for a in people if math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8
-                                and np.linalg.norm(start.get(a[0], np.full(2, 1e3)) - q["x"]) > 1.5}
-            else:
-                same = self._again(q, people)
+            same = self._match(q, people, measured)
             if same:
                 a = same[0]
                 q.update(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t)
