@@ -562,7 +562,7 @@ def strip(pl, r):
     return out
 
 
-def landings(pl, HH):
+def landings(pl, HH, *, keep_fields=False):
     """Every pitch of the body: forces, stresses, what is left of the strip. Keep the extreme force and moment cases for clearance, but all contact patterns for strain."""
     print("\nlanding on the rim of the side plate, the worst of both loads, both shells and |y| 107 ... 190 for each pitch of the body")
     L = []
@@ -575,7 +575,11 @@ def landings(pl, HH):
     for turn in range(0, 360, 15):
         R = [stop(H, pl, y, M, h, math.radians(turn), o) for H, y, o in L for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL))]
         # Retain the force vectors without holding hundreds of full wheel displacement fields.
-        loads.extend(dict(turn=turn, shell=q["H"].lab, M=q["M"], h=q["h"], y=q["y"], N=q["N"]) for q in R)
+        for q in R:
+            case = dict(turn=turn, shell=q["H"].lab, M=q["M"], h=q["h"], y=q["y"], N=q["N"])
+            if keep_fields:
+                case.update(metal=q["metal"].copy(), bend=q["bend"].copy())
+            loads.append(case)
         r = max(R, key=lambda q: q["N"].sum())
         t = max(R, key=lambda q: np.hypot(*(q["q"][3:5])) - 1e-3 * (q is r))
         p, left, w = max((strip(pl, q) for q in R), key=lambda v: 1 - v[1])
@@ -605,6 +609,7 @@ def landings(pl, HH):
     return bad, keep, loads
 
 
+ON_FEED = ("flex_guide_", "flex_saddle_", "led_lead_")  # follows the web and must stay clear of rubber too
 ON_RING = ("plate_rim", "rim_strip", "led_line")                       # bend with the printed rim,
 ON_PLATE = ("plate_", "rim_arch", "arch_screw", "rim_screw", "rim_nut", "belt_panel", "panel_screw")        # with the plate's end
 
@@ -613,9 +618,9 @@ def landed_room(res, pl, sol):
     """All parts that do not hang on the rim against the whole wheel; the bent rim and what is fixed to it against metal and shell of the wheel (rubber lies on it)."""
     name, S, X, K, soft = sol
     S = S[S[:, 0] != name.index(ARMS)]
-    own = np.array([2 if n.startswith(ON_RING) else n.startswith(ON_PLATE) for n in name])[S[:, 0].astype(int)]
+    own = np.array([3 if n.startswith(ON_FEED) else 2 if n.startswith(ON_RING) else n.startswith(ON_PLATE) for n in name])[S[:, 0].astype(int)]
     A, turns, ang = (np.round(S[:, 1] / 3) * 3 + 180) % 360 - 180, range(-180, 180, 3), np.array([s[2] for s in pl.st])
-    Q = {(a, k): np.unique(S[(A == a) & (own == k)][:, [0, 2, 3, 4]], axis=0) for a in turns for k in (0, 1, 2)}
+    Q = {(a, k): np.unique(S[(A == a) & (own == k)][:, [0, 2, 3, 4]], axis=0) for a in turns for k in (0, 1, 2, 3)}
     row_ = [np.array(sorted(np.flatnonzero((pl.rr >= p) & (pl.rr < q)), key=lambda i: ang[i])) for p, q in ((250, 262), (262, 275), (275, 290))]      # the three rows of places
 
     def one(r):
@@ -625,12 +630,17 @@ def landed_room(res, pl, sol):
             close(name, Q[a, 0], X, D, best, (l.name, a))
             m = np.array([np.interp(t, ang[i], np.maximum(r["metal"][i], 0)) for i in row_])
             b, R_ = np.array([np.interp(t, ang[i], np.maximum(r["bend"][i], 0)) for i in row_]) - m, [pl.rr[i].mean() for i in row_]
-            for k in (1, 2):
+            for k in (1, 2, 3):
                 q = Q[a, k].copy()
-                d = np.interp(q[:, 1], [150, *R_], [0, *m]) + (np.interp(q[:, 1], [calc_ring.R_ROOT, *R_], [0, *b]) if k == 2 else 0)
+                if not len(q):
+                    continue
+                d = np.interp(q[:, 1], [150, *R_], [0, *m]) + (np.interp(q[:, 1], [calc_ring.R_ROOT, *R_], [0, *b]) if k >= 2 else 0)
                 q[:, 2] -= d
                 q[:, 3] -= d
-                close([n + " " for n in name], q, X[~soft], D[~soft], best, (l.name, a))
+                if k == 3:
+                    close(name, q, X, D, best, (l.name, a))
+                else:
+                    close([n + " " for n in name], q, X[~soft], D[~soft], best, (l.name, a))
         return best
     best = spread(one, res)
     return {n: v for n, v in best.items() if n[-1] != " "}, {n: v for n, v in best.items() if n[-1] == " "}
@@ -735,7 +745,7 @@ def behind(pl, res, sol):
     """The rim bends aside and meets what stands behind it: with which force, the rim pressed between it and the wheel (rigid parts, soft rim)."""
     name, S, *_ = sol
     ang, S_ = np.array([s[2] for s in pl.st]), pl.ring.S
-    ok = np.array([not n.startswith((*ON_RING, "plate_", "rim_", "arch_")) and n != ARMS for n in name])[S[:, 0].astype(int)] & (S[:, 3] < 60.2) & (S[:, 2] > calc_ring.R_PLATE)
+    ok = np.array([not n.startswith((*ON_RING, *ON_FEED, "plate_", "rim_", "arch_")) and n != ARMS for n in name])[S[:, 0].astype(int)] & (S[:, 3] < 60.2) & (S[:, 2] > calc_ring.R_PLATE)
     ok &= ~(np.array([n.startswith(("belt_panel", "drawer")) for n in name])[S[:, 0].astype(int)] & (S[:, 2] > pl.D.B.R_BACK) & (S[:, 3] > .1 - pl.D.B.Y_BACK))
     Q, near = S[ok], {}
     for i, (p, q, a, h) in enumerate(pl.st):

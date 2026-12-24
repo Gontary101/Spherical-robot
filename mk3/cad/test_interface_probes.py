@@ -31,7 +31,10 @@ class Diagnostics(unittest.TestCase):
     def test_true_angle(self):
         with redirect_stdout(io.StringIO()):
             angle = D.static()
-        self.assertAlmostEqual(angle, -47.37251967, places=5)
+        # The lower cut stays at z=-181 when the blank radius changes.
+        self.assertAlmostEqual(244.5 * np.sin(np.radians(angle)), -181., places=7)
+        with patch.object(D.B, "R_PLATE", 246.), redirect_stdout(io.StringIO()):
+            self.assertAlmostEqual(D.static(), -47.37251967, places=5)
         self.assertLess(angle, -46.5)
         self.assertGreater(angle, -48.)
 

@@ -11,6 +11,9 @@ from OCP.GProp import GProp_GProps
 
 def for_mesh(part):
     """Only original C1 L4 and its C2 mate have this backing surface."""
+    if part.name == "flex_saddle_R":
+        from saddle import saddle_copy
+        return saddle_copy(part.shape, 6)
     if part.name not in ("plate_rim_L4", "plate_rim_R4"):
         return part.shape
     return subdivide(part.shape)

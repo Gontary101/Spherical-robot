@@ -30,7 +30,8 @@ XB = (64.0, 66.0)                      # end walls of the mast box; behind them 
 X_END = {"pan": 157.5, "deck": 150.0}   # beyond it the arms pass, down to -93 deg when they run into their stops (sweep.py)
 R_RIM = (252.0, 279.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 R_FLANGE, T_WEB = (228.0, 238.0), 1.5     # printed rim: its flange lies under the end of the plate and under the arch; thickness of flange and web
-R_PLATE = 246.0                        # the side plates end here, 2 mm outside their arch; the rim is a part of its own, which gives way when the wheel's edge lands on it
+R_PLATE = 244.5                        # metal backing ends here
+R_SLOT = 246.0                         # retain access slots of the printed part
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
@@ -39,7 +40,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet; mill the seat of the printed rim (3.4 mm stay, its end rounded 1.5 mm) and the pockets on the inner face, two grooves for the leads of the light line on the outer one; countersink M4 and M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
+    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet; mill the seat of the printed rim (3.4 mm stay, its end rounded 1.5 mm) and the pockets on the inner face, drill and finish two 1.20 mm insulated feed bores per plate before anodising; countersink M4 and M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(material="7075-T651, require certified yield >=430 MPa and tensile >=490 MPa in service directions", process="mill channel from stress-relieved plate, alternate faces, R4 inside and R7 outside, tap 14 M4 through", finish="black anodise, mask threads", price=180.0, note="Budget estimate only, obtain quote and flatness report"),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
@@ -166,7 +167,6 @@ def plate_seat(angle):
     return (H_BACKING, 8) if angle > 180 else (RIM_BOSS[1], 6)
 
 STRIP, STRIP_A = (285.0, 286.5), (-11.0, 191.0)  # behind the lip, outside the light line, 0.5 mm shy of the edge
-LEAD, LED_PLUG = {"L": -24.0, "R": 197.0}, {"L": (-26.0, 218.0), "R": (201.0, 204.5)}          # where the leads of the light lines leave the rims, both holes in every rim; their plugs in the bowls: polar, inner radius
 
 
 def nut_at(a, r, y, o=0.0):
@@ -233,11 +233,10 @@ def rims():
     boss = nut_boss()
     q = q.fuse(rear_backing(), *[boss.translate(Vector(x, 0, z)) for x, z in
                                  (pxz(R_SCREW, a) for a in RIM_AT_PLATE if a < 180)])
-    q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
-    slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
+    slot = lambda a, u, v: rot_y(box(200, R_SLOT + .4, YP + T_WEB, 70, u, v), -a)
     o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
     q = q.cut(slot(90.0, -8.5, 4.5), slot(RIM_OFF[1], o - 7.6, o + 7.6), slot(RIM_OFF[3], -o - 7.6, 7.6 - o), *[no_hand(a) for a in (75.0, 105.0)], box(-8.5, 8.5, y0, y1, 200, 231.0), cyl(60.3, (-S.PIVOT_X, y0, 0), (-S.PIVOT_X, y1, 0)),
-              *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_RIM_NUT, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - plate_seat(a)[0], .1) for a in RIM_AT_PLATE])
+              *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_RIM_NUT, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - plate_seat(a)[0], .1) for a in RIM_AT_PLATE])
     w = math.degrees(G_CUT / 2 / 285)
     e = (-60.0, *RIM_CUTS, 240.0)
     return [solid(max(q.intersect(sector(200, 300, a + w, b - w, y0, y1, 40)).Solids(), key=lambda v: v.Volume()).clean()) for a, b in zip(e, e[1:])]
@@ -291,6 +290,7 @@ def side_plate(trim=None, *, blank_radius=None):
     """Left plate. Webs run between the screws of pan, deck, packs and arms; full metal where a converter or a resistor gives off its heat."""
     if trim is not None and blank_radius is not None:
         raise ValueError("specify one plate envelope")
+    radius = R_PLATE if blank_radius is None else blank_radius
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
     s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-100, 100, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
@@ -311,12 +311,9 @@ def side_plate(trim=None, *, blank_radius=None):
     w += [post_insert(sg, 0) for sg in (1, -1)]                                                               # M6 of the posts of the pack
     w += [cyl(3.5, (m * X_BOLT, YP - 1, Z_KNOB), (m * X_BOLT, YO + 1, Z_KNOB)) for m in (1, -1)]              # bolts of the drawers
     w.append(cyl(300, (0, YP - 1, 0), (0, YP + T_WEB + .1, 0)).cut(cyl(R_FLANGE[0] - .2, (0, YP - 2, 0), (0, YO, 0)), cyl(60.0, (-S.PIVOT_X, YP - 2, 0), (-S.PIVOT_X, YO, 0))))      # seat of the printed rim, not where the ring of the arm stands
-    w += [rot_y(box(LED_PLUG[t][1] + 7.4, 250, YO - 1.5, YO + 1, -1.7, 1.7), -a) for t, a in LEAD.items()]                      # leads of the light lines
     if trim is not None:
         envelope = trim.envelope(YP, YP + T_WEB + .1, YO)
         return solid(s.cut(*w).intersect(envelope).clean())
-    # A study of the plate blank must not resize the separate rim's slots.
-    radius = R_PLATE if blank_radius is None else blank_radius
     h = 1.5                                                         # the web of the rim bends about this edge
     e = [(radius - h + h * math.sin(math.radians(t)), YP + T_WEB + .1 + h - h * math.cos(math.radians(t))) for t in range(0, 91, 15)]
     return solid(s.cut(*w).intersect(rot_y(revolve_y([(0, YP), (radius - h, YP)] + e + [(radius, YO), (0, YO)]), 90)).clean())      # turned: its seam falls where the plate is cut off, a face over the seam cannot be meshed
@@ -1264,11 +1261,8 @@ SPEC["pad"] = dict(pn="gap pad 1 mm, 3 W/mK (sheet)", supplier="Mouser", price=2
 T_LIP = 2.0
 SPEC.update({
     "rim_strip": dict(pn="preformed carbon arc 2.9 x 1.5 mm, mean radius 285.75, arc length 1007.4 mm", supplier="model shops", price=24.0, verified=False, source="estimate only, quote required for precurved laminate, sealed edges"),
-    "led_lead": dict(pn="silicone wire AWG 26, two, 0.3 m, with a wirewound resistor 6.8 ohm 3 W at the driver", supplier="electronics dealers", price=1.0, verified=False, source="outer diameter 1.3 mm of the class", note="the resistor keeps the line at 40 % of its light whatever the software asks for: the printed rim leads its heat away badly"),
-    "led_plug": dict(pn="JST SM 2-pin, plug and socket", supplier="electronics dealers", price=0.6, verified=False, source="7 x 7.4 x 28 mated, assumed; comes apart when a rim is changed"),
-    "led_line": dict(pn="FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.15 m), covered with milky silicone", supplier="superlightingled.com p-4022", price=9.0, verified=True,
-                     url="https://www.superlightingled.com/narrowest-3mm-cob-led-white-light-strip-12v-384chipsm-cri90-p-4022.html",
-                     source="vendor page: 3 mm wide, 12 V, 8 W/m, cut every 20.83 mm; thickness not given, 2 mm with the silicone assumed"),
+    "led_line": dict(pn="custom 3 x 2 mm 12 V FCOB with inward face pads, 1.15 m", supplier="RFQ", price=25.0, verified=False,
+                     source="prototype estimate, pad order and tooling differ between sides, see LED_FLEX.md"),
 })
 
 
@@ -1282,13 +1276,8 @@ def seams(k):
         k.link2("rim_strip_{s}", f"plate_rim_{{s}}{i}", "removable mounting tape 0.1 mm under the lip", "LR")
     k.both("rim_strip", solid(strip()), "LR", render="carbon", mass=0.009, kind="consumable")
     k.link2("led_line_{s}", "rim_strip_{s}", "its own tape and silicone: one piece", "LR")
-    for t, a in LEAD.items():
-        y, (b, r), f = YP + T_WEB + .05, LED_PLUG[t], (lambda q: q) if t == "L" else c2
-        q = rot_y(box(246.2, 282.95, y, y + 1.3, -1.3, 1.3).fuse(box(246.2, 247.5, y, YO - .1, -1.3, 1.3), box(r + 7.6, 247.5, YO - 1.4, YO - .1, -1.3, 1.3)), -a)
-        k.add(f"led_lead_{t}", solid(f(q).clean()), key="led_lead", render="rubber", mass=0.002, kind="consumable")
-        k.add(f"led_plug_{t}", f(rot_y(box(r, r + 7.0, TF + .1, TF + 7.5, -14, 14), -b)), key="led_plug", render="nylon", mass=0.002, kind="cots")
-        k.link(f"led_lead_{t}", f"led_line_{t}", "soldered to its pads")
-        k.link(f"led_plug_{t}", f"led_lead_{t}", "crimped; lies in the bowl, held by a clip pad")
+    from light_flex import harness
+    harness(k)
 
 
 # ------------------------------------------------------------------------------------------------ belly drawers (front coordinates)
