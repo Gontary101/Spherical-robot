@@ -1,0 +1,194 @@
+"""Stationary support between two moving, independently measured tracks.
+
+Compact LiDAR returns do not renew observations. They can support the
+hypothesis that the first walker stopped, then walked again from there.
+"""
+
+from math import dist, sqrt
+
+import numpy as np
+from follow_visibility import VisibleFollow
+from scipy import ndimage
+from stack import calibrated_packet
+
+
+def bodies(cloud, pose, last):
+    """Compact vertical returns in a 3 m square around the last sighting."""
+    d = cloud - pose
+    select = (d[:, 2] > -0.04) & (d[:, 2] < 1.4) & (np.max(np.abs(cloud[:, :2] - last), axis=1) < 1.50)
+    points = cloud[select]
+    if len(points) < 6:
+        return []
+    bins = np.floor((points[:, :2] - last + 1.5) / 0.10).astype(int).clip(0, 29)
+    mask = np.zeros((30, 30), bool)
+    mask[tuple(bins.T)] = True
+    # A wide target can be split by angular sampling. Bridge a single
+    # empty cell before rejecting components too broad to be one body.
+    joined = ndimage.binary_dilation(mask, structure=np.ones((2, 2)))
+    labels, _count = ndimage.label(joined, np.ones((3, 3)))
+    membership = labels[tuple(bins.T)]
+    result = []
+    for i, area in enumerate(ndimage.find_objects(labels), 1):
+        if max(x.stop - x.start for x in area) > 9:
+            continue
+        pts = points[membership == i]
+        if len(pts) < 6 or np.ptp(pts[:, 2]) < 0.45:
+            continue
+        xy = pts[:, :2]
+        centre = xy.mean(axis=0)
+        along = centre - pose[:2]
+        along /= max(np.linalg.norm(along), 1.0e-6)
+        across = np.array([-along[1], along[0]])
+        span = np.ptp(xy @ across)
+        if not 0.2 <= span <= 0.7 or np.ptp(xy @ along) > 0.45:
+            continue
+        # Same visible-side range correction as Tracker._clusters.
+        centre += along * 0.72 * np.clip(0.5 * span, 0.12, 0.28)
+        result.append(centre)
+    return result
+
+
+def restarted(q, k, row, t, witness, confirm=1.2):
+    """A distinct pause-and-resume hypothesis; no change to motion-only gates."""
+    gap, delay = k.t0 - q["t"], t - k.t0
+    if row[8] != 0 or k.hits < 5 or not 0.4 <= delay <= confirm or gap <= 3.0:
+        return False
+    v = q["v"]
+    speed = np.linalg.norm(v)
+    if speed < 0.35:
+        return False
+    u = v / speed
+    approach = k.z0 - q["x"]
+    if np.linalg.norm(approach) > 0.6 or approach @ u < 0.0 or abs(approach @ [-u[1], u[0]]) > 0.4:
+        return False
+    # The new track moves forward at comparable speed. Birth near the old
+    # position alone is insufficient to identify somebody crossing there.
+    walk = np.array(row[1:3]) - k.z0
+    dist = np.linalg.norm(walk)
+    if dist < 0.5 or not 2 / 3 <= dist / (delay * speed) <= 1.5 or walk @ u < 0.9 * dist:
+        return False
+    stamps = []
+    leaving = []
+    for when, centres, near in witness:
+        if k.t0 <= when <= t:
+            at = k.z0 + walk * ((when - k.t0) / delay)
+            close = [x for x in centres if np.linalg.norm(x - at) < 0.30]
+            if len(close) > 1:
+                return False
+            if len(close) == 1:
+                leaving.append(when)
+            # If the stationary object is still there after the new
+            # track has moved off, there were two objects all along.
+            if np.linalg.norm(at - k.z0) > 0.45 and any(np.linalg.norm(x - k.z0) < 0.20 for x in centres):
+                return False
+            continue
+        if not q["t"] < when < k.t0:
+            continue
+        if any(np.linalg.norm(x - k.z0) < 0.8 for x in near):
+            return False
+        candidates = [x for x in centres if np.linalg.norm(x - k.z0) < 0.35]
+        if len(candidates) > 1:
+            return False
+        if candidates:
+            stamps.append(when)
+    if len(leaving) < max(3, 0.6 * delay * 10.0) or t - leaving[-1] > 0.2:
+        return False
+    if len(stamps) < 10 or stamps[-1] - stamps[0] < 1.0:
+        return False
+    # The first body return must be within the ordinary gap limit; require
+    # ongoing support to the next track, with no gaps beyond LOST.
+    return bool(
+        stamps[0] - q["t"] <= 3.0
+        and k.t0 - stamps[-1] <= 0.4
+        and max(np.diff(stamps)) <= confirm
+        and len(stamps) >= 0.6 * (gap * 10.0 - 1.0)
+    )
+
+
+def confirmed(q, row, t):
+    """Hold only a same-ID return after missed scans. New-track association
+    has separate evidence requirements. Motion planning retains every mover.
+    """
+    if row[8] != 0:
+        return False
+    old = q.pop("unchecked", None)
+    if row[0] != q["id"] or t - q["t"] < 0.15:
+        return True
+    z = row[1:3]
+    if old is not None and row[0] == old[0] and 0.0 < t - old[1] < 0.15:
+        dt = t - old[1]
+        # Two independent centre estimates at nominal sigma 5 cm each.
+        # Allow three sigmas plus motion at a brisk walking pace.
+        if dist(z, old[2]) < 3.0 * sqrt(2.0) * 0.05 + 2.0 * dt:
+            return True
+    q["unchecked"] = row[0], t, tuple(z)
+    return False
+
+
+class ConfirmedFollow(VisibleFollow):
+    """Measured-only tracking with delayed confirmation after a gap.
+
+    Use only with a registered obstacle survey. Like RegisteredFollow, a coast
+    never renews a sighting. The extra returns may only support a new moving
+    track that has already passed the ordinary measured and fixed-map filters.
+    """
+
+    def _follow(self, p, cmd):
+        n, q = self.nav, self.person
+        if q is not None:
+            now = any(r[0] == q["id"] and r[8] == 0 for r in n.people)
+            if (
+                not now
+                and self.task.get("fixed_map", False)
+                and self.task.get("observations_only", False)
+                and n.sure is True
+                and n.p2m is not None
+                and n.prior is not None
+                and not n.low
+                and not n.deaf
+                and p["odom"] == "lio"
+                and not p.get("lost")
+                and self.t - q["t"] <= self.GIVE_UP
+                and np.linalg.norm(q["v"]) >= 0.35
+            ):
+                packet = calibrated_packet(p)
+                cloud = packet["lidar"] @ packet["R"].T + packet["pos"]
+                returns = bodies(cloud, n.pos, q["x"])
+                others = [np.array(r[1:3]) for r in n.people if r[8] == 0 and r[0] != q["id"]]
+                self.witness = getattr(self, "witness", []) + [(self.t, returns, others)]
+            else:
+                self.witness = []
+        out = super()._follow(p, cmd)
+        if self.person is None or self.person["t"] == self.t:
+            self.witness = []
+        return out
+
+    def _match(self, q, people, measured):
+        same = super()._match(q, people, measured)
+        if same and measured and not confirmed(q, same[0], self.t):
+            return []
+        if (
+            same
+            or not measured
+            or not getattr(self, "witness", None)
+            or q.get("rejections", (None, 0))[1] >= 2
+            or any(r[0] == q["id"] for r in self.nav.people)
+        ):
+            return same
+        tracks = {k.id: k for k in self.nav.tracker.tracks}
+        potential = []
+        for r in self.nav.people:
+            k = tracks.get(r[0])
+            if not k:
+                return []
+            if np.linalg.norm(k.z0 - q["x"]) <= 0.8 or np.linalg.norm(np.array(r[1:3]) - q["x"]) <= 0.8:
+                potential.append(k)
+        if len(potential) != 1:
+            return []
+        k = potential[0]
+        if k.id in q["others"]:
+            return []
+        row = next((r for r in people if r[0] == k.id), None)
+        if row is not None and restarted(q, k, row, self.t, self.witness, self.LOST):
+            return [row]
+        return []

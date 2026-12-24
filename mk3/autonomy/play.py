@@ -619,7 +619,8 @@ class Play:
         """Experiment on a fresh campus run. Actors and scoring are unchanged."""
         from follow_association import MeasuredFollow, RegisteredFollow
         from follow_visibility import VisibleFollow
-        policies = dict(measured=MeasuredFollow, registered=RegisteredFollow, visible=VisibleFollow)
+        from follow_confirmation import ConfirmedFollow
+        policies = dict(measured=MeasuredFollow, registered=RegisteredFollow, visible=VisibleFollow, confirmed=ConfirmedFollow)
         if policy not in policies:
             raise ValueError(f"unknown follow policy {policy!r}")
         if (self.m["kind"] != "follow" or self.i != -1 or self.mis.task is not None
@@ -999,7 +1000,7 @@ def main():
     ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
     ap.add_argument("--keep", help="folder for the whole state every 10 s")
     ap.add_argument("--go-on", help="state file from which to go on (mission, seed and world are in it)")
-    ap.add_argument("--follow-policy", choices=("measured", "registered", "visible"),
+    ap.add_argument("--follow-policy", choices=("measured", "registered", "visible", "confirmed"),
                     help="experimental guide association on a fresh follow mission")
     ap.add_argument("--continuous-follow", action="store_true", help="keep the same follow order between adjacent guide waypoints")
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
