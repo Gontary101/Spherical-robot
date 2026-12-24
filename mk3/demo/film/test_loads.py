@@ -44,8 +44,10 @@ class FilmLoadTests(unittest.TestCase):
         with patch.object(FS.os.path, "exists", return_value=False):
             shots = FS.plan(os.path.join(FS.HERE, "film.json"))["shots"]
         controls = {s["rec"]: s["controller"] for s in shots}
-        self.assertEqual(controls["getup"], "c7")
-        self.assertEqual(controls["unfold"], "c6")
+        self.assertEqual(controls["getup"], "getup")
+        self.assertEqual(controls["unfold"], "c6_guided")
+        self.assertEqual(controls["rolling"], "rolling")
+        self.assertEqual(controls["round"], "c6_guided")
 
     def test_historical_exterior_release_does_not_replace_freeze(self):
         s = dict(id="home", scene="studio", controller="c6", rec="unfold")

@@ -1,0 +1,9 @@
+{
+  "manifest": "fe78135ac5cc42d3188ca729ef2decbfc9fd3cfeef325f12438ba23434e102b6",
+  "files": {
+    "getup.json": "51890fa1e1a9a764218556c5f4574f6e84175ce67cfcd1f063b55cfa0ef526eb",
+    "actual.npy": "69c5a9bc0c01d0621f58246b449c784b3beaf75876ca33cc07820a2d50295b84",
+    "survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd",
+    "recovery.npz": "82ae709773cc3231a20e1a0f31c2648eda3d6eae9817b26a801b55d2f7a42b65"
+  }
+}

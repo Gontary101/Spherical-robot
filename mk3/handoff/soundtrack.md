@@ -1,29 +1,54 @@
-# GYRA Mk3 sound preview
+# Gravité, sound workprint
 
-The current edit covers 2,659 frames at 24 fps. Each frame spans 2,000 stereo sample pairs at 48 kHz. The WAV contains 5,318,000 pairs. The measured level is −17.3 LUFS integrated, with 13.0 LU of range and −2.2 dBTP maximum. The listening MP3 peaks at −2.0 dBTP.
+The current film has 3,043 pictures at 24 fps. Each picture spans exactly
+2,000 stereo samples at 48 kHz. The current master contains 6,086,000
+sample pairs. Decoding the 24-bit WAV and listening MP3 gave −16.0 LUFS
+integrated, 18.9 LU range and −2.9 dBTP maximum, measured with FFmpeg's
+EBU R128 filter. Repeat those measurements after the cut and on the
+decoded distribution file.
 
-Sound supplied the original instrumental score, location ambience and effects. The sounds are an interpretation of the design. Recorded simulation data determine timing. The levels and timbres are artistic decisions, with no acoustic measurements of a built robot.
+Sound generated three complete original instrumental scores to the cut.
+Gravity was chosen for the exposed cello, the build into the climb and the
+return of the solo instrument. Orbit and Inertia are separate alternatives.
+All ambience and dry effects are also Sound recordings. No robot has been
+measured acoustically. Loudness, resonances and surface texture are artistic
+interpretations. Mechanical activity comes from the simulation.
 
-- The workshop uses selected assembly clicks and short reflected copies of the dry effects. The home and clearance shots follow the archived arm contacts.
-- The edit uses wheel and arm speeds relative to the chassis, absolute torque, distance from the camera and horizontal framing. Relative rotation removes chassis pitch. Gains and playback rates vary continuously.
-- The stairs start at frame 1651. Ten selected first contacts mark changes of support. A geometry transition on flat paving alone is insufficient evidence of an impact.
-- The ball hits at sample 3,824,547 (79.678 s). An incidental resonance in the musical pause is shifted to just after the impact.
-- Lane starts at frame 2443. Only music and street ambience are present because the motion take is missing.
+- Chassis-relative rotation, arm torque, range and camera bearing control
+  the moving sources. The inverse arrival-time map includes propagation
+  delay and radial Doppler at 343.2 m/s, to first order in camera speed.
+- The workshop adds twelve early reflections to mechanical sounds only.
+  Assembly cues still use representative seating times. Spot them against
+  the signed assembly path before the final mix.
+- Wheel contacts are pooled by axle before thresholding. Detect a landing
+  after 100 ms of separation and a first compression on each stair tread.
+  Reject impulses below 0.22 N s in the first 40 ms. These are sound editing
+  choices. The safety checks use the complete solver log.
+- The stair solver file must match the digest in the take. The ball cue
+  on the current edit is at sample 3,824,547. Logged effects leave short
+  windows in the score using gain automation.
+- The working edit uses a new stair camera and source interval from 19 s,
+  archived patrol scenes and no motion effects in the unrecorded lane.
+  Replace the provisional takes, check the text and recompute the mix once
+  the complete physics and picture audits have passed.
 
-## Rebuild the preview
+## Rebuilding
 
-Use a separate directory for the twelve historical simulation files. Keep the six original Sound WAV files local. They are 48 kHz stereo signed 16-bit PCM, named score.wav, mechanism.wav, contact.wav, places.wav, gears.wav and street.wav. In the current cloud workspace they live in /workspace/scratch/sound/src. The mix needs NumPy, SciPy and FFmpeg. Run from the repository root with SOURCES pointing to that directory.
+Keep the original WAVs outside Git in a single directory. The working
+directory on Cloud is /workspace/scratch/sound/cut8. Input is stereo signed
+16-bit PCM, 48 kHz. Use gravity.wav with mechanism.wav, contact.wav,
+places.wav, gears.wav, street.wav, rolling.wav, contactskin.wav, workbench.wav
+and contactpatch.wav. FILM selects the shot list. TAKES is a directory of
+recorded shots. RAW is the corresponding stair solver NPZ. From the root
+run with NumPy and SciPy installed.
 
 ```sh
-work=$(mktemp -d)
-mkdir "$work/rec"
-for archive in mk3/demo/recordings/{shots,unfold}.tar.xz
-do
-    tar -C "$work/rec" -xJf "$archive"
-done
-python mk3/demo/film/soundtrack.py "$SOURCES" "$work/rec" "$work/temp.wav"
-ffmpeg -n -i "$work/temp.wav" -af 'volume=15.4dB,aresample=192000,alimiter=limit=0.78:attack=4:release=100:level=false:latency=true,aresample=48000,apad=whole_len=5318000,atrim=end_sample=5318000' -ar 48000 -codec:a pcm_s24le "$work/preview.wav"
-ffmpeg -nostats -i "$work/preview.wav" -af ebur128=peak=true -f null -
+python mk3/demo/film/soundtrack.py "$SOURCES" "$TAKES" mix.wav --score gravity --stair-raw "$RAW"
+ffmpeg -n -i mix.wav -af volume=0.7dB -ar 48000 -codec:a pcm_s24le master.wav
+ffmpeg -n -i master.wav -codec:a libmp3lame -q:a 2 listening.mp3
+ffmpeg -i master.wav -af ebur128=peak=true -f null -
 ```
 
-The accompanying temp.json records source checksums, shot boundaries and cues. A second build produced identical floating-point audio and cue data. The mixer rejects a changed frame rate, changed shot lengths or order, or a newly available lane take. Revisit the sound edit when replacing recordings. Review the contacts and camera perspective against approved footage, add the lane motion and remeasure levels. This preview stays separate from finish.py and the [picture release checks](pre_render.md).
+The gain above applies to this cut only. The floating-point mix is accompanied
+by mix.json with the source digests, shot lengths, contact cues, early
+reflections and take hashes. Retain both files alongside the approved edit.

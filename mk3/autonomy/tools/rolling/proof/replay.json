@@ -1,0 +1,30 @@
+{
+  "audit_sources": {
+    "bench/rolling/audit.py": "ce282eaa1cfc44a62a755aafc67a34f1db293094679c7883f15e3b8fe4661b3c",
+    "bench/rolling/shot.json": "4daa937cf607f77ad68701071a1030ac211fe0f62ef14b7818698669224be621",
+    "demo/film/filmspec.py": "afc5246ddf6b106aae66df1408d172d762d780cfb485210caee55b0858cc6144",
+    "demo/film/steps.py": "1eb1d1d66b52daeee3d7dafdc4fe52c9aa20e8e4355bf068da7d2655ad2fc6b8",
+    "demo/film/tools/guided.py": "e050a9e68d4045e8049aa1c6b2e520ec01ac21d7d122483e0dbbc66f35758fb6",
+    "demo/film/unseen.py": "36f665cf1bf6ebcb2dcdbc1e385317e970f525f5549bd45468c06a8b17aa9a4c",
+    "demo/world/setts.npz": "19e27c9e816a65405a937607c019f2468b4aa2a5289f5d5bca2c7e558213564a"
+  },
+  "controller": "rolling",
+  "proof": {
+    "proof/audit.json": "005dd90d8f119fdcd9663cae0976ef83e61436439cb863ed9554d2a0d01d472c",
+    "proof/checksums.json": "0b81a9eeb4cf3ca13de59c89469d5ca7fb6f7bb3f5547ecdfed18aa2b77f98c1",
+    "proof/raw.npz": "235fdd16b0feeefff1410e0f937139a60cc932f7d5400e7d266e7d87af4e3cd9"
+  },
+  "recording": "08393c1a72b5431c229d2152414f1cbc31f39db3b9b4eeac3997a3b6a0829401",
+  "snapshot": {
+    "control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+    "control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+    "control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
+    "control/free_roll.py": "61025ab14e7deb891faa140ffc4e877dd0aa5fa6ef6eef1c215509808264c340",
+    "control/rolling_driver.py": "e812aabe0e058830c33d5d38d7915c748711a84b4b528969ef32ee4fe4f83315",
+    "control/wbc.py": "92d110d139904a87a7944b1d96d54d325fe076a942978513b6bd4559fbd3c523",
+    "sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+    "sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
+    "sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+    "spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3"
+  }
+}
