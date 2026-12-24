@@ -9,6 +9,7 @@ build on each other. What is glued, riveted or pressed to a piece, and its press
 A bond may only be undone where the job says how (fifth entry of a step). BENCH: a job on a piece that has left the robot; it starts with that piece alone.
 NOTES: what the proof does not see (cables, heat) and what one has to know to put it back.
 """
+from dataclasses import dataclass
 import importlib
 import json
 import re
@@ -44,8 +45,70 @@ def _arm(t, near, d, drawer):
         ("arm with its actuator and ring", rf"arm_act_screw_{t}\d", _unit(t), d), ("only if it is worn: trunnion bearing", None, f"arm_trunnion_{t}", y, PRESS)]
 
 
+@dataclass(frozen=True)
+class Withdrawal:
+    """Rigid translation to clear the pins, followed by a straight exit."""
+    first: tuple
+    mm: float
+    exit: tuple
+
+    def __post_init__(self):
+        if not (math.isfinite(self.mm) and self.mm > 0):
+            raise ValueError("positive finite withdrawal travel required")
+        for axis in (self.first, self.exit):
+            if len(axis) != 3 or not math.isclose(math.hypot(*axis), 1.):
+                raise ValueError("withdrawal requires unit directions")
+
+
+def path_free(world, names, left, direction):
+    if not isinstance(direction, Withdrawal):
+        return world.free(names, left, direction)
+    ok, block = world.free(names, left, direction.first, far=direction.mm)
+    if not ok:
+        return False, f"{block} during pin withdrawal"
+    shift = tuple(x * direction.mm for x in direction.first)
+    return world.free(names, left, direction.exit, off=shift)
+
+
+def motion(piece, direction, parts):
+    row = dict(piece=piece, parts=parts)
+    if isinstance(direction, Withdrawal):
+        row["first"] = dict(direction=list(direction.first), mm=direction.mm)
+        direction = direction.exit
+    row["direction"] = [float(x) for x in direction]
+    return row
+
+
 def _rim_screws(i):
     return [j for j, a in enumerate((*B.RIM_AT_ARCH, *B.RIM_AT_PLATE)) if sum(a > c for c in B.RIM_CUTS) == i]
+
+
+LEFT_RIM = "change the printed rim, all five pieces"
+RIGHT_RIM = "change the right printed rim, all five pieces"
+
+
+def rim_service(side):
+    """The feedthrough pins have to clear the plate before the harness can leave."""
+    left = side == "L"
+    y = Y_ if left else neg(Y_)
+    steps = list(_wheel_off if left else _other)
+    if left:
+        steps.append(("relay tray with its boards", r"shoulder_screw_L\d", r"tray_shoulder_L|rc_rx|(relay_pre|relay_coil|rc_relay)(_p\d+)?", y))
+    steps.append(("light socket", None, "led_plug_" + side, y))
+    steps.append(("drawer", None, "UNIT:rear drawer" if left else "UNIT:front drawer", neg(X_) if left else X_))
+    panel = "R" if left else "F"
+    steps.append(("belt panel", rf"panel_screw_{panel}\d", "UNIT:belt panel " + panel, neg(X_) if left else X_))
+    # Keep the slider captured. The socket and the pins part, but the
+    # insulation sleeves remain in the plate. Take off the right saddle
+    # with the guide, preserving their bond and their relative pose.
+    feed = r"(flex_(clamp|cover|guide|guide_cap|return\d|saddle)|led_lead)_" + side
+    steps.append(("light cartridge, guide and ribbon", None, feed, Withdrawal(neg(y), 12., X_),
+                  "Cut the bond to the plate and release the guide from the rim. On the right separate the saddle from the print. Replace the feed assembly."))
+    for i in (2, 0, 4, 1, 3):
+        a = math.radians(B.RIM_OFF[i])
+        screws = "|".join(f"rim_screw_{side}{j}" for j in _rim_screws(i))
+        steps.append((f"piece {i}", screws, f"UNIT:rim piece {side}{i}", ((1 if left else -1)*math.cos(a), 0, math.sin(a))))
+    return steps
 
 
 PRESS = "medium-strength retaining compound (e.g. Loctite 641: 12 MPa on steel): press out, up to 21 kN for each bearing 35 x 16, 6 kN for the trunnion's; a complete spare arm avoids it"
@@ -58,8 +121,8 @@ JOBS = {
     "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
                                           ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_)],
     "computer out": _wheel_off + _computer,
-    "change the printed rim, all five pieces": _wheel_off + [(f"piece {i}, outward at {a:g} deg", "|".join(f"rim_screw_L{j}" for j in _rim_screws(i)), f"UNIT:rim piece L{i}", (math.cos(math.radians(a)), 0, math.sin(math.radians(a))))
-                                                             for i, a in ((i, B.RIM_OFF[i]) for i in (2, 0, 4, 1, 3))],
+    LEFT_RIM: rim_service("L"),
+    RIGHT_RIM: rim_service("R"),
     "front drawer out": [("drawer", None, "UNIT:front drawer", X_)],
     "rear drawer out": [("drawer", None, "UNIT:rear drawer", neg(X_))],
     "change the rubber of the front arm's rest": _wheel_off + _computer + [("post with its cup, up between plate and mast box, arm swung out", r"arm_stop_screw_F0", r"arm_stop_(post|cup)_F0", Z_)],
@@ -80,6 +143,7 @@ JOBS["axle on the bench: mast and bays off"] = [
 JOBS["axle on the bench: change one drive"] = [("left drive", r"ring_screw_L\d", r"drive_L|ring_shim", Y_)]
 POSED = {k: ARMS for k in JOBS if " tip" in k or " arm" in k or "left half is off" in k}
 LATCH = {k: ("latch_F", 1) if "front" in k else ("latch_R", -1) for k in JOBS if "drawer" in k or "change the" in k and "arm" in k}      # a quarter turn by hand opens it
+LATCH.update({LEFT_RIM: ("latch_R", -1), RIGHT_RIM: ("latch_F", 1)})
 BENCH = {k: _unit("F" if "front" in k else "R") for k in JOBS if "arm on the bench" in k} | {"drive actuators out, the left half is off": "UNIT:robot without its left half", "axle on the bench: mast and bays off": "UNIT:axle with mast and bays", "axle on the bench: change one drive": r"drive_[LR]|drive_ring|ring_shim"}
 NOTES = {k: "Both wheels have to come off: the journal's screw is behind the near one, the actuator's ten screws are behind the far one. Robot on a stand, both batteries unplugged. Unplug the actuator, the belt panel's camera and lights. "
             "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
@@ -88,8 +152,9 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
         {k: "Cover off, then the leads, before the computer moves: pull the plugs of cameras, Ethernet, USB-C and 12 V, take the CAN pairs out of their terminals, unscrew the antennas' plugs. "
             "Lift the antennas' lead with its grommet out of the slot in the housing's wall. Push the two loom grommets out (they are slit) and draw the plugs through the windows one by one, "
             "a string tied to each: it pulls them in again." for k in ("computer out", "change the rubber of the front arm's rest")} | \
-        {"change the printed rim, all five pieces": "Only the broken piece has to go: each one slides off with the others in place, 4 to 7 screws, about 15 minutes with the wheel already off, a whole rim 30 (estimated). "
-            "Prototype only. Remove tray for plug access. Withdraw the plug, release the cartridge, guide and saddle, peel off light line and carbon arc. Replace the feed assembly, renew the 0.1 mm mounting tape and check sliding force and insulation per LED_FLEX.md. The nuts sit in the new piece. The screws of the belt panel pass by it."} | \
+        {key: "Isolate both packs and support the robot. Open the opposite drawer latch. Disconnect the leads to the belt panel and, on the left, the relay tray. "
+            "Peel the sacrificial light line and carbon tape. Withdraw the socket, then release the feed bonds. Move the entire harness 12 mm towards the mid-plane before taking it out towards the front. "
+            "Renew the mounting tape and feed. Inspect polarity, sliding force and insulation per LED_FLEX.md. Cable slack, adhesive separation and rework need a physical trial." for key in (LEFT_RIM, RIGHT_RIM)} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
@@ -140,7 +205,7 @@ def job(W, steps, U, start=None):
             bad.append(f"{piece}: glued or pressed to what stays: {glue[:6]}")
         why = {}
         for e in ([d] if d else AX):
-            ok, o = W.free(sorted(S_), left, e)
+            ok, o = path_free(W, sorted(S_), left, e)
             if ok:
                 done.append((piece, e, len(S_)))
                 break
@@ -166,7 +231,7 @@ def main():
         bad = first + bad
         W = None if first == [] and k in LATCH else W                    # the next job starts with the latch shut
         nbad += len(bad)
-        out[k] = dict(screws=n, keys=keys, note=NOTES.get(k, ""), undo={q[0]: q[4] for q in steps if len(q) > 4}, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
+        out[k] = dict(screws=n, keys=keys, note=NOTES.get(k, ""), undo={q[0]: q[4] for q in steps if len(q) > 4}, steps=[motion(p, d, q) for p, d, q in done], problems=bad)
         print(f"{k}: {n} screws" + (f" (keys {', '.join(f'{a}: {b}' for a, b in sorted(keys.items()))})" if keys else "") + ", " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)
     os.makedirs(OUT, exist_ok=True)
     json.dump(dict(commit=commit(), jobs=out), open(os.path.join(OUT, "service.json"), "w"), indent=1)
