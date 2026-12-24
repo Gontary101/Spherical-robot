@@ -62,17 +62,64 @@ The same final `revalidated` policy and surveyed setting were used on three nois
 
 The 12 mm mean-distance margin on seed 5 is small. This exercise cannot establish real-world robustness. A separate seed 5 trial of all four missions, with the parked-goal update but before the progress fix, passed both the mission and `play.Loads` criteria. It did not exercise the film recorder's 100 Hz checks or the full wheel-force history.
 
+## When reversing cannot keep up
+
+On the last bend of `follow` with noise seed 6, the physical replay of `revalidated` recorded 264 fresh confirmations, with zero wrong and zero ambiguous under the geometric check. The robot still fell behind. Its reverse commands exceeded 0.25 m/s in magnitude from 24.6 to 29.4 s and again from 29.6 to 31.2 s. A succession of nearby position goals allowed reversing to appear attractive at each planning cycle.
+
+The optional `forward` policy adds an approach heading to the existing odometry goal. Let **e** point from robot to guide with unit length. The instantaneous range rate equals `e · (v_guide − v_robot)`. A robot reversing at up to `Caps.v_back` can contribute at most that speed along **e**. If the guide is behind the robot and its measured radial velocity exceeds the reverse limit, reversing leaves a positive range rate as long as that geometry persists.
+
+[follow_heading.py](../autonomy/follow_heading.py) requests the bearing to the guide extrapolated by one second. The position goal and time of last sighting stay unchanged. The requested heading stays fixed while turning until the guide enters a 35° forward cone or stops receding. It requires a fresh measurement, five positions in the recent observation history, confirmed localization, completed startup, healthy sensors and no committed passage. If one condition fails, the heading request is withdrawn. The normal planners and safety gates still decide what motion is possible. This is a local kinematic test. A noisy velocity estimate, abrupt change of course or a nearby obstacle can make turning unhelpful.
+
+### Paired physical replay
+
+Both runs use the same generator, seed 6, surveyed plane, `follow` orders and `--loads`. The control trace agrees through 23.6 s. The heading request starts at 23.6 s and ends after the 24.8 s tick. The first changed command arrives at 23.7 s.
+
+| Policy | Mean range from 8 s (m) | Final range (m) | Minimum air over substeps (m) | Contacts | Load violations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `revalidated` | 3.207 | 5.603 | 1.054 | 0 | 0 |
+| `forward` | 2.646 | 2.103 | 1.054 | 0 | 0 |
+
+Both traces have 322 scans and identical counts for fresh, stale, ambiguous and wrong confirmations. The full-run mean with startup in the second trace is 3.22 m. Only the existing from-8-s mean enters this acceptance check. The controller was developed using these scenarios. Repeated noise seeds on one floor cannot establish performance in an unseen environment.
+
+Speed permission is independent of the heading experiment. Only `--floor surveyed` with a successful generator check requests it. Applying that permission to campus geometry, a previously mapped building, real pavement, or a temporarily level patch would exceed the fixture contract. The heading experiment changes no ordinary mission or film take.
+
+### Common policy across scenarios
+
+The same `forward` controller passed the mission and load checks in twelve surveyed MuJoCo trials, including the three `provisional` trials that do not request a pursuit heading. The nine pursuit trials recorded zero stale, ambiguous or wrong confirmations under the geometric check. The following numbers summarize seeds 5, 6 and 7. A column's extrema may come from different seeds.
+
+| Task | Lowest substep air (m) | Largest mean from 8 s (m) | Largest final range (m) |
+| --- | ---: | ---: | ---: |
+| `turn` | 0.834 | 2.480 | 1.905 |
+| `cross` | 0.945 | 2.631 | 1.853 |
+| `follow` | 1.054 | 2.739 | 2.103 |
+
+The most important regression occurred on `turn` with seed 6. Minimum substep air fell from 0.988 m to 0.834 m. That leaves only 34 mm above the nominal scan criterion. This sample gives no assurance that a different turn, tracker error or floor would leave enough room.
+
+### KinSim cross-check
+
+The same surveyed setup, controller and seeds passed all twelve KinSim trials. No contact or fall occurred. The nine pursuit trials recorded zero stale, ambiguous or wrong confirmations. The three provisional trials stayed at or below 0.500 m/s before confirmation and reached 1.578 m/s afterwards. The extrema below use the same definitions as for MuJoCo.
+
+| Task | Lowest substep air (m) | Largest mean from 8 s (m) | Largest final range (m) |
+| --- | ---: | ---: | ---: |
+| `turn` | 0.999 | 2.417 | 1.882 |
+| `cross` | 1.003 | 2.399 | 1.897 |
+| `follow` | 1.013 | 2.596 | 2.091 |
+
+In KinSim the heading request was active in all three turns, in a single scan at 4.8 s of `follow` seed 5 and nowhere else. In particular KinSim never requested a heading during `follow` seed 6. The MuJoCo comparison above remains necessary to test the response to that particular loss of distance.
+
 ## Reproduction
 
-Run in the simulation environment from the repository root. Ordinary invocations without experiment options retain the original behavior. Specifying a floor, policy or seeds selects the four experimental drives, or name a subset before the options. The experiment defaults are unknown ground, historical policy and seed 5. For this mode trace messages go to stderr and JSON records to stdout. The JSON `passed` field comes from the original mission check. Exit status 1 reports a mission failure or, with `--loads`, a mechanical limit violation listed in `loads.beyond`.
+Run in the simulation environment from the repository root. Ordinary invocations without experiment options retain the original behavior. Specifying a floor, policy or seeds selects the four experimental drives, or name a subset before the options. The experiment defaults are unknown ground, historical policy and seed 5. For this mode trace messages go to stderr and JSON records to stdout. Without `--loads`, JSON `passed` reports the original mission check. With `--loads`, `mission_passed` contains that check, and `passed` additionally requires an empty `loads.beyond` list. A failing run sets exit status 1. For a `forward` pursuit, `heading_windows_s` lists the first and last scan times of each continuous heading request, inclusive. A one-scan request therefore appears with equal endpoints. A request can still be stopped by the planner or safety gate.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-python -m pytest -q mk3/autonomy/test_mission_floor.py mk3/autonomy/test_follow_age.py mk3/autonomy/test_follow_safe.py
+python -m pytest -q mk3/autonomy/test_mission_floor.py mk3/autonomy/test_follow_heading.py mk3/autonomy/test_follow_age.py mk3/autonomy/test_follow_safe.py
 python mk3/autonomy/test_mission.py --floor unknown --policy history
 python mk3/autonomy/test_mission.py --floor surveyed --policy corner
 python mk3/autonomy/test_mission.py --floor surveyed --policy projected --seeds 5 6 7
-python mk3/autonomy/test_mission.py turn --floor surveyed --policy revalidated --full --loads --seeds 5 6 7
+python mk3/autonomy/test_mission.py --floor surveyed --policy revalidated --full --loads --seeds 5 6 7
+python mk3/autonomy/test_mission.py --floor surveyed --policy forward --full --loads --seeds 5 6 7
+python mk3/autonomy/test_mission.py --floor surveyed --policy forward --seeds 5 6 7
 ```
 
 `history` uses the ordinary association and observation clock. `corner` uses fresh observations and the fixed passing waypoint. The original follow checks require no contact, at least 0.80 m of air at every scan, mean distance to the intended guide under 3 m from sample 80 onward, and final distance under 3 m. The original trace prints a different mean covering startup too. JSON also reports air including 10 or 20 ms KinSim substeps or 2 ms full simulation steps, and fresh, stale, ambiguous and wrong confirmations by the geometric proxy in [follow_safe.md](follow_safe.md). A timeout shortens the record. The original provisional test checks actual speed in its early and late windows, standstill commands with the map discarded during loss, no contact and completion of the patrol.

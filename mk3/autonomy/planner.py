@@ -831,9 +831,11 @@ class GlobalPlanner:
             self.closed, self.closed_org = c, self.T.m.org.copy()
 
     # ---------------------------------------------------------------- far: (x, y)
-    def far(self, xy, pose2map, t, extra=()):
-        """Time to the goal over everything known, by Dijkstra on 10 cm cells."""
-        T, g, self.here = self.T, self.goal, np.asarray(xy, float)
+    def far(self, xy, pose2map, t, extra=(), *, observation=None):
+        """Time to the cost target. An observation never replaces the mission goal."""
+        T, self.here = self.T, np.asarray(xy, float)
+        self.observation = observation
+        g = self.goal if observation is None else observation
         kn = np.argwhere(T.known[::8, ::8])
         o = T.m.org
         lo, hi = np.minimum(xy, g) - 2.0, np.maximum(xy, g) + 2.0
@@ -909,7 +911,8 @@ class GlobalPlanner:
         self.atlas.learn(mx, my, L["seen"], L["solid"], t, (c * L["sx"] - s * L["sy"], s * L["sx"] + c * L["sy"]) if Caps.ramp_rules else None)
         self.atlas.fits(np.broadcast_to(mx, ok.shape), np.broadcast_to(my, ok.shape), L["seen"], L["until"], t)
         self.atlas.field(to(*g), t)
-        if not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
+        # An inaccessible observation point is no reason to forget obstacles.
+        if self.observation is None and not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
             if self.atlas.forget(t):                                # (its own window too, or it closes the same places again in the next moment, unseen)
                 self.T.forget(self.here)
         n, rim = ok.size, np.ones(ok.shape, bool)
@@ -991,13 +994,15 @@ class GlobalPlanner:
         far[gy0:gy1, gx0:gx1] = self.G[gy0 + ga[1]:gy1 + ga[1], gx0 + ga[0]:gx1 + ga[0]]
         rim = np.ones((n, n), bool)
         rim[2:-2, 2:-2] = False
-        gd = np.hypot(L["X"][None, :] - self.goal[0], L["Y"][:, None] - self.goal[1])
-        tgt = gd < max(self.goal_r, 0.09, getattr(self, "goal_cell_gap", 0.0) + 0.1)
+        observation = getattr(self, "observation", None)
+        aim = self.goal if observation is None else observation
+        gd = np.hypot(L["X"][None, :] - aim[0], L["Y"][:, None] - aim[1])
+        tgt = gd < max(self.goal_r if observation is None else .12, 0.09, getattr(self, "goal_cell_gap", 0.0) + 0.1)
         for k in range(NH):
             v = np.where(rim & np.isfinite(S[k]), far, np.inf)
             if tgt.any():
                 w = 0.0
-                if self.goal_h is not None:
+                if observation is None and self.goal_h is not None:
                     w = 1.5 * abs(math.remainder(ANG[k] - self.goal_h, 2 * math.pi))
                 v = np.where(tgt & np.isfinite(S[k]), np.minimum(v, w), v)
             V[k][I, I] = v
