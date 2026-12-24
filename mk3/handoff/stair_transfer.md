@@ -55,3 +55,5 @@ The evidence archive contains the per-draw records, original table, isolated wor
 ## Sensitivity of the two remaining guided-table failures
 
 Holding the other simulated inputs fixed, a one-factor replay with speed scale errors 0, ±0.5%, ±1.5% and ±3% got all 14 cases to the top. One exceeded the overlap criterion (30387 at +0.5%, 0.15080 mm versus 0.15). Seed 33081 originally failed at +2.9893% but passed at +3%. The result is highly sensitive and non-monotone. The grid cannot be used to replace the original failing draws or to assert that calibration alone resolves the contact problem.
+
+See [pitch calibration and retreat experiments](stair_datum.md) for the later paired 628-draw guided-table results, controls and remaining impact failures.
