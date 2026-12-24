@@ -48,6 +48,7 @@ class ElevationMap:
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
         self.side = f(0.0)                                         # bearing from which it was seen then: a wall has two faces
         self.mx, self.my, self.mn = f(0.0), f(0.0), f(0.0)         # mean position of its returns in its first second, and their number
+        self.lidar_exposed = True                                  # stack updates this before each scan, including controlled mast retraction
         self.t_az = np.full(self.AZ, NEVER)                        # when each direction of the LiDAR (from its front, 5 deg each) last returned anything at all
         self.hb, self.ev = np.zeros((n, n), np.int64), f(0.0)       # heights at which something was hit there, and how much that weighs against rays that pass (fast.march)
         self.thru, self.t_thru = np.zeros((n, n), np.int64), 0.0   # heights at which rays went through (bits: fast.march) in these 2 s, and shifted by 16 in the 2 s before
