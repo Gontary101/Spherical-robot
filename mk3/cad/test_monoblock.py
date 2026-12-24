@@ -35,5 +35,5 @@ class Monoblock(unittest.TestCase):
                         self.assertLess(piece.intersect(head_path).Volume(), 1.e-5)
 
 
-    if __name__ == "__main__":
-        unittest.main()
+if __name__ == "__main__":
+    unittest.main()
