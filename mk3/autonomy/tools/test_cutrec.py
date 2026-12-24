@@ -41,6 +41,18 @@ def cut(d, a=.05, b=.1, slim=False):
 
 
 class CutRecording(unittest.TestCase):
+    def test_onsets_do_not_retrigger_or_inherit_an_earlier_crossing(self):
+        d = recording()
+        d["onsets"] = {"wheelL / street": [[.001, .052, 90., 2.], [.060, .09, 80., 1.]],
+                       "tipR / kerb": [[.05, .06, 40., .4]]}
+        c = cutrec.cut(d, .05, 5/60, 100., "v1", "run.json")
+        self.assertEqual(c["onsets"], {"wheelL / street": [[.01, .033333, 80., 1.]],
+                                       "tipR / kerb": [[0., .01, 40., .4]]})
+        self.assertEqual(d["onsets"]["wheelL / street"][1][1], .09)
+        d["onsets"]["wheelL / street"][1][0] = .045
+        with self.assertRaisesRegex(ValueError, "contact onset"):
+            cutrec.cut(d, .05, 5/60, 100., "v1", "run.json")
+
     def test_dynamic_and_static_poses(self):
         d = recording()
         original = copy.deepcopy(d)
