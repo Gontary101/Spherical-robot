@@ -225,7 +225,9 @@ class Terrain:
         self.steep[si, sj] &= ~ndi.binary_dilation(gone, iterations=4)
         self.known[si, sj] &= ~gone
         si, sj, corner = self.m.window(xy, half)
-        self._fresh_rim(xy, si, sj, corner)
+        exposed = getattr(self.m, "lidar_exposed", True)
+        if exposed:
+            self._fresh_rim(xy, si, sj, corner)
         h = self.m.h[si, sj].astype(np.float32)
         nan = np.isnan(h)
         ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
@@ -366,8 +368,11 @@ class Terrain:
         eyes = self.eyes = ndi.minimum_filter1d(self.m.t_az, 3, mode="wrap") > self.m.t - self.PROVEN
         if not eyes.all():
             q[(q == 1) & ~eyes[np.floor((np.arctan2(ey, ex) - yaw) / (2 * math.pi) * len(eyes)).astype(int) % len(eyes)]] = 0
-        L += (q == 1) & (L < 200)
-        L[q == 2] = 0
+        # No expected missing ray if the LiDAR is retracted. Keep prior
+        # counts, measured holes and unknown cells. Camera hits still update h.
+        if exposed:
+            L += (q == 1) & (L < 200)
+            L[q == 2] = 0
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
         hole = nan & (self.m.t_hole[si, sj] > self.m.t - self.OPENED)
