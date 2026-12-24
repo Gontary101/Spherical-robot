@@ -1,0 +1,132 @@
+"""Optional guide route for Play. No changes to the robot's map or sensors."""
+import math
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from planner import Atlas
+import quarterworld as Q
+
+
+def bounds(g):
+    """Half-sizes of the enclosing world-aligned box."""
+    if g["type"] == "box":
+        return np.abs(Q._axes(g)) @ g["size"]
+    r = g["size"][0]
+    if g["type"] == "sphere":
+        return np.full(3, r)
+    if g["type"] in ("cylinder", "capsule"):
+        axis = np.abs(Q._axes(g)[:, 2])
+        w = np.sqrt(np.maximum(0., 1 - axis**2)) if g["type"] == "cylinder" else 1.
+        return g["size"][1] * axis + r * w
+    raise ValueError(f"unhandled geometry {g['name']!r}")
+
+
+def actor_prior(world):
+    """Include the initial positions of furniture omitted by the robot survey."""
+    p = world.prior
+    c = p["cell"]
+    occ = p["occ"].copy()
+    ny, nx = occ.shape
+    for g in world.G:
+        if not (g.get("dyn") or Q.MOVED.match(g["name"])):
+            continue
+        x, y, z = g["pos"]
+        dx, dy, dz = bounds(g)
+        h = world.ground(x, y)
+        if z + dz < h or z - dz > h + 1.8:
+            continue
+        a, b = p["origin"]
+        j0, j1 = math.floor((x - dx - a) / c), math.ceil((x + dx - a) / c)
+        i0, i1 = math.floor((y - dy - b) / c), math.ceil((y + dy - b) / c)
+        occ[max(0, i0):max(0, min(i1, ny)), max(0, j0):max(0, min(j1, nx))] = True
+    return dict(p, occ=occ)
+
+
+class BlockedGuide(ValueError):
+    """The staged actor cannot reach the requested place safely."""
+
+
+class GuidePlan:
+    def __init__(self, world, radius):
+        self.p = actor_prior(world)
+        self.c, self.origin = self.p["cell"], np.asarray(self.p["origin"])
+        i, j = np.nonzero(self.p["occ"])
+        self.index = cKDTree(self.origin + self.c * (np.column_stack((j, i)) + .5))
+        self.radius = radius + math.sqrt(.5) * self.c
+        self.holds = 0
+
+    def clear(self, points, extra=0.):
+        """Disc against the occupied cells, enclosing each cell by a circle."""
+        return bool(np.all(self.index.query(points)[0] > self.radius + extra))
+
+    def segment(self, a, b):
+        """Check the closest point of this segment to each nearby cell."""
+        u = b - a
+        d2 = float(u @ u)
+        near = self.index.query_ball_point(.5 * (a + b), self.radius + .5 * math.sqrt(d2))
+        if not near:
+            return True
+        d = self.index.data[near] - a
+        t = np.clip(d @ u / max(d2, 1.e-12), 0., 1.)
+        return bool(np.all(np.linalg.norm(d - t[:, None] * u, axis=1) > self.radius))
+
+    def allow(self, a, b):
+        if self.segment(a, b):
+            return True
+        self.holds += 1
+        return False
+
+    def route(self, a, b, robot):
+        """Keep the original Atlas disallowances and the same destination.
+
+        Include the robot where the actor sees it at departure. The usual
+        stop, look back and avoidance rules still run during the walk.
+        """
+        p = self.p
+        occ = p["occ"].copy()
+        i, j = np.ogrid[:occ.shape[0], :occ.shape[1]]
+        # 0.70 m plus the Atlas inflation, before reactive avoidance.
+        occ |= ((self.origin[0] + (j + .5) * self.c - robot[0])**2
+                + (self.origin[1] + (i + .5) * self.c - robot[1])**2 < .70**2)
+        atlas = Atlas(dict(p, occ=occ))
+        atlas.field(b, 0.)
+        g = atlas.G
+        i, j, k = atlas.cells(np.array([a[0]]), np.array([a[1]]))
+        i, j = int(i[0]), int(j[0])
+        if not k[0] or not np.isfinite(g[i, j]):
+            raise BlockedGuide(f"guide starts outside the connected map at {a}")
+        cells = []
+        while g[i, j] > 0 and len(cells) < 5000:
+            s = g[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2]
+            di, dj = np.unravel_index(np.argmin(s), s.shape)
+            ii, jj = max(i - 1, 0) + di, max(j - 1, 0) + dj
+            if (ii, jj) == (i, j):
+                break
+            i, j = ii, jj
+            cells.append(self.origin + np.array([j + .5, i + .5]) * self.c)
+        # Play accepts 0.6 m. Leave 0.1 m for the walker reaching its last
+        # waypoint and an extra cell fraction for rounding.
+        if not cells or math.dist(cells[-1], b) > .48:
+            raise BlockedGuide(f"no route for the guide to {b} from {a}")
+
+        def follows_map(u, v):
+            n = max(2, math.ceil(math.dist(u, v) / .025))
+            q = np.linspace(u, v, n + 1)
+            i, j, k = atlas.cells(*q.T)
+            # The actor can start within half a sample of the inflated
+            # boundary after a detour. Check the continuous cell-disc
+            # distances, including both endpoints, as for live steps.
+            return k.all() and atlas.free[i, j].all() and self.segment(u, v)
+
+        way = []
+        start, idx = a, 0
+        while idx < len(cells):
+            end = min(len(cells) - 1, idx + 7)
+            while end > idx and not follows_map(start, cells[end]):
+                end -= 1
+            if not follows_map(start, cells[end]):
+                raise BlockedGuide(f"blocked guide segment {start} -> {cells[end]}")
+            way.append(cells[end])
+            start, idx = way[-1], end + 1
+        return way

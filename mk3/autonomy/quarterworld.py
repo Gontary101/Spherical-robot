@@ -20,9 +20,16 @@ from scipy import ndimage as ndi
 import paths
 
 DEMO = os.path.join(paths.MK3, "demo")
-sys.path.insert(1, DEMO)
-import campus  # noqa: E402
-import layout as L  # noqa: E402
+# campus inserts demo/world ahead of the Mk2 benchmark. Scope that edit
+# so importing play first cannot replace sim/terrain.py with Blender code.
+_original_paths = sys.path[:]
+try:
+    sys.path.insert(1, DEMO)
+    import campus
+    import layout as L
+finally:
+    sys.path[:] = _original_paths
+    del _original_paths
 
 GROUND = re.compile(r"^(street|kerb|gutter|patch|sett|pave|stair\d+(_t|_e)?$|square|ramp$)")
 STONES = re.compile(r"^(sett\d|settjoint|pave\d|square\d)")
