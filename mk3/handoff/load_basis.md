@@ -1,0 +1,33 @@
+# How GYRA Mk3 load limits were chosen
+
+At `5fb922b` the limits combine **predicted loads**, **component calculations** and **project decisions**. A simulation passing them tells us which loads it encountered. Hardware capacity and service life still require testing. The initial Mk3 snapshot `6cbfab2` already contains most of these numbers, so some original choices can only be reconstructed.
+
+## Arm loads
+
+| Quantity | Basis and scope |
+|---|---|
+| 383 N repeated, both tips | The [earlier LC7 table](freeze.md) put the full weight on one tip wheel. The [earlier 39 kg mass](../cad/calc_wheel.py) gives 382.59 N. The controller retained 383 N. [Current LC7](../cad/iface.py) uses (35.7 + 4) × 9.81 = **389.457 N**. Rear roller gaps can put the entire tip load on one wheel. |
+| 515 N once, front only | [Arm calculation, `weight()`](../cad/calc_arm.py) records 19 simulated kerbs. The 15 Hz peak was 514 N on the outer front wheel at a 100 mm kerb, 20° approach and 4 kg cargo. LC7b rounds up to 515 N. Rear peak was 231 N. Rear stays capped at 383 N. |
+| 80 N front, 90 N rear sideways at 15 Hz | The kerb sample peaked at 79 N sideways and had only 38 N sideways at the 514 N peak. LC7 combines 80 N with full weight. [Plate calculations](../cad/calc_plate.py) use 90 N for LC7 and LC7b. [Historical guidance](../../HANDOFF.md) calls 80 N the target and 90 N the allowance. No separate rear failure calculation establishes exactly 90 N. |
+| 300 N across the arm in its plane at 15 Hz | LC5 takes 120 N·m actuator torque divided by a 0.400 m lever. Axial force can be larger. |
+| 600 N front, 570 N rear along the arm at 100 Hz | LC8 uses saved stair landings. The [flexible replay](../cad/calc_land.py) models the tread and joints at 0.05 ms. For each landing, [`landing()`](../cad/calc_arm.py) scales the simulated 100 Hz root force by (available factor / required factor)^(1/1.3), assuming force scales with impact speed to power 1.3. Replaying [the table](../cad/land.json) gives minima of **605.3 N** at the front wheel clamp and **574.7 N** at the rear trunnion with the outer roller over a gap. These round down to the operating limits. The stair controller aimed for 515 N at the root. |
+| 250 N repeated, 500 N maximum sideways at 100 Hz | The [earlier impact study](../cad/README.md) used 11 variants of one fall and the trunnion bearing to justify 260/520 N, allowing possible bearing dents at the upper value. [Control](control.md) and [stairs](stairs.md) lowered these to 250/500 N for the actuator bearing. The exact conversion to tip force is undocumented. The 61810 bearing variant and rating remain assumptions. |
+| Short in-plane transverse blows at 100 Hz | Above 60 N·m motor torque the pair is 350/420 N. At or below 60 N·m it is 480/570 N. The same impact study cites tube bending near screw holes and flange slip. The inner wheel also counts a repeated event if sideways force magnitude / 250 + in-plane resultant / 570 exceeds one, with forces in N. |
+
+**The margin depends on the load combination.** In `calc_arm.weight()`, the LC7 trunnion factor is 2,240 / 1,528.7 = 1.465 against 1.50 required. Changing only the lateral input from 80 to 90 N gives 1.354. A single clutch gives 1.213 against 1.30. The code accepts both original exceptions. LC7b generally requires 1.20. LC8 uses 1.20 for several structural checks and 1.00 against static bearing ratings. Three [overloaded landings](load_path.md) are excluded from the passing rows.
+
+## Main wheels and printed rim
+
+The [wheel specification](../cad/README.md) distinguishes 20,000 applications from one exceptional contact per upright wheel. It permits up to 3 ms of smoothing. A nominal recalculation with [`calc_wheel.ground()`](../cad/calc_wheel.py), calling [`sink(load, kind)` then `stress()`](../cad/tyre.py) at each load, gives the following.
+
+| Contact | Repeated | Exceptional | Design basis |
+|---|---:|---:|---|
+| Flat | 1,440 N | 2,180 N | PA11 shell beside the crown. At 1,440 N the 20,000-cycle fatigue factor is 31.57 / 24.02 = **1.31** against 1.15 required. At 2,180 N the strength factor is 54 / 36.48 = **1.48**. The source tabulates the limits without solving for these exact cutoffs. |
+| Edge | 600 N | 820 N | The solid TPU rib controls. At 600 N the estimated tearing energy is 0.45 kJ/m² for a 0.1 mm flaw. At 820 N the model leaves 1.03 mm of rubber against a 0.70 mm target. The 900 N reserve case leaves 0.90 mm. Printed TPU still needs bench tests. |
+
+**170 N at the rim** is a concentrated frame load at radius 267 mm in [`calc_drop.py`](../cad/calc_drop.py). Its comment cites 49 N nominal, 91 N cold with poor tolerances and a 50% allowance for stretching. That gives 136.5 N and leaves the additional reserve to 170 N unexplained. [`calc_room.hardest()`](../cad/calc_room.py) compares the cold reaction with this bound. Local PA12 strain depends on the [pressure distribution](pre_render.md) and requires a separate check.
+
+## Which signal is checked
+
+- [Current mission scoring](../autonomy/play.py) and [recording checks](../demo/film/filmspec.py) use 80/90 N front/rear sideways. The mission score alone misses short blows. [Recordings](../demo/record.py) use the filtered in-plane tip resultant at 15 Hz, tip contact components and wheel loads at 100 Hz. Each category permits at most one excursion over its repeated threshold per recording, with a separate absolute ceiling. This counting rule cannot establish fatigue life.
+- [Frozen stairs](../stairs/next/cl.py) apply 80 N sideways to both tips, the full filtered tip vector and a separate per-wheel check. [Their implementation](../stairs/next/roll.py) still uses 260/520 N sideways and evaluates axial impacts at the arm root. The recorder measures tip contact. Compare the same signal, location and bandwidth before interpreting different pass counts.
