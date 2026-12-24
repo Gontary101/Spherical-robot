@@ -36,7 +36,7 @@ def main(output, interfaces=False, clearance=False, combined=False):
             print(f"including loaded clearance, {bad} below minimum")
             return int(bool(bad))
         print(f"landing sweep and rear contact, {bad} below minimum", flush=True)
-        bad += C.hardest(pl, wheels[0])
+        bad += C.hardest(pl, wheels)
         print(f"including cold transfer to the frame, {bad} below minimum")
         return int(bool(bad))
     bad += C.strained(pl, loads)

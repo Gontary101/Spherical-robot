@@ -17,7 +17,7 @@ def trial():
     if not fr.pads or len(fr.pads) != len(D.pads()):
         raise ValueError("incomplete flange support model")
     report = D.Report(fr)
-    for force in (D.RIM_F, 240.):
+    for force in (170., D.RIM_F):
         cases = []
         for a in D.RIM_AT:
             base = {f"rim {a}": force}
