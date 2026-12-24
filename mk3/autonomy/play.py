@@ -157,6 +157,24 @@ class Actors:
         if guided:
             if r < a["v"] * dt:
                 v = u * (r / dt)
+            # A cooperative guide eases off when walking away. Limit pace by
+            # the remaining range divided by one stride's response time.
+            # Only actor state is used. Turning back remains unrestricted.
+            if getattr(self.guide_plan, "cooperative", False) and v @ q < 0.:
+                speed = np.linalg.norm(v)
+                cap = max(0., (3.32 - n) / .8)
+                if speed > cap:
+                    self.guide_plan.paced_seconds += dt
+                    v *= cap / speed
+                    if cap == 0.:
+                        return
+            # A cooperating guide looks back at corners. Wait until the
+            # robot comes closer before leaving a body-wide clear corridor.
+            if (getattr(self.guide_plan, "cooperative", False) and n > 2.6
+                    and not self.guide_plan.segment(robot, o["p"] + v * dt)):
+                self.guide_plan.pauses += 1
+                self.guide_plan.pause_seconds += dt
+                return
             if not self.guide_plan.allow(o["p"], o["p"] + v * dt):
                 return
         o["v"] = v
@@ -526,9 +544,11 @@ class PlayKin(Touching, KinSim):
 class Play:
     TAKE = 3.0                                              # s for a person to put a parcel into the drawer, or to take it out
 
-    def __init__(self, mid, full=False, seed=0, verbose=True, moved=None, leg=None):
+    def __init__(self, mid, full=False, seed=0, verbose=True, moved=None, leg=None, *, cooperative_guide=False):
         data = json.load(open(os.path.join(Q.DEMO, "world", "missions.json")))
         self.m = next(m for m in data["missions"] if m["id"] == mid)
+        if cooperative_guide and (leg or self.m["kind"] != "follow"):
+            raise ValueError("the cooperative guide requires a fresh follow mission")
         if leg:                                             # only from one place to others, to look into one thing
             self.m = dict(self.m, start=leg[0], steps=[dict(do="goto", place=q) for q in leg[1:]])
         q = json.load(open(os.path.join(Q.DEMO, "world", "quarter.json")))
@@ -537,6 +557,14 @@ class Play:
         self.stage = Stage(self.m, q["zones"], full, key=f"{mid} {seed}")
         if self.m["kind"] == "follow":
             g = (x + 1.8 * math.cos(math.radians(yaw)), y + 1.8 * math.sin(math.radians(yaw)))
+            if cooperative_guide:
+                # Experimental actor-only placement. Keep the 1.8 m start
+                # range, but start on the side of the first destination.
+                goal = self.places[self.m["steps"][0]["place"]]
+                u = np.asarray(goal[:2]) - [x, y]
+                axis = np.array([math.cos(math.radians(yaw)), math.sin(math.radians(yaw))])
+                g = [x, y] + (1.8 if u @ axis >= 0. else -1.8) * axis
+                self.stage.log.append(dict(event="guide at departure", t=0., xy=g.tolist()))
             self.stage.actors.specs.append(person("guide", [g, g], 0.9, 1e9, False))
             self.stage.actors.__init__(self.stage.actors.specs)
         self.w = Q.Quarter((x, y), math.radians(yaw), full, self.stage.actors, seed, moved=moved)
@@ -548,6 +576,9 @@ class Play:
         self.steps, self.i, self.phase, self.t0 = self.m["steps"], -1, None, 0.0
         self.cargo, self.done, self.failed, self.help = {}, [], [], 0
         self.track, self.text, self.loop = [], None, None
+        if cooperative_guide:
+            self.cooperative_guide = True
+            self.enable_guide_clearance()
 
     # ---------------------------------------------------------------- the steps of the file
     def _begin(self):
@@ -609,8 +640,14 @@ class Play:
         if self.m["kind"] != "follow" or self.i != -1:
             raise ValueError("guide clearance requires a fresh follow mission")
         from guide_clearance import GuidePlan
-        self.stage.actors.guide_plan = GuidePlan(self.w, PERSON[0])
-        self.stage.log.append(dict(event="guide clearance", t=0.))
+        plan = self.stage.actors.guide_plan = GuidePlan(self.w, PERSON[0])
+        event = dict(event="guide clearance", t=0.)
+        if getattr(self, "cooperative_guide", False):
+            plan.cooperative = True
+            plan.pauses = 0
+            plan.paced_seconds = plan.pause_seconds = 0.
+            event["cooperative"] = True
+        self.stage.log.append(event)
 
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""
@@ -618,7 +655,10 @@ class Play:
         k = [a["name"] for a in A.specs].index("guide")
         o, a = A.dyn[k], A.specs[k]
         p = self.sim.plane_xy()
-        if not o["here"] or self.i == 0:
+        if self.i == 0 and getattr(self, "cooperative_guide", False):
+            if not A.guide_plan.segment(p, o["p"]):
+                return "blocked start"
+        elif not o["here"] or self.i == 0:
             o["p"][:] = p + 1.8 * np.array([math.cos(self.sim.s["yaw"]), math.sin(self.sim.s["yaw"])])
         if hasattr(A, "guide_plan"):
             from guide_clearance import BlockedGuide
@@ -896,6 +936,10 @@ class Play:
             for event in self.stage.log:
                 if event["event"] == "guide clearance":
                     event["holds"] = self.stage.actors.guide_plan.holds
+                    if event.get("cooperative"):
+                        plan = self.stage.actors.guide_plan
+                        event.update(pause_ticks=plan.pauses, pause_seconds=round(plan.pause_seconds, 3),
+                                     paced_seconds=round(plan.paced_seconds, 3), spacing_limit_m=3.32)
         return dict(mission=self.m["id"], physics="full" if self.full else "kinematic", camera="final" if CAM_FINAL else "provisional", finished=ok,
                     passed=ok and not loads["beyond"] and not sim.falls if self.full else None, loads=loads, kerb_mm=Caps.kerb_mm,
                     score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
@@ -959,21 +1003,24 @@ def main():
                     help="experimental guide association on a fresh follow mission")
     ap.add_argument("--continuous-follow", action="store_true", help="keep the same follow order between adjacent guide waypoints")
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
+    ap.add_argument("--cooperative-guide", action="store_true", help="separate scene with the guide starting towards the destination and waiting around corners")
     ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
     a = ap.parse_args()
+    if a.cooperative_guide and a.go_on:
+        ap.error("--cooperative-guide requires a fresh trial")
     for mid in a.mission:
         print(mid, flush=True)
-        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")) if not a.go_on else Play.load(a.go_on)
+        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(","), cooperative_guide=a.cooperative_guide) if not a.go_on else Play.load(a.go_on)
         if a.inspect_drops:
             r.enable_drop_inspection()
         if a.follow_policy:
             r.enable_follow_policy(a.follow_policy)
         if a.continuous_follow:
             r.enable_continuous_follow()
-        if a.guide_clearance:
+        if a.guide_clearance and not a.cooperative_guide:
             r.enable_guide_clearance()
         if a.actor_clearance:
             print(r.stage.enable_actor_clearance(r.sim.t), flush=True)

@@ -36,3 +36,9 @@ For the full campus geometry `034d62609b4b`, a nominal route diagnostic gave the
 | Market | 10.0 | 117.0 |
 
 The original bookshop route also intersects a bicycle by 307.2 mm. The small gap near the ramp wall on the alternative route merits a check on the actual actor track. This diagnostic omits unrecorded motion, animation, changes of furniture position and interactions with the robot or other actors. A new sensor-driven run and checks on its own recording remain necessary before using footage. Mechanical contact and filtered force limits still apply to every physical take.
+
+## Cooperative scenario
+
+For a separate scene, start a fresh run with `--cooperative-guide`. This includes the route check above. The guide starts on the side of the first destination along the initial forward axis, still at 1.8 m. A blocked start fails. A guide walking away at range d in metres caps its own speed at max(0, (3.32 − d) / 0.8) m/s. Beyond 2.6 m the guide also waits before a corner that breaks the direct clear corridor. These rules reproduce the staged cooperative guide used in development. They provide no information to the robot and give no assurance about following an arbitrary walker.
+
+The mission event log records the initial position, time spent pacing and time spent waiting for the corridor. The counters may overlap. The original guide, `--guide-clearance` alone and unrelated missions keep their previous behaviour. The separate `--actor-clearance` switch controls the rest of the staged traffic.
