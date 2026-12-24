@@ -14,6 +14,8 @@ import numpy as np
 from scipy import ndimage as ndi
 
 import fast
+import paths  # noqa: F401
+import spec
 from perception import CELL
 from planner import ANG, ARMS, BALL, FOOT, PC, RESERVE, SHY, Caps, _dist, close_gaps
 
@@ -166,8 +168,26 @@ class View:
         return float(self.gx[i, j]), float(self.gy[i, j])
 
 
+def bound_skate_speed(commands, limit):
+    """Contract drive twists along their ray before scoring, preserving curvature.
+
+    A forward-rolling skate can shed the positive longitudinal component
+    only. For each roller at (x,y) the other components are the reverse part
+    of v-y*w and lateral x*w. Use enclosing dimensions over arm travel.
+    This convex command bound does not bound the actual touchdown load.
+    """
+    if not math.isfinite(limit) or limit <= 0:
+        raise ValueError("skate speed limit must be finite and positive")
+    x = (spec.PIVOT_X + spec.ARM_L) * .001
+    y = max(map(abs, spec.TIP_Y)) * .001
+    v, w = commands[..., 0], np.abs(commands[..., 1])
+    speed = np.hypot(np.maximum(y*w - v, 0.), x*w)
+    commands *= (limit / np.maximum(speed, limit))[..., None]
+
+
 class LocalPlanner:
     K_NOISE = 256
+    skate_speed = None                # experimental, m/s at the front rollers
 
     def __init__(self, seed=0):
         self.rng = np.random.default_rng(seed)
@@ -208,6 +228,8 @@ class LocalPlanner:
         if now is not None:
             U[:, :5, 0] = np.clip(U[:, :5, 0], now[0], now[1])
             U[:, :5, 1] = np.clip(U[:, :5, 1], -now[2], now[2])
+        if self.skate_speed is not None:
+            bound_skate_speed(U, self.skate_speed)
         return U
 
     def _followers(self, x0, path):
