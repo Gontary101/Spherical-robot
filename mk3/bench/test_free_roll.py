@@ -26,13 +26,15 @@ class FreeRollTests(unittest.TestCase):
         for w in ("wheelL", "wheelR"):
             np.testing.assert_allclose(p[self.r.jv[w]] + p[4], p[0]/R)
 
-    def test_upright_equilibrium(self):
+    def test_trim_equilibrium(self):
         # Fresh projection at the interpolated split. Includes the pitch reaction
         # of the drive torques, while rolling resistance acts on absolute spin.
-        for a in (-.20, 0., .08):
-            split, u = self.c.trim(2., a)
+        for a, deg in ((-.20, 0), (0., 0), (.08, 0), (.21, -14), (-.42, 14), (.18, -12)):
+            pitch = np.deg2rad(deg)
+            split, u = self.c.trim(2., a, pitch)
             r = self.r
             p = projection(r)
+            r.d.qpos[3:7] = [np.cos(pitch/2), 0., np.sin(pitch/2), 0.]
             for joint, sign in (("armF", 1), ("armR", -1)):
                 r.d.qpos[r.jq[joint]] = Q0+sign*split
             probe.mj.mj_forward(r.m, r.d)
