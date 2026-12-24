@@ -148,6 +148,36 @@ class Walker:
         return p
 
     def step(self,dt,robot,other):
+        """Bound the Cartesian chord even during a join from a legacy path.
+
+        The transient Hermite offset contributes velocity of its own.
+        Reparameterize the complete step in time when necessary. Keep the
+        feasible end of a bracket, so a nonmonotone chord is safe as well.
+        Integrator state and position always correspond to the same time.
+        """
+        if self.join is None or self.pause>0.:
+            return self._advance(dt,robot,other)
+        origin=self.position()
+        initial=vars(self).copy()
+        p=self._advance(dt,robot,other)
+        budget=self.vmax*dt
+        if math.dist(p,origin)<=budget:
+            return p
+        lo,hi=0.,dt
+        safe=initial
+        for _ in range(32):
+            mid=(lo+hi)/2.
+            vars(self).update(initial)
+            trial=self._advance(mid,robot,other)
+            if math.dist(trial,origin)<=budget:
+                lo=mid
+                safe=vars(self).copy()
+            else:
+                hi=mid
+        vars(self).update(safe)
+        return self.position()
+
+    def _advance(self,dt,robot,other):
         if self.pause>0.:
             self.pause-=dt
             return self.position()
