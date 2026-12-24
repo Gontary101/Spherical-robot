@@ -214,3 +214,36 @@ All seven independently initialized cases completed 26,000 steps on isolated cam
 | heavy7 | 2.029 | 9.592 | 12.4 | 6.16 | 0.691 | 1.198 | 0.436 |
 
 The empty campus replay reproduced every command exactly and never enabled the correction. In paired local runs, the correction added 10 and 17 mm of forward excursion at 2 and 4 kg. Launch still has only 19 mrad of arm margin and 0.431 N of estimated reserve at 4 kg. The payload bodies have no collision geometry. These seven trials do not qualify hardware, slopes, unknown loads or emergency braking. Keep the shot unloaded.
+
+## Proposed 35 mm tracking shot
+
+This alternative camera keeps the unloaded recording, time window, captions and claims from `shot.json`. Use a fresh plan name with `--make-plan`. Omit the flag to check an existing single-shot plan. Set `BPY` to Python with Blender 5 and `CAMPUS` to the pinned campus blend file. Run the visibility check in its own process. It opens the scene without saving or rendering.
+
+```sh
+p=mk3/bench/rolling
+python "$p/test_cinema.py" -v
+python "$p/cinema.py" run proposed.json review --make-plan
+"$BPY" "$p/campus_sight.py" "$CAMPUS" review/rays.npz review/sight.json
+```
+
+Use `review/insert.json` as one storyboard shot. `baked.json` contains frame-centre cameras. `composition.csv` includes the centre, exposure limits at ±0.15 frames and inspection samples at ±0.25 frames. The 16 s shot starts at recorder time 33.5 s, runs at normal speed and shows the brake command at frame 36. A front three-quarter view moves through a side view to a rear three-quarter view as the robot stops. The orbit closes from 2.38 to 2.08 m. The elevation rises from 5° to 15°. The initial 614 px of space on the right leaves room in the direction of travel.
+
+For the proposal with SHA-256 `fc491e92758dad95cb9a633e882b6b3aa81b79031cae5be1cc8b00f9670aea34`, the analysis used the recording `08393c1a72b5`, guided GLB `a4467415e009` and campus `5b304bad76e7`. The table gives pixel sizes at 1920 × 1080 and 24 fps.
+
+| Measurement | Result |
+| --- | --- |
+| CAD silhouette, width and height | 756–907 px and 571–651 px |
+| Minimum free space, left, top, right, bottom | 386.7, 148.7, 540.7, 279.8 px |
+| Least projected gap between tip groups and tyres | 92.65 px |
+| Peak 1/80 s travel of hull vertices, base and mast | 0.425 and 0.303 px |
+| Peak travel, arms including tips and spinning wheels | 2.113 and 21.805 px |
+| Worst estimated thin-lens defocus at f/7.1 | 0.928 px |
+| Camera height, peak speed and acceleration | 0.567–0.916 m, 2.003 m/s and 0.351 m/s² |
+| Maximum camera angular speed | 5.363°/s |
+| Clearance of the viewing volume to simulated obstacles | 1.567 m |
+
+Camera and body transforms follow the film's half-frame and quarter-frame keys with linear quaternion channels, matched signs and normalization. Lens and focus hold for each frame. The shutter estimate sums the largest projected displacement of the same vertex over each half exposure for each rigid group. It allows visible wheel rotation while keeping the housing sharp. The thin-lens estimate uses axial distances on the 36 mm sensor. These estimates omit material response, tyre deformation and reconstruction filters. The 200 px caption reserve and 540 px minimum subject height are additional composition checks.
+
+Blender 5.0.1 inspected 59,507 evaluated scene instances. Five intersected the bounding box of the rays and road checks, giving 526,071 triangles. None of the 32,640 sight lines was obstructed. Each of 1,920 poses targets nine rigid hull centroids and eight outline extrema shifted 7% toward the axle. Direct scene queries agreed on 51 sight lines and three downward checks on the street. Neither restricted area projected into the expanded frame.
+
+These samples cover the static campus only. They do not prove every pixel visible, account for self-occlusion or cover moving leaves. Keep the final scene, leaves, camera, contact and joint checks, including `verify.py -- rolling --every 1` after integration. Regenerate both reports on any geometry, motion, scene or camera change. This tool neither modifies the storyboard nor approves a release.
