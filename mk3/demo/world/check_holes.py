@@ -51,7 +51,10 @@ def eyes():
         for s in json.load(f)["shots"]:                      # no recording yet: the place of the camera is enough, rays go all round anyway
             if s["id"] in F["missing"]:
                 if "pos" in s["camera"]:
-                    out.append((f"{s['id']} (no recording)", np.array(FS.numbers(s["camera"])["pos"], float)))
+                    prefix = "studio " if s.get("scene") == "studio" else ""
+                    pos = FS.numbers(s["camera"])["pos"]
+                    for u in (0., .5, 1.):
+                        out.append((f"{prefix}{s['id']} (no recording, {u:g})", np.asarray(FS.val(pos, u), float)))
                 else:
                     print(f"  {s['id']}: {F['missing'][s['id']]}, and its camera follows the robot: covered by the ways only")
     return out + [("WIDE", np.array([-5.4, 1.8, 3.8]))]
@@ -140,6 +143,37 @@ def ground(path, d=0.03):
                           [[round(float(v), 4) for v in (*q, r)] for q, r in zip(p, z[tuple(P.T)]) if r > -1]]))
 
 
+def floor_rectangle(triangles, x0, x1, y0, y1, tol=1e-5):
+    """Check exact coverage of a rectangular floor made from two triangles."""
+    P = np.asarray(triangles, dtype=float)
+    if P.shape != (2, 3, 3) or not np.isfinite(P).all():
+        return False
+    corners = np.array([[x0, y0, 0.], [x1, y0, 0.], [x1, y1, 0.], [x0, y1, 0.]])
+    distance = np.linalg.norm(P[:, :, None, :] - corners, axis=-1)
+    if distance.min(axis=2).max() > tol:
+        return False
+    a, b = [set(row) for row in distance.argmin(axis=2)]
+    if len(a) != 3 or len(b) != 3 or (a & b) not in ({0, 2}, {1, 3}):
+        return False
+    orientation = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])[:, 2]
+    return bool((orientation > 0).all())
+
+
+def check_studio_floor(scene, graph):
+    """Check the workshop slab directly in the evaluated Blender mesh."""
+    from workshop import X0, X1, Y0, Y1
+    obj = scene.objects["studio_floor"]
+    if obj.hide_render or obj.type != "MESH":
+        raise RuntimeError("no visible studio floor")
+    floor = obj.evaluated_get(graph)
+    floor.data.calc_loop_triangles()
+    triangles = [[tuple(floor.matrix_world @ floor.data.vertices[i].co) for i in t.vertices]
+                 for t in floor.data.loop_triangles]
+    if not floor_rectangle(triangles, X0, X1, Y0, Y1):
+        raise RuntimeError("studio floor does not cover the room")
+    return f"studio floor covers [{X0}, {X1}] x [{Y0}, {Y1}] m"
+
+
 def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
     import bpy
     from mathutils import Vector
@@ -206,6 +240,18 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
                         bad["back of a face", ob.name, m].append(hit)
                 break
 
+    if not V:
+        raise RuntimeError("no cameras checked")
+    workshop_only = all(n.startswith("studio ") for n, _ in V)
+    if workshop_only:
+        if "studio" not in layers or layers["studio"].exclude or any(
+                o.type == "MESH" for o in bpy.data.collections["campus"].all_objects):
+            raise RuntimeError("an isolated workshop is required for a studio-only check")
+        if not rays:
+            raise RuntimeError("studio checks require the camera rays")
+        print(f"studio rays {rays}")
+        studio_ground = check_studio_floor(S, dg)
+
     # the ground from straight above, every 3 cm: one open column is enough
     for n, c in layers.items():
         if n in ("studio", "campus"):
@@ -228,7 +274,10 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
             p = loc + u * 2e-4
         return False
     f = os.environ.get("GROUND")                             # a list made elsewhere: python3 check_holes.py ground visible.npz > file
-    T = open(f).read() if f else subprocess.run(["python3", os.path.abspath(__file__), "ground"], capture_output=True, text=True, check=True).stdout
+    if workshop_only:
+        T = studio_ground
+    else:
+        T = open(f).read() if f else subprocess.run(["python3", os.path.abspath(__file__), "ground"], capture_output=True, text=True, check=True).stdout
     print(T.splitlines()[0])
     openings = []
     for num, x0, x1, y0, y1, P in (json.loads(q) for q in T.splitlines()[1:]):
