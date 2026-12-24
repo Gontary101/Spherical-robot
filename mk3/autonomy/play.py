@@ -302,6 +302,10 @@ class Loads:
     """What the parts carry (N), each after a 15 Hz low-pass as the parts have been designed: tip along (in the arm's plane) and across, one main
     wheel on an edge (corner of a box, axle not yet behind it), body or arms on the ground. LIMIT: often, once."""
     LIMIT = dict(tip=(383.0, 515.0), side=(90.0, 90.0), edge=(600.0, 820.0))
+    # Front and rear actuators have different allowable loads. The older
+    # aggregate keys are kept for consumers of the mission score.
+    SIDE = (80., 90.)
+    TIP = (515., 383.)
     A = 1 - math.exp(-2 * math.pi * 15 * DT)
 
     def __init__(self, robot):
@@ -336,19 +340,33 @@ class Loads:
         self.body_s += DT * (body > 0 and mode not in FOLDED)
         if mode in FOLDED:                                          # as a ball it lies on its shell
             self.y[6] = 0.0
+        self._peaks(t, where, mode)
+
+    def _peaks(self, t, where, mode):
         for j, q in enumerate(("tip", "tip", "side", "side", "edge", "edge", "body")):
             if self.y[j] > self.top[j]:
                 self.top[j] = self.y[j]
-                self.when[q if q != "tip" else ("front", "rear")[j]] = dict(t=round(t, 2), at=np.round(where, 2).tolist(), mode=mode)
+                at = dict(t=round(t, 2), at=np.round(where, 2).tolist(), mode=mode)
+                self.when[("front", "rear", "sideF", "sideR", "edgeL", "edgeR", "body")[j]] = at
+                if q in ("side", "edge") and self.top[j] >= self.top[j ^ 1]:
+                    self.when[q] = at
             if q != "body":
-                lim, was = self.LIMIT[q][0], self.on.get(j, False)
+                lim = self.SIDE[j-2] if q == "side" else self.LIMIT[q][0]
+                was = self.on.get(j, False)
                 self.on[j] = bool(self.y[j] > (0.8 if was else 1.0) * lim)
                 self.n[q] += int(self.on[j] and not was)
 
     def result(self):
         t = self.top
         out = dict(front=t[0], rear=t[1], side=max(t[2:4]), edge=max(t[4:6]), body=t[6])
-        why = [q for q, v in (("tip", max(t[:2])), ("side", out["side"]), ("edge", out["edge"])) if v > self.LIMIT[q][1] or self.n[q] > (q != "side")]
+        out.update(sideF=t[2], sideR=t[3])
+        why = []
+        if any(t[:2] > self.TIP) or self.n["tip"] > 1:
+            why.append("tip")
+        if any(t[2:4] > self.SIDE) or self.n["side"]:
+            why.append("side")
+        if out["edge"] > self.LIMIT["edge"][1] or self.n["edge"] > 1:
+            why.append("edge")
         return dict({k: round(float(v)) for k, v in out.items()}, over=self.n, body_s=round(self.body_s, 2), beyond=why + (["body"] if self.body_s > 0 else []), at=self.when)
 
 
@@ -740,7 +758,10 @@ class Play:
                 R.save(rec)
             else:
                 json.dump(dict(mission=self.m["id"], physics="kinematic", hz=5, track=self.track), open(rec, "w"))
-        return self.result(time.time() - wall)
+        result = self.result(time.time() - wall)
+        if rec and self.full:
+            check_recorded_loads(result, R.out)
+        return result
 
     def result(self, wall=0.0):
         sim = self.sim
@@ -775,6 +796,20 @@ def wake_lists(m, d):
         q = q[q > 0] if n == "nparent_awake" else q
         getattr(d, name)[:len(q)] = q
         setattr(d, n, len(q))
+
+
+def check_recorded_loads(score, recording):
+    """The recorded interval has refined substeps missing from the mission log.
+
+    A resumed window can veto the score. It cannot certify the earlier
+    trajectory or undo a failed mission, and cannot qualify a film shot.
+    """
+    sys_path_record()
+    from film.filmspec import load_limits
+    reason = load_limits(recording)
+    score["recorded_load_error"] = reason
+    if reason is not None:
+        score["passed"] = False
 
 
 def sys_path_record():
