@@ -41,15 +41,15 @@ SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in c
 FITS = (SHRINK, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)                     # mm: overlaps of parts that hold each other, in their seat
 STEP = 1.0             # mm
 
-# A 0.12 mm face offset turns a 0.07 mm film inside out. Use smaller
-# triangles and a smaller offset for both sides of these sliding pairs.
-# Preserve at least 0.054 mm of the thinnest layer before mesh error.
-LAMINATE = ("flex_guide_", "led_lead_")
+# A 0.12 mm face offset turns a 0.06 mm film inside out. Use smaller
+# triangles and a smaller offset whenever the moving part is this thin.
+# Preserve at least 0.044 mm of the thinnest layer before mesh error.
+LAMINATE = ("flex_guide_", "led_lead_", "flex_cover_", "flex_return")
 FILM_TOL, FILM_OFFSET, FILM_STEP = .002, .008, .02
 
 
 def laminate_pair(n, o):
-    return n.startswith(LAMINATE) and o.startswith(LAMINATE)
+    return n.startswith(LAMINATE)
 
 
 
@@ -171,7 +171,7 @@ class World:
         lo, hi = np.min([self.bb[n][0] for n in names], 0) + off, np.max([self.bb[n][1] for n in names], 0) + off
         films = any(n.startswith(LAMINATE) for n in names)
         for o in left:
-            margin = FILM_OFFSET if films and o.startswith(LAMINATE) else SHRINK
+            margin = FILM_OFFSET if films else SHRINK
             if o in S_ or self.span(lo, hi, o, d, margin) is None:
                 continue
             for n in names:
