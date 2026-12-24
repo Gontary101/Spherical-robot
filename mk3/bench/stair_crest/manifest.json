@@ -1,0 +1,40 @@
+{
+  "changes": {
+    "ctl.py": "0a0cf81c4434c1f3b8818930cb6d251983907a8fb2b5a945fbb474a942032f21",
+    "ctlb.py": "ad9c8f8b5811e8bf444ed237ef6baaa73a69a700ee2ff250cdc9241331544f94",
+    "fast.py": "659dcb9f52d19b229188282b3cf3d6e1397f14ab0fc49d74e300d70bc6c21f6d",
+    "mass_properties.json": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+    "roll.py": "d8c8511bc4583823239de218330e06dd1e62478adc40f83f4e49f477710afc0f",
+    "stairs.py": "2931627932efa3c1ec3d50f1020dc24597ade65664f4826bdb10e8f70e9fbb2e"
+  },
+  "memory": 114,
+  "patch": "c44fa8aa5222c45771eea7bb645d1408ecfc1ee330959f5519351654f47be584",
+  "reference": {
+    "cl.py": "dc2456ce883181a6b877ace7dc1b752b3cfb93d23d53c03511d08c6a68c8298e",
+    "ctl.py": "512e6f1e7fb71d41da87fe76139a260cae925739df4c55de8c848d55c759f690",
+    "ctlb.py": "42072d3b5e3f0ee6f98d0602a7102887615788c0d506b5b432fb1a026ff835da",
+    "ctld.py": "9a6c8878d3560705deaf695b2897651d9cf1a11ad6b09dae8add57d275e7eb72",
+    "fast.py": "0306168f0f6dd0bfb75dce522702533786a332d14fc86f7056eeaa84e7594852",
+    "grip.py": "8cb1352840a1d98d73b2f6541bc9a1423e12250eff298316924f2b9b58a67504",
+    "mk3/control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+    "mk3/control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+    "mk3/control/climb.py": "23534161af49786e41aad12a9fc3751b4028a396aeb588a17ac0714cf2a21d53",
+    "mk3/control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
+    "mk3/control/gait.py": "1f2e458bb4f3cb8fa0cfffeda9ec9c70c42b779960f18726e6a8a2e22a797aa0",
+    "mk3/control/lowlevel.py": "2d8753ad995a19c90d758b9798801492e5fd3509d5f85178268b45948d7801e7",
+    "mk3/control/recover.py": "5fda32a9473c7ea7fc0773411f95bf867c1c808940dfb1ce49dc682c8aca895b",
+    "mk3/control/ride.py": "d2a98167d71bb0d9fe3c69386fd97159bf8ced4249da578bb52aececf65065bb",
+    "mk3/control/wbc.py": "92d110d139904a87a7944b1d96d54d325fe076a942978513b6bd4559fbd3c523",
+    "mk3/control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
+    "mk3/sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+    "mk3/sim/model.py": "1d24b408d84cbfe32761f4819aa0867ae7dfe5a34c20d7047bb281cb8c6b3334",
+    "mk3/sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+    "mk3/spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3",
+    "params.json": "950394480da00cea29c0081947a57c5a5287887718156eb7958d0f3b22201e9e",
+    "roll.py": "57d35fa083b5d02f5950f3c1be7ad06b4d7f7a7a6fa28b0ef27b6c2d33545020",
+    "stairs.py": "1e2e812e2e38e6336ffdf61efecdbe25a46605cf3fd5bdac7f577935dd62dc9c",
+    "tables/back.npy": "9cdf48f8ee3bd2418de9d6f29456fe1c917c9b9a4f8dae7a7bdf845063237ad7",
+    "tables/cma1.npy": "c50a2571354299adb4b2ac2738634bdc71d33ea7bd317258810c0c780fd3bac1"
+  },
+  "variant": "crest21C"
+}

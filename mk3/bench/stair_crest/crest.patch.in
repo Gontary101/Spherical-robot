@@ -1,0 +1,886 @@
+--- a/ctl.py
++++ b/ctl.py
+@@ -145,5 +145,9 @@
+     """at rest in the notch of step i (control has just gone from mode 0 to mode 1): the riser is where the wheels stand against it. Treads and rises learnt that way count more than the map"""
+     X[i]-=mem[15]; mem[15]=0.
++    # Flight estimate slot 12 records the rise between consecutive settled notches.
++    # Preserve the observation across another try at this same notch.
++    if est[6]!=i: est[12]=0.
+     if est[6]==i-1 and i>1:
++        est[12]=z-est[5]
+         w=1/SR**2; est[0]=(est[1]*est[0]+w*clamp(X[i]-est[4],est[0]-.03,est[0]+.03))/(est[1]+w); est[1]+=w
+         w=1/SR**2; est[2]=(est[3]*est[2]+w*clamp(z-est[5],est[2]-.02,est[2]+.02))/(est[3]+w); est[3]+=w
+@@ -151,4 +155,150 @@
+     est[4]=X[i]; est[5]=z; est[6]=i
+     if i<n: place(X,H,n,i,est)
++
++@njit(cache=True)
++def _link_release(ex,ez,rise,observed,phi,om,aR,dR,v,vz,lift):
++    # At the previous notch the axle was D(rise) behind the riser.
++    # Recover travel since then, allow for the same 3% undercount in
++    # distance and speed, and use the measured rise for the old anchor.
++    if not (0.<rise<RE and 0.<observed<RE):
++        return False
++    mapped=math.sqrt(rise*(2.*RE-rise))-RN
++    anchor=math.sqrt(observed*(2.*RE-observed))-RN
++    predicted=(mapped-ex)/.97-anchor
++    if predicted<=-ex:
++        return False
++    px=predicted-PX*math.cos(phi)-RN
++    pz=-ez-PX*math.sin(phi)+RN
++    sn,cs=math.sin(aR),math.cos(aR)
++    along=px*cs-pz*sn
++    if sn>=0. or along<=0. or along>=.93*L:
++        return False
++    # Rear link side against the 9 mm roundover, with 14 mm capsule radius.
++    gap=px*sn+pz*cs-(.014+RN)
++    rate=(v/.97+PX*math.sin(phi)*om)*sn+(vz-PX*math.cos(phi)*om)*cs-(dR+om)*along
++    closing=max(-rate,0.)
++    # Travel before response, then angular braking at the projected lever arm.
++    decel=max(along*lift/.14,1.)
++    return gap<.008*closing+.5*closing*closing/decel
++
++@njit(cache=True)
++def _landed_anchor(dx,span,i,t,dt,h,observed,trx,phi,hz):
++    # At the settled notch of i-2 the axle was D(h) behind that rear
++    # edge. Only already settled notches contribute to scale.
++    if i<=2 or not (0.<h<RE and 0.<observed<RE and dt>0. and 0.<hz<L): return 0.
++    dr=(RE-.1286)/math.sqrt(.1286*(2.*RE-.1286))
++    uj=.005/math.sqrt(3.)
++    sigma=math.sqrt(uj*uj+2.*(dr*SR)**2+(.03**2)*dt*max(t,0.))
++    nominal=.320*(i-2)
++    if span+sigma>=nominal: return 0.
++    k=max(.97,span/nominal)
++    high=max(.97,(span+sigma)/nominal)
++    travel=dx+math.sqrt(h*(2.*RE-h))-RN
++    anchor=math.sqrt(observed*(2.*RE-observed))-RN
++    # Require the old margin in two projections. First use the actual
++    # joint angle. Then test the ground intersection at shorter travel.
++    landed=travel/k-anchor
++    if landed+trx<=.002: return 0.
++    reach=PX*math.cos(phi)+math.sqrt(L*L-hz*hz)
++    if travel/high-anchor-reach<=.002: return 0.
++    return landed-dx
++
++@njit(cache=True)
++def _link_brake(ex,ez,rise,observed,phi,om,aR,dR,v,vz,dt,span,i,t,native):
++    if not (i>1 and 0.<rise<RE and 0.<observed<RE and dt>0. and native>0.):
++        return 0.
++    # Survey offsets are independent at each edge. Only endpoint errors
++    # enter the full-span scale, plus integrated white velocity noise.
++    dr=(RE-.1286)/math.sqrt(.1286*(2.*RE-.1286))
++    uj=.005/math.sqrt(3.)
++    sigma=math.sqrt(uj*uj+2.*(dr*SR)**2+(.03**2)*dt*max(t,0.))
++    nominal=.320*(i-1)
++    # Add a pulse only if the span supports an odometry undercount.
++    # Otherwise preserve the native rear release and lift.
++    if span+sigma>=nominal: return 0.
++    k=clamp((span-sigma)/nominal,.97,1.03)
++    mapped=math.sqrt(rise*(2.*RE-rise))-RN
++    anchor=math.sqrt(observed*(2.*RE-observed))
++    x=(mapped-ex)/k-anchor
++    z=-ez+RN
++    sn,cs=math.sin(aR),math.cos(aR)
++    along=x*cs-z*sn-PX*math.cos(phi+aR)
++    if sn>=0. or along<=0. or along>=.93*L:
++        return 0.
++    gap=x*sn+z*cs-PX*math.sin(phi+aR)-(.014+RN)
++    rate=(v/k)*sn+vz*cs-PX*om*math.cos(phi+aR)-(dR+om)*along
++    c=-rate
++    if c<=0.: return 0.
++    # Project a notch-rise deviation and a residual pitch uncertainty
++    # into normal clearance at the same measured joint angle.
++    ds=(RE-observed)/anchor
++    dg=math.hypot(sn*ds*SR,(x*cs-z*sn)*math.radians(.1))
++    avail=gap-dg-0.008*c
++    acc=along*native/.14
++    # First two samples at increased torque, then the native lift.
++    # Distance during the pulse is dt*(c+residual), followed by residual^2/(2 acc).
++    remaining=max(0.,avail-dt*c)
++    residual=math.sqrt((acc*dt)**2+2.*acc*remaining)-acc*dt
++    requested=.14*(c-residual)/(along*2.*dt)
++    return min(requested,120.) if requested>native else 0.
++
++PROFILE=np.array(@PROFILE@)
++@njit(cache=True,error_model='numpy')
++def _profile(s,P,mem,a,a0,phi,om,gp,gF,gR,aF,aR,tfx,trx,lF,lR,T,tF,tR,dt):
++    index,scale,kv,kz,wn,kp,kd,sliptime,torque,lead,blend,start=(0, 240.0, 35.0, 110.0, 13.0, 100.0, 20.0, 0.11, 60.0, 0.008, 0.13, 0.06)
++    slipgain=240.0;scale=1.
++    phase=2.
++    table=PROFILE[int(index)]
++    if mem[5]<=dt+.0001 or mem[77]==0.:
++        mem[77]=mem[5]
++        mem[78]=s[5]
++    mem[78]+=dt/(.014+dt)*(s[5]-mem[78])
++    vx=mem[76];vz=mem[78]
++    sample=table[0,24]
++    t1=clamp((mem[77]+lead)/sample-.5,0.,table.shape[0]-1.)
++    j=min(int(t1),table.shape[0]-2)
++    k=t1-j
++    angle,u,pref,rate,acc,angular,nw,tw,nf,fx,nr,drive,F,B,qf,qr,df,dr=[table[j,j0]+k*(table[j+1,j0]-table[j,j0])for j0 in range(18)]
++    target=angle*a0/.956631
++    mem[77]+=dt*clamp(1.+phase*(target-a),.55,1.3)
++    vtx=u*math.cos(target);vtz=u*math.sin(target)
++    ca,sa=math.cos(a),math.sin(a)
++    vt=vx*ca+vz*sa
++    vn=vz*ca-vx*sa
++    speed=u-vt+4.*RE*(a-target)
++    slip=.5*(R-SINK)*(s[16]+s[17]-2.*om)-vt
++    share=.58
++    # Extra rim torque to track speed until the two rotors outrun the ground.
++    correction=kv*speed
++    spin=.5444/(R-SINK)/sliptime
++    reserve=math.sqrt(max(0.,2*G*RE*(1.-ca)+.15**2))
++    traction=clamp(1.-max(0.,slip-.04)/.21,0.,1.)
++    correction+=24.0*traction*clamp((.72-a)/.14,0.,1.)*clamp(reserve-vt,0.,.26)
++    extra=correction-spin*max(0.,slip-.04)
++    drive+=FRIC+extra
++    e=clamp((mem[5]-.04)/.09,0.,1.)
++    # Normal coordinate relative to the rolling circle. Accelerate toward
++    # the edge when the translational speed and spin indicate unloading.
++    gap=clamp(gp,-.001,.008)
++    err=kz*speed*sa-e*37.*(wn*wn*gap+1.6*wn*vn)
++    moment=kp*(pref-phi)+kd*(rate-om)
++    # Vertical force and moment correction, including the drive reaction
++    err-=clamp(slipgain*max(0.,slip-.10),0.,80.)*clamp((mem[5]-blend-start)/.06,0.,1.)
++    # Unloading under sustained high positive rim slip.
++    err-=clamp(160.*max(0.,slip-0.3),0.,70.)*clamp((0.68-a)/.06,0.,1.)
++    err-=12.0*clamp((slip-.16)/.14,0.,1.)*clamp((.84-a)/.10,0.,1.)*clamp((a-.49)/.1,0.,1.)
++    err-=32.0*clamp((.69-a)/.1,0.,1.)*clamp((a-.465)/.06,0.,1.)*clamp(vn/.06,0.,1.)
++    dn=clamp(err,-140.,140.)
++    dF=clamp((moment-extra*share-trx*dn)/(tfx-trx),-100.,100.)
++    dR=dn-dF
++    F0=STOW+pref-qf;B0=STOW-pref-qr
++    F+=(lF-L*math.cos(F0))*nf+L*(math.sin(F0)-math.sin(aF))*fx
++    B+=(lR-L*math.cos(B0))*nr
++    F=F*scale+dF*(lF+share*(TR-L*math.sin(aF)))+.8*math.tanh(df*3.)+.15*df
++    B=B*scale+dR*lR+.8*math.tanh(dr*3.)+.15*dr
++    w=clamp((mem[5]-blend)/start,0.,1.)
++    w=w*w*(3.-2.*w)
++    return T+w*(drive-T), tF+w*(F-tF), tR+w*(B-tR)
++
+@SPACE@
+ @njit(cache=True,error_model='numpy',fastmath=True)
+@@ -159,4 +309,10 @@
+     delta,a_rel,a_rr,kv,kp,kd,wF,phi_tol,v_app,cg,aR_up,kT,brake,press,t_set,kpL,kdL,v0,dphi,pmax,cz,aFr,kwp,kwd,wmax,kA,lift,sld,kz,ki,lx,lf,lv,lw,d0,ktr,ks,tb,tp,kg,amax,rl,tbp,fd,cn,ae=[P[4*NK+k] for k in range(46)]
+     aF,tfx,tfz,vF,gF,aR,trx,trz,vR,gR=arms(s); lF,lR=L*math.cos(aF),L*math.cos(aR)
++    # Forward speed available to coast over the landing, filtered for 20 ms.
++    if mem[1]==n and mem[0]==1. and mem[12]==0.:
++        mem[76]+=min(1.,dt/.02)*(v-mem[76])
++    else:
++        mem[76]=0.
++    planted=mem[3]==2.
+     a0_=1.; i=int(mem[1]); mem[5]+=dt; mem[7]+=dt; mem[8]+=dt; T=0.; a=0.
+     if CATCH>0 and 1<i<=n and z<H[i-1]+R-SINK-.05 and x<X[i-1]-.02 and mem[96+1]>0.:      # it rolled back over the edge behind and is on its way to the tread below: catch it there, both arms down, and stay
+@@ -206,6 +362,10 @@
+                 mem[25]+=dt if (abs(v)<.05 and abs(phi-pT)<.2) or mem[5]>4. else 0.
+                 if mem[25]>1.5 and mem[68]==0.:
+-                    fits=KEEP>0. and i>1 and (not known or i>=n or E[7]==i) and mem[2]==2 and mem[3]==2 and abs(phi-pT)<.12 and abs(xn-x)<.025 and abs(z+tfz-H[k]-TR)<.03 and x+tfx>X[k]+.004 and abs(z+trz-H[max(i-2,0)]-TR)<.03 and (i==2 or x+trx>X[i-2]-mem[20]+.002)
+-                    if fits: mem[25]=mem[5]=mem[13]=mem[22]=mem[4]=0.      # both tips happen to stand where they belong: go on from here
++                    fix=0.
++                    if i>2 and known and E[6]==i-1 and mem[20]==0. and x+trx<=X[i-2]+.002:
++                        if mem[2]==2 and mem[3]==2 and min(mem[7],mem[8])>=t_set and abs(om)<.4 and abs(v)<.045 and abs(dR+om)*lR<TV and abs(dF-om)*lF<TV:
++                            fix=_landed_anchor(x-X[i-2],X[i-1]-X[1],i,s[18],dt,H[i-2]-H[i-3],E[12],trx,phi,z-PX*math.sin(phi)-H[i-2]-TR)
++                    fits=KEEP>0. and i>1 and (not known or i>=n or E[7]==i) and mem[2]==2 and mem[3]==2 and abs(phi-pT)<.12 and abs(xn-x)<.025 and abs(z+tfz-H[k]-TR)<.03 and x+tfx>X[k]+.004 and abs(z+trz-H[max(i-2,0)]-TR)<.03 and (i==2 or x+trx>X[i-2]-mem[20]-fix+.002)
++                    if fits: mem[20]+=fix; mem[25]=mem[5]=mem[13]=mem[22]=mem[4]=0.      # both tips happen to stand where they belong: go on from here
+                     else: mem[25]=mem[2]=mem[3]=mem[5]=mem[13]=mem[22]=mem[23]=0.
+             low=mem[2]==0 and z+tfz-TR-H[k]<.02 and x+tfx+TR>X[k]-.16 and (i>1 or (known and mem[81]>=1))    # the front tip is still below its tread with the riser close: up first, everything else later
+@@ -225,4 +385,12 @@
+             if known and (feel or (i>1 and mem[81]<i and mem[30]==0 and mem[25]==0)):      # later risers: only when one stops the wheels before its place
+                 mem[82]+=min(dt/.1,1.)*(v-mem[82]); mem[87]+=min(dt/.1,1.)*(mem[85]-mem[87]) if d<(DF if feel else .12) else 0.
++                # The speed filter can read zero during a reversal.
++                # If the proposed edge would be closer than the shortest
++                # surveyed span at minimum odometry scale, require that
++                # the wheel encoders also support a stationary axle.
++                if i>1 and mem[83]+dt>.12:
++                    span=X[i]-d-mem[15]-X[i-1]+mem[19]
++                    rolling=(R-SINK)*(.5*(s[16]+s[17])-om)
++                    if span<.310*.97 and rolling>.015: mem[83]=0.
+                 mem[83]=mem[83]+dt if d<(DF if feel else .12) and (feel or d>.008) and abs(mem[82])<.015 and mem[87]>3.+FRIC else 0.
+                 mem[95]=mem[95]+dt if i>1 and free and mem[5]>SW and .004<d<.035 and abs(mem[82])<.01 else 0.      # it leans on a riser that is a little nearer than thought: the push only lifts the nose (15 deg), and the rear tip then misses its tread
+@@ -347,6 +515,13 @@
+                 fR=max(fR+(1.-wn)*dn,0.) if mem[3]>0 else fR
+             if mem[12]>0 and mem[2]>0 and z+tfz-H[k]-TR<-.05: fF=press      # back down, and the front tip fell to the tread below: it only holds the nose
++            # Approach speed of the rear tip from the planar arm Jacobian.
++            # Approximate constant deceleration after 8 ms transport and sampling.
++            # The 0.14 kg m² includes the reflected rotor. 50% is an unverified allowance.
++            closing = max(v + PX*math.sin(phi)*om - L*math.sin(aR)*(dR + om), 0.)
++            torque = lift if i!=n else max(lift,60.0)
++            decel = max(-L*math.sin(aR)*torque/.14*(0.63 if i==n else .5), 1.)
++            lead = .008*closing + .5*closing*closing/decel
+             if i>1 and mem[12]==0 and mem[3]>0:                     # the rear tip nears the riser in front of it: its load goes over to the wheels bit by bit, not at once
+-                fR*=clamp((X[i-1]-mem[19]+mem[15]-x-TR-rl-.06*max(v,0.)-trx)/max(fd,.002)+.15,0.,1.)
++                fR*=clamp((X[i-1]-mem[19]+mem[15]-x-TR-rl-lead-trx)/max(fd,.002)+.15,0.,1.)
+             up=kp*(pr-phi)-kd*om
+             T=FRIC*clamp(vr/.03,-1.,1.)+kv*(vr-v)+f*cg*R*M*G*math.sin(a)+kT*up
+@@ -361,7 +536,11 @@
+             mem[10]=mem[10]+dt if mem[12]==0 and a<.62*a0 and abs(v)<.12 and mem[3]>0 and X[max(i-1,0)]-mem[19]+mem[15]-x-TR-trx<.06 else 0.
+             if mem[10]>.12: mem[3]=0                               # it stands still past the steep part: the rear tip is caught at the riser in front of it
++            if i==n and mem[3]==2 and mem[12]==0:mem[109]=1.
+             if i>1 and mem[3]==0 and mem[12]==0 and STALL>0.:          # too slow for the rest of the height: v = 1.72 a carries it over the top, the wheels' torque alone the last 5 degrees. Then back at once, while the rear arm still has time to come down
+-                mem[27]=mem[27]+dt if v<STALL*1.72*(a-.10) else 0.
+-            if VGO>0. and i>1 and mem[3]>0 and mem[12]==0 and mem[91]==0. and X[i-1]-mem[19]+mem[15]-x-TR-rl-.06*max(v,0.)-trx<.03:      # the last moment both arms still stand: is it fast enough to get over the top without the rear one?
++                # The last transfer tests the speed available to coast
++                # around the edge. Project onto its tangent, as in _crest.
++                speed=v*math.cos(a)+s[5]*math.sin(a) if i==n else v
++                mem[27]=mem[27]+dt if speed<STALL*1.72*(a-.10) else 0.
++            if VGO>0. and i>1 and mem[3]>0 and mem[12]==0 and mem[91]==0. and X[i-1]-mem[19]+mem[15]-x-TR-rl-lead-trx<.03:      # the last moment both arms still stand: is it fast enough to get over the top without the rear one?
+                 mem[91]=max(v,.001)/(1.72*max(a,.05))              # 1: the speed that lifts it over the top by itself, without the wheels
+                 if mem[91]<VGO: mem[12]=1; mem[91]=0.; mem[5]=mem[26]=mem[27]=mem[28]=0.; mem[9]+=1; mem[18]+=1      # no: back down on both arms
+@@ -370,5 +549,8 @@
+                 ex,ez=X[i-1]-mem[19]+mem[15]-x,H[i-1]-z       # nosing i-1 from the axle, as measured one step ago
+                 bx,bz=-PX*math.cos(phi),-PX*math.sin(phi); c_=((ex-bx)*(trz-bz)-(ez-bz)*(trx-bx))/L      # distance of the nosing from the arm's middle line
+-                if (c_>-.021-.04*clamp(v-.4,0.,.3) and trx<ex<bx) or (trz-TR<ez and trx>ex-TR-rl-.06*max(v,0.)): mem[3]=0
++                if (c_>-.021-.04*clamp(v-.4,0.,.3) and trx<ex<bx) or (trz-TR<ez and trx>ex-TR-rl-lead): mem[3]=0
++                # Use this extra release check only below the shortest
++                # surveyed span, including two 5 mm offsets and scale error.
++                elif X[i]-mem[15]-X[i-1]+mem[19]<.310*.97 and _link_release(ex,ez,H[i-1]-H[i-2],E[12],phi,om,aR,dR,v,s[5],lift): mem[3]=0
+             if mem[2]==0 and mem[3]==0: T+=clamp(kwp*(pr-phi)-kwd*om,-wmax,wmax)     # no arm stands: the wheels hold the pitch
+             clear=1.; wm=99.
+@@ -390,5 +572,17 @@
+                 pp=clamp(60.*(phi-PP)+12.*om,0.,50.) if phi>PP else 0.       # about to turn over backwards: the rear arm comes down as a prop, no more drive
+                 if pp>0: tR=gR+pp; T=min(T,0.)-.5*pp
+-            if (a<ae and (mem[12]==0 or x>X[i]+.08)) or (a<.12 and mem[5]>1.5 and mem[12]==0):
++            if i==n and mem[2]==2. and mem[3]==2. and mem[12]==0.:
++                T,tF,tR=_profile(s,P,mem,a,a0,phi,om,gp,gF,gR,aF,aR,tfx,trx,lF,lR,T,tF,tR,dt)
++            else:
++                mem[77]=mem[78]=0.
++            # The normal crossing angle places the axle past the crown.
++            # On the last step a timer alone cannot establish that the axle
++            # can still coast over it. Require a positive forward speed
++            # above the gravity-only estimate plus the raw speed noise sigma.
++            timeout=a<.12 and mem[5]>1.5 and mem[12]==0
++            if timeout and i==n:
++                rise=RE*(1.-math.cos(max(a,0.)))
++                timeout=mem[76]>math.sqrt(2.*G*rise)+.03
++            if (a<ae and (mem[12]==0 or x>X[i]+.08)) or timeout:
+                 if i<n and HOLD>0. and mem[2]>0: mem[30]=1e-6; mem[29]=phi; mem[10]=mem[94]=0.
+                 mem[82]=mem[83]=mem[86]=mem[87]=mem[89]=mem[71]=0.; mem[88]=v; mem[31]=0.; mem[1]=i+1; mem[0]=0; mem[2]=mem[3]=0; mem[4]=mem[5]=0.; mem[20]=mem[19]; mem[19]=mem[15]; mem[15]=0.; mem[13]=mem[22]=mem[27]=mem[91]=0.; mem[9]=0      # over it
+@@ -400,4 +594,24 @@
+                 if a>.985*a0 and (z<zc_+.008 or mem[29]>.3):          # back in the notch: down there, not only above it
+                     mem[0]=mem[4]=mem[5]=mem[12]=mem[29]=mem[91]=0.; mem[3]=mem[2]=2; mem[25]=1e-6      # both tips stay on the ground until the robot is at rest: the front one cannot roll back
++    if i==n and mem[1]==n and mem[0]==1. and mem[12]==0. and phi<=PP:
++        if mem[3]==2.:
++            mem[109]=1.
++        elif mem[109]>0.:
++            vx=v+PX*math.sin(phi)*om-L*math.sin(aR)*(dR+om)
++            if vx>.06:
++                tR=min(tR,-60.0);mem[109]-=dt/.06
++            else:
++                mem[109]=0.
++    else:mem[109]=0.
++    # Apply only *after* the unmodified controller decides to release.
++    # mem[110] holds one remaining sample. Clear it also on retreat,
++    # crossing, contact recovery or a pitch high enough to need a prop.
++    brake=mem[110]
++    mem[110]=0.
++    if 1<i<=n and mem[1]==i and mem[0]==1. and mem[3]==0. and mem[12]==0. and phi<=PP:
++        if planted:
++            brake=_link_brake(X[i-1]-mem[19]-s[0],H[i-1]-z,H[i-1]-H[i-2],mem[108],phi,om,aR,dR,v,s[5],dt,X[i]-X[1],i,s[18],-tR)
++            mem[110]=brake
++        if brake>0.: tR=min(tR,-brake)
+     mem[14]=a; mem[85]=T
+     wheels(s,T,a if mem[0]==1 and (mem[12]==0 or a<.93*a0_) else 0.,pmax,tau); ends(s,tF,tR,tau)
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -94,4 +94,398 @@
+@SPACE@
+ NB=4*NK+len(GB)                                               # length of this controller's table
++@njit(cache=True)
++def _retreat_tip(s,mem,tau):
++    # During retreat a front joint near its lower stop can look planted
++    # while the nose is falling. A descending tip cannot support the load.
++    if mem[12]<=0. or mem[0]!=1. or mem[2]<=0. or s[12]<QMAX-.25:
++        return
++    aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++    J=L*math.cos(aF)
++    if J>.08 and vF<-.12:
++        # Invert vF = vz + PX*cos(phi)*om + J*(om-dF) for -0.8 m/s.
++        # Limit the request to a gravity-compensated velocity servo until
++        # contact arrests descent. Keep any stronger upward braking.
++        phi,om,dF=s[6],s[7],s[14]
++        want=om+(s[5]+PX*math.cos(phi)*om+.8)/J
++        tau[2]=min(tau[2],clamp(gF+8.*(want-dF),-50.,40.))
++
++@njit(cache=True)
++def _reach(s,mem,H,n,dt,tau):
++    # During ascent the planted front roller loses reach when pitch outpaces translation.
++    # Measure change from planting to cancel the absolute position error of the next edge.
++    # Memory 73..75 holds initial reach, initial pitch and filtered reach rate.
++    i=int(mem[1])
++    if i<2 or i>=n or mem[0]!=1. or mem[12]>0. or mem[2]!=2. or mem[3]!=2.:
++        mem[73]=0.
++        return
++    x,z,phi,om=s[0]+mem[15],s[2]+mem[16],s[6],s[7]
++    h=z+PX*math.sin(phi)-H[i+1]-TR
++    arm=math.sqrt(max(L*L-h*h,0.))
++    reach=x+PX*math.cos(phi)+arm
++    if mem[73]==0.:
++        mem[73]=reach
++        mem[74]=phi
++        mem[75]=0.
++        return
++    rate=s[3]-PX*math.sin(phi)*om-h*(s[5]+PX*math.cos(phi)*om)/max(arm,.08)
++    mem[75]+=min(dt/.02,1.)*(rate-mem[75])
++    loss=mem[73]-reach
++    d=loss-.020-.060*min(mem[75],0.)
++    if mem[74]>.15 or loss<.005 or d<=0.:
++        return
++    # Shift demanded vertical force from the front support to the rear, reducing nose-up moment.
++    shift=min(4000.*d,50.)
++    lf=max(L*math.cos(STOW-s[12]+phi),.08)
++    lr=max(L*math.cos(STOW-s[13]-phi),.08)
++    tau[2]=clamp(tau[2]-shift*lf,-120.,120.)
++    tau[3]=clamp(tau[3]+shift*lr,-120.,120.)
++
++@njit(cache=True)
++def _landing(s,mem,tau,X,H,n):
++    # Until the first settled notch the pitch datum is unavailable.
++    # The raised tip can still land on the second tread if the nose drops.
++    if n<2 or mem[1]!=1. or mem[0]!=0. or mem[2]!=0.:
++        return
++    # First edge fixed, next tread at 320 +/- 5 mm with up to 3% scale error.
++    if X[2]-X[1] <= .325*1.03:
++        return
++    # Compare both the mapped elevation and the relative height from
++    # the rolling plane against the survey, using the same 5 mm allowance.
++    low=H[2]<2.*.1286-.005
++    rise=H[2]-(s[2]+mem[16]-(R-SINK))
++    if not low and rise>=2.*.1286-.005:
++        return
++    k=2
++    aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++    J=L*math.cos(aF)
++    gap=s[2]+mem[16]+tz-TR-H[k]
++    room=s[0]+mem[15]+tx-X[k]
++    if J>.1 and -.05<gap<0.045 and room>-0.1 and s[7]<0.0 and vF<-0.2:
++        # Solve vF=vz+PX*cos(phi)*om+J*(om-dF) for the joint rate
++        # giving the requested descent. Keep any stronger upward command.
++        cmd=gF+16.0*(vF+0.2)/J
++        tau[2]=min(tau[2],max(cmd,-40.))
++
++@njit(cache=True)
++def _touchdown(s,mem,n,tau,dt):
++    i=int(mem[1])
++    if i>n:
++        # On the landing both rollers and the wheels share a plane.
++        # Slow down within one roller radius, independent of mapped height.
++        aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++        J=L*math.cos(aR)
++        gap=R-SINK+rz-TR
++        if mem[3]==1. and J>.1 and -.025<gap<TR:
++            tau[3]=min(tau[3],max(gR+16.*(vR+.2)/J,-40.))
++        J=L*math.cos(aF)
++        gap=R-SINK+tz-TR
++        if mem[3]==0. and J>.1 and -.025<gap<TR:
++            tau[2]=min(tau[2],max(gF+16.*(vF+.2)/J,-40.))
++    elif 1<i<=n and mem[0]==0. and mem[30]>0. and mem[10]>0.:
++        # A low mapped height can latch support in free air. After the
++        # initial hold, require speed consistent with the support latch
++        # before removing the descent limit during a falling pivot.
++        if PX*math.cos(s[6])*s[7]<-.12:
++            aF,tx,tz,vF,gF,_,_,_,_,_=arms(s)
++            J=L*math.cos(aF)
++            # A support command can drive the roller through the speed
++            # limit in one sample, before delayed feedback can oppose it.
++            vfree=vF-J*max(tau[2]-gF,0.)*dt/.14
++            if J>.1 and vfree<-.2 and (mem[30]<HOLD-.008 or vF<-.12):
++                tau[2]=min(tau[2],max(gF+16.*(vF+.2)/J,-40.))
++
++@njit(cache=True)
++def _unload(s,mem,n,tau,dt,previous,idx,planted):
++    # Reversing the rear torque can remove normal load while the tyre
++    # is still compressing. Split a large reversal over two samples.
++    if not (planted and 1<idx<n and mem[1]==idx and mem[0]==1. and mem[3]==0.):
++        return
++    if mem[12]!=0. or mem[110]!=0. or previous<=0. or tau[3]>=0. or s[15]+s[7]<=0.:
++        return
++    J=L*math.cos(STOW-s[13]-s[6])
++    # Free response of the reflected arm inertia in a single interval.
++    if J>.1 and .5*J*(previous-tau[3])*dt*dt/.14>.00015:
++        tau[3]=.5*(previous+tau[3])
++
++@njit(cache=True)
++def _limit_joint(s,P,mem,n,tau):
++    # After rear release the wheels can accelerate pitch faster than contact is feasible.
++    # Limit positive front motor demand with an overdamped impedance at the upper stop.
++    offset,stiff,damp,when=(0.015, 950.0, 18.0, 0.0)
++    if stiff<=0. or mem[1]<n or mem[1]==n and mem[0]==0.:
++        return
++    if when==1. and mem[3]==2. and mem[1]==n:
++        return
++    q=s[12]
++    if q<QMAX-.45:return
++    g=-G*ARM_G*math.cos(STOW-q+s[6])
++    room=QMAX-offset-q
++    cap=g+stiff*room-damp*s[14]
++    tau[2]=min(tau[2],max(cap,-80.))
++
++@njit(cache=True)
++def _nose(s,mem,tau,X,H,n):
++    if mem[0]!=0. or mem[3]!=2. or mem[1]<3. or mem[1]>n:
++        return
++    if mem[25]<=0. and mem[17]<=0.:
++        return
++    k=int(mem[1])-2
++    aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++    # From the center of the rounded edge to the center of the rear roller.
++    dx=s[0]+mem[15]+rx-(X[k]-mem[20]+RN)
++    dz=s[2]+mem[16]+rz-(H[k]-RN)
++    if dx>=-RN or dz<=0. or dz>=TR+RN:
++        return
++    dist=math.hypot(dx,dz)
++    if dist>TR+RN+.02:
++        return
++    nx,nz=dx/dist,dz/dist
++    vx=s[3]+PX*math.sin(s[6])*s[7]-L*math.sin(aR)*(s[15]+s[7])
++    vn=nx*vx+nz*vR
++    J=L*(nx*math.sin(aR)+nz*math.cos(aR))
++    # For motion toward the edge vn decreases by J for each rad/s
++    # of rear joint rate. Cap the requested closing speed at 0.20 m/s.
++    if J>.1 and vn<-.20:
++        tau[3]=min(tau[3],max(gR+8.*(vn+.20)/J,-20.))
++
++@njit(cache=True)
++def _flat(s,mem,tau,X,H,n):
++    i=int(mem[1])
++    if i<2 or i>=n or mem[0]!=0. or mem[2]>=2. or mem[3]>=2. or mem[30]>0.:
++        return
++    k=i+1
++    # Project both survey errors onto the same vertical gap. The
++    # original 10 mm low rise and 5 mm high axle add in that gap.
++    rise=H[k]-(s[2]+mem[16]-(R-SINK))
++    if rise>=2.*.1286-(.010+.005):
++        return
++    aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++    J=L*math.cos(aF)
++    # Reference the target flat to the main wheels over two nominal rises.
++    gap=R-SINK+tz-TR-2.*.1286
++    room=s[0]+mem[15]+tx-X[k]
++    # The pitch rate alone can drive the roller into the next flat.
++    if J>.1 and -.025<gap<.025 and room>-.05 and PX*math.cos(s[6])*s[7]<-.2 and vF<-.2:
++        tau[2]=min(tau[2],max(gF+16.*(vF+.2)/J,-40.))
++
++@njit(cache=True)
++def _recover_front(s,mem,n,tau,dt):
++    # The final tread was measured by the planted front roller before
++    # launch. A failed transfer can leave it fully retracted on descent.
++    if not (mem[1]==n and mem[0]==1. and mem[12]>0. and mem[79]!=0.):
++        return
++    phi=s[6]
++    om=s[7]
++    a=STOW-s[12]+phi
++    J=L*math.cos(a)
++    if J<.08:
++        return
++    if mem[2]==2.:
++        # Keep the touchdown load transfer below the full actuator step.
++        tau[2]=min(tau[2],50.)
++        return
++    gap=s[2]+PX*math.sin(phi)+L*math.sin(a)-mem[79]
++    speed=s[5]+PX*math.cos(phi)*om+J*(om-s[14])
++    # Require arrested downward motion near the tread, away from the stop.
++    if mem[5]<=dt+.0001:
++        mem[80]=0.
++    if abs(gap)<.008 and abs(speed)<.08 and s[12]<QMAX-.015:
++        mem[80]+=dt
++    else:
++        mem[80]=0.
++    if mem[80]>=.012:
++        mem[2]=2.
++        mem[80]=0.
++        tau[2]=min(tau[2],50.)
++        return
++    # Forecast the remaining closure during one velocity servo response.
++    room=max(gap-.005+.015*min(speed,0.),0.)
++    down=min(2.4,math.sqrt(.17**2+2.*12.*room))
++    target=om+(s[5]+PX*math.cos(phi)*om+down)/J
++    tau[2]=clamp(-G*ARM_G*math.cos(a)+12.*(target-s[14]),-55.,35.)
++
++@njit(cache=True)
++def _crest(s,mem,n,X,H,dt,tau):
++    # Reclassify the final transition using measured geometry. m2=1 seeks,
++    # m2=2 is presumed planted, m2=0 retracts once wheel authority is available.
++    # Once retracted, the front roller needs its old measured height
++    # and touchdown dwell throughout retreat. A seeking roller already
++    # has the normal two-arm return.
++    if mem[1]==n and mem[0]==1. and mem[12]>0. and mem[67]>0.:
++        return
++    if mem[1]!=n or mem[0]!=1. or mem[12]>0.:
++        mem[65]=mem[66]=mem[67]=mem[79]=mem[80]=0.
++        return
++    x=s[0]+mem[15];z=s[2]+mem[16];a=max(mem[14],0.)
++    phi=s[6];om=s[7]
++    ca=math.cos(a);sa=math.sin(a);v=s[3]*ca+s[5]*sa
++    normal=s[5]*ca-s[3]*sa
++    gw=math.hypot(min(0.,x-X[n]-RN),z-H[n]+RN)-RE
++    skew=.09*abs(math.sin(s[8])*ca+math.sin(s[10])*sa)
++    slip=0.
++    for j in range(2):
++        speed=(R-SINK)*(s[16+j]-om)-v+(.09 if j==0 else -.09)*s[11]
++        slip=max(slip,abs(speed))
++    mem[65]+=dt/(.012+dt)*(v-mem[65])
++    # _reach owns 75 only on intermediate crossings. It clears 73 on
++    # the last crossing and initializes 75 on its next intermediate entry.
++    if mem[79]==0.:mem[75]=0.
++    mem[75]+=dt/(.012+dt)*(slip-mem[75])
++    if mem[3]==2.:
++        if mem[79]==0.:mem[79]=s[2]+PX*math.sin(phi)+L*math.sin(STOW-s[12]+phi)
++        mem[66]=mem[67]=mem[80]=0.
++        return
++    # Until a confirmed transfer, the front servo seeks contact subject to its hard reach.
++    g=s[2]+PX*math.sin(phi)+L*math.sin(STOW-s[12]+phi)-mem[79]
++    jf=max(L*math.cos(STOW-s[12]+phi),.08)
++    vf=s[5]+PX*math.cos(phi)*om+jf*(om-s[14])
++    if mem[2]==2. and (g>.003 or vf>.10 or s[12]>QMAX-.03):
++        mem[2]=1.
++    if mem[2]==1.:
++        if g<.002 and abs(vf)<.07 and s[12]<QMAX-.04:
++            mem[80]+=dt
++            if mem[80]>=.012:mem[2]=2.;mem[80]=0.
++        else:mem[80]=0.
++        cmd=-G*ARM_G*math.cos(STOW-s[12]+phi)+10.*(vf+.16)/jf
++        tau[2]=min(tau[2],max(cmd,-40.))
++    if mem[67]==0.:
++        # Residual kinetic energy on the circle must clear the crest against gravity.
++        vmin=math.sqrt(max(0.,2*G*RE*(1-ca)))
++        grounded=abs(gw)+skew<.009 and abs(normal)<.18
++        steering=mem[75]<.13 and slip<.20 and abs(s[11])<.45 and abs(s[10]+s[1])<.17 and max(abs(tau[0]),abs(tau[1]))<55.
++        stable=phi+.07*max(om,0.)<1.20 and abs(s[8])<.06 and abs(s[9])<.6
++        if grounded and steering and stable and mem[65]>vmin+.025:
++            mem[66]+=dt
++            if mem[66]>=.012:
++                # Stop the retraction over its projected braking angle.
++                stop=s[12]-min(s[14],0.)**2/(2.*80.)
++                mem[67]=min(s[12],max(STOW+.08,stop))
++                mem[2]=0.
++        else:mem[66]=0.
++    if mem[67]>0.:
++        mem[2]=0.
++        # Once the tip is raised, do not extend it again to follow pitch.
++        mem[67]=min(mem[67],max(mem[67]-dt*.4,STOW+phi+.23))
++        gF=-G*ARM_G*math.cos(STOW-s[12]+phi)
++        tau[2]=clamp(gF+100*(mem[67]-s[12])-6.*s[14],-12.,12.)
++
++@njit(cache=True)
++def _share_pitch_brake(s,mem,n,X,H,tau):
++    # During the last transfer, braking the wheels to arrest pitch
++    # can consume the last joule needed to coast over the top.
++    if mem[1]!=n or mem[0]!=1. or mem[12]>0. or mem[3]!=0.:return
++    phi=s[6]
++    om=s[7]
++    a=mem[14]
++    th=STOW-s[13]-phi
++    cs,sn=math.cos(th),math.sin(th)
++    x=s[0]-X[n-1]+mem[19]-PX*math.cos(phi)
++    z=s[2]+mem[16]-H[n-1]-PX*math.sin(phi)
++    vx=s[3]+PX*math.sin(phi)*om
++    vz=s[5]-PX*math.cos(phi)*om
++    u=mem[65]
++    drive=tau[0]+tau[1]
++    if .04<a<.4 and phi<PP and om>0. and drive<0. and .5*(u*u-.2*.2)<G*RE*(1.-math.cos(a)):
++        # Transfer some pitch braking to the retracting rear actuator.
++        # Reserve one rise error beyond the normal clearance envelope.
++        lever=x*cs-z*sn
++        if lever>=.08:
++            gap=x*sn+z*cs-CLR
++            c=max(0.,-((vx*sn+vz*cs)-(s[15]+om)*lever))
++            room=gap-.012*c-c*c/(2.*80.*lever)
++            gain=clamp((room-SR)/.012,0.,1.)
++            slip=(R-SINK)*(.5*(s[16]+s[17])-om)-u
++            gain*=clamp((.20-slip)/.12,0.,1.)
++            add=min(20.,-drive)*gain
++            tau[3]+=add
++            tau[0]+=add
++            tau[1]+=add
++        # The retracted front arm can carry the residual braking torque.
++        # Apply (+d/2,+d/2,-d,0) to conserve the direct pitch moment.
++        # Keep the front servo's torque limit and projected stow margin.
++        if mem[67]>0. and tau[0]+tau[1]<0.:
++            slip=(R-SINK)*(.5*(s[16]+s[17])-om)-u
++            ret=max(0.,-s[14])
++            stop=s[12]-ret**2/160.
++            room=s[12]-STOW-.08-.012*ret-ret**2/160.
++            brake=min(20.,-tau[0]-tau[1])*clamp((.20-slip)/.12,0.,1.)
++            d=min(12.+tau[2],brake)*clamp(room/.06,0.,1.)
++            if d>0.:
++                tau[2]-=d
++                tau[0]+=.5*d
++                tau[1]+=.5*d
++                mem[67]=min(mem[67],max(STOW+.08,stop))
++    if phi<.85:return
++    # At high pitch the native prop command can push the link back
++    # through the previous edge. Stop in the projected normal gap.
++    x-=RN
++    z+=RN
++    lever=x*cs-z*sn
++    if lever<.08 or lever>L:return
++    gap=x*sn+z*cs-RN-.014
++    c=-((vx*sn+vz*cs)-(s[15]+om)*lever)
++    room=gap-.012*max(0.,c)-.014
++    vmax=math.sqrt(max(0.,2.*80.*lever*room)) if room>0. else max(20.*room,-.4)
++    cap=-G*ARM_G*cs+10.*(vmax-c)/lever
++    tau[3]=min(tau[3],max(cap,-45.))
++
++@njit(cache=True)
++def _post(s,mem,n,tau):
++    if not(mem[1]==n and mem[0]==1. and mem[3]==0. and mem[12]==0.):
++        return
++    phi=s[6];om=s[7];a=mem[14]
++    if phi>1.17 or a<.04:return
++    ca=math.cos(a);sa=math.sin(a);u=s[3]*ca+s[5]*sa
++    slip=(R-SINK)*(.5*(s[16]+s[17])-om)-u
++    # Charge the translational mode first, as long as a controlled
++    # pitch brake remains possible. Require engagement of the tyre.
++    rolling=clamp((.5-slip)/.15,0.,1.)
++    deficit=40.*(G*RE*(1.-ca)+.5*(.4*.4-u*u))
++    requested=55.*clamp(deficit/3.,0.,1.)
++    cmd=requested*rolling-65.*max(0.,slip-.04)
++    # retain enough room to arrest pitch against the drive by gravity
++    # plus a reverse wheel command.
++    pstop=phi+.018*max(0.,om)+max(0.,om)**2/(2.*40.)
++    cap=clamp(10.+800.*(1.13-pstop),-48.,65.)
++    cmd=max(-60.,min(cmd,cap))
++    fx=clamp((a-.08)/.08,0.,1.)
++    main=tau[0]+tau[1]
++    add=.5*(cmd-main)*fx
++    for j in range(2):
++        tau[j]=clamp(tau[j]+add,-120.,120.)
++    if a>.08:
++        g=-G*ARM_G*math.cos(STOW-s[12]+phi)
++        # Accelerate the arm upward to absorb angular displacement while
++        # the wheel motors still need positive torque, braking before stow.
++        room=max(0.,s[12]-STOW-.08)
++        retract=-min(9., math.sqrt(2.*80.*room))
++        tau[2]=clamp(g+4.*(retract-s[14]),-25.,25.)
++
++@njit(cache=True)
++def _cushion(s,mem,n,X,H,M,tau):
++    # A retreat after front retraction can suspend the axle above both
++    # the edge and the lower flat. Once both tips have settled, damp
++    # downward axle speed through their normal reactions.
++    if mem[1]!=n or mem[0]!=1. or mem[12]<=0. or mem[67]<=0.:return
++    if mem[2]!=2. or mem[3]!=2. or s[5]>=-.20:return
++    dx=s[0]+mem[15]-X[n]-RN
++    dz=s[2]+mem[16]-H[n]+RN
++    if math.hypot(dx,dz)-RE<=.004:return
++    phi=s[6]
++    jf=L*math.cos(STOW-s[12]+phi)
++    jr=L*math.cos(STOW-s[13]-phi)
++    if min(jf,jr)<.10:return
++    pivot=PX*math.cos(phi)
++    # Balance the incremental vertical forces about the axle.
++    lf=jf+pivot
++    lr=jr+pivot
++    demand=M*min(4.,20.*(-s[5]-.20))
++    tf=demand*lr/(lf+lr)*jf
++    tr=demand*lf/(lf+lr)*jr
++    if min(tf,tr)<=0.:return
++    frac=clamp(min((50.-tau[2])/tf,(80.-tau[3])/tr),0.,1.)
++    tau[2]+=frac*tf
++    tau[3]+=frac*tr
++
+ @njit(cache=False)
+ def control_climb(s,P,mem,X,H,n,M,dt,tau):
+@@ -99,5 +493,56 @@
+     memory: 0-31 as in ctl.py, 32 on the way back down, 33-64 the memory of the way down"""
+     if mem[32]==0.:
+-        control(s,P,mem,X,H,n,M,dt,tau)
++        first_rest = mem[1]==1. and mem[0]==0.
++        if mem[72]!=0.:
++            s=s.copy()
++            s[6]-=mem[72]
++        previous=tau[3]
++        idx=mem[1]
++        planted=mem[0]==1. and mem[3]==2.
++        params=P
++        control(s,params,mem,X,H,n,M,dt,tau)
++        if first_rest and mem[0]==1. and mem[3]==2.:
++            # At the first settled notch the rear roller and main wheels
++            # share the approach plane. Linearize the relative height
++            # constraint to estimate the pitch offset in radians.
++            phi=s[6]
++            aR=STOW-s[13]-phi
++            gap=R-SINK-PX*math.sin(phi)+L*math.sin(aR)-TR
++            arm=PX*math.cos(phi)+L*math.cos(aR)
++            if arm>.2 and abs(gap)<.02:
++                mem[72]=clamp(mem[72]-gap/arm,-.02,.02)
++        _reach(s,mem,H,n,dt,tau)
++        _retreat_tip(s,mem,tau)
++        if mem[3]==2. or mem[1]!=n or mem[0]!=1. or mem[12]>0.:
++            mem[111]=mem[112]=0.
++            mem[113]=tau[2]
++        _post(s,mem,n,tau)
++        if mem[3]==0. and mem[1]==n and mem[0]==1. and mem[12]==0.:
++            if mem[111]==0.:
++                ca,sa=math.cos(mem[14]),math.sin(mem[14])
++                slip=(R-SINK)*(.5*(s[16]+s[17])-s[7])-(s[3]*ca+s[5]*sa)
++                mem[112]=clamp((slip-0.18)/.10,0.,1.)
++            # Keep residual normal support briefly when tread speed indicates loss
++            # of traction. Stop the extension before the front hard stop.
++            if 0.046>0. and mem[111]<0.046 and mem[67]==0.:
++                jF=max(L*math.cos(STOW-s[12]+s[6]),.08)
++                vf=s[5]+PX*math.cos(s[6])*s[7]+jF*(s[7]-s[14])
++                limit=math.sqrt(max(0.,2*90.*(QMAX-.017-s[12]-.009*max(s[14],0.))))
++                g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
++                force=g+60.0*jF+5.*clamp(vf/jF,-1.2,1.2)
++                weight=mem[112]*clamp((0.046-mem[111])/.012,0.,1.)
++                brake=g+12.*(limit-s[14])
++                tau[2]+=weight*max(0.,min(force,brake,35.)-tau[2])
++            mem[111]+=dt
++        _recover_front(s,mem,n,tau,dt)
++        _limit_joint(s,P,mem,n,tau)
++        _touchdown(s,mem,n,tau,dt)
++        _unload(s,mem,n,tau,dt,previous,idx,planted)
++        _landing(s,mem,tau,X,H,n)
++        _crest(s,mem,n,X,H,dt,tau)
++        _flat(s,mem,tau,X,H,n)
++        _nose(s,mem,tau,X,H,n)
++        if 1.0>0.:_share_pitch_brake(s,mem,n,X,H,tau)
++        _cushion(s,mem,n,X,H,M,tau)
+         if mem[0]==1 and mem[12]>0 and mem[14]<BACKA:         # the climber has just given this step up; low over the notch it settles back by its own rules
+             mem[32]=1.; mem[33:65]=0.; mem[33]=1.; mem[34]=mem[1]; mem[33+17]=1.; mem[33+29]=s[6]
+--- a/fast.py
++++ b/fast.py
+@@ -33,6 +33,12 @@
+     "views into MjData that stay valid: number of contacts and the fields of the first 200"
+     want=np.array([d.ncon,d.ne,d.nf,d.nl,d.nefc],np.int32); a=np.ndarray((50000,),np.int32,(ctypes.c_char*200000).from_address(d._address)); k=[i for i in range(len(a)-5) if (a[i:i+5]==want).all()]
+-    if len(k)>1:                                                      # the same five numbers stand somewhere else too: which place follows another state?
+-        q=d.qpos.copy(); d.qpos[2]+=1.; mujoco.mj_forward(m,d); w2=np.array([d.ncon,d.ne,d.nf,d.nl,d.nefc],np.int32); k=[i for i in k if (a[i:i+5]==w2).all()]; d.qpos[:]=q; mujoco.mj_forward(m,d)
++    if len(k)>1:
++        # Distinguish aliases from the unique live counter, with no simulation step.
++        actual=d.ncon
++        try:
++            d.ncon=0
++            k=[i for i in k if a[i]==0]
++        finally:
++            d.ncon=actual
+     assert d.ncon>2 and len(k)==1,('ncon not found',k,want); nc=a[k[0]:k[0]+1]; c=d.contact
+     f=lambda x: np.ndarray((200,)+x.shape[1:],x.dtype,(ctypes.c_char*(x.strides[0]*200)).from_address(x.__array_interface__['data'][0]),0,x.strides)
+--- a/roll.py
++++ b/roll.py
+@@ -67,5 +67,5 @@
+     # after it 0, 4 mm. Before the first step (its table and dbg/see2.py): riser 1 -4, 16 mm, riser 2 24 mm; heights 13, their difference 5 mm. BIAS=0: the mean is taken out in the map.
+     # The robot's own place comes from the wheels, whose speed is wrong by nb[2]. What it feels at rest it keeps (ctl.look, felt). nb[13]: from this step on the camera shows nothing
+-    view=nb[10]>0. and way==0; est=np.zeros(14); nan=np.nan; mem=np.zeros(110); x00=qpos[0]; kx_=1.+nb[2] if view else 1.; ger=nb[10]; bi_=nb[14]; tv_=0.; own=np.zeros(12); jx_=ox_=xj_=0.; tj_=-1.; th_=hs_=-1.; tg_=xh_=hq_=0.
++    view=nb[10]>0. and way==0; est=np.zeros(14); nan=np.nan; mem=np.zeros(114); x00=qpos[0]; kx_=1.+nb[2] if view else 1.; ger=nb[10]; bi_=nb[14]; tv_=0.; own=np.zeros(12); jx_=ox_=xj_=0.; tj_=-1.; th_=hs_=-1.; tg_=xh_=hq_=0.
+     if view:
+         Xk=Xk.copy(); Hk=Hk.copy(); a=(np.random.normal()*.012-.004*bi_)*ger; b=np.random.normal()*.013*ger; c=(x00+(Xr[1]-x00)*kx_); d=(Xr[min(2,n)]-Xr[1])*kx_
+@@ -195,4 +195,11 @@
+                 for h in range(2):
+                     c_=2*j+h; q=6+3*c_; dp=max(-sens[20+c_],0.); F_=math.sqrt(sens[q]**2+sens[q+1]**2+sens[q+2]**2); t_=k*dt+sub*dt/ns
++                    if sub==0 and j==0 and nr<rec.shape[0]:
++                        rec[nr,44+h]=F_
++                        rec[nr,46+h]=dp
++                        rec[nr,48]=mem[32]
++                        rec[nr,49]=phi
++                        rec[nr,50]=qpos[0]
++                        rec[nr,51]=qpos[2]
+                     if dp<=0.: air[c_]+=dt/ns; dpo[c_]=0.; continue
+                     if air[c_]>0. and t_>.3:
+@@ -243,5 +250,5 @@
+             out[31]=min(out[31],gap(qpos[0]+C.PX*cph+fr*C.L*math.cos(aF),qpos[2]+C.PX*sph+fr*C.L*math.sin(aF),Xr,Hr,n,down)-.014,gap(qpos[0]-C.PX*cph-fr*C.L*math.cos(aR),qpos[2]-C.PX*sph+fr*C.L*math.sin(aR),Xr,Hr,n,down)-.014)
+         out[2]=max(out[2],phi); out[3]=min(out[3],phi); out[4]=max(out[4],abs(lean)); out[14]=max(out[14],abs(yaw))
+-        if rec.shape[0]>0 and k%5==0 and nr<rec.shape[0]:
++        if rec.shape[0]>0 and k%1==0 and nr<rec.shape[0]:
+             rec[nr,:19]=s; rec[nr,19:23]=u; rec[nr,23:38]=mem[:15]; rec[nr,38]=d; rec[nr,39]=e; rec[nr,40]=b; rec[nr,41]=math.hypot(ff[0,0],ff[0,1]); rec[nr,42]=math.hypot(ff[1,0],ff[1,1]); rec[nr,43]=max(fm[0],fm[1]); nr+=1
+         i=int(mem[1])
+@@ -283,4 +290,5 @@
+@SPACE@
+ class Flight(Sim):
++    legacy=False
+     isdown=False
+     def __init__(s,rise,tread,n=6,jitter=0.,seed=0,dt=.002):
+@@ -288,15 +296,26 @@
+         s.X=np.array([0.]+[1+i*tread for i in range(n)]); s.H=np.array([i*rise for i in range(n+1)]); s.Xr,s.Hr=truth(rise,tread,n,jitter,seed,down=False)
+         s.jit=(jitter,seed)
+-        import mujoco as mj; m,d=s.m,s.d; s.ptr=(m._address,d._address); s.sens=d.sensordata; s.know()
++        import mujoco as mj; m,d=s.m,s.d; s.qbase=m.body_iquat.copy(); s.ptr=(m._address,d._address); s.sens=d.sensordata; s.know()
+         mj.mj_resetData(m,d); WD.place(s.r,s.h,.5,0,0); s.q0=d.qpos.copy()
+     def set(s,mass=35.3,zc=.024,xc=0.,mu=.8,x=.6,y=0.,yaw=0.,load=0.):
+         "mass: with its load; load: kg in the belly drawers, 140 mm below the axle; zc, xc: centre of mass of the empty robot below and before the axle"
+         m,d,r=s.m,s.d,s.r; k=(mass-load)/s.mass0
+-        m.body_mass[:]=s.base[0]*k; m.body_inertia[:]=s.base[1]*k; m.body_ipos[:]=s.base[2]
++        m.body_mass[:]=s.base[0]*k; m.body_inertia[:]=s.base[1]*k; m.body_ipos[:]=s.base[2]; m.body_iquat[:]=s.qbase
+         b=r.bid['base']; f=s.mass0/s.mb; m.body_ipos[b,2]+=(s.zc0-zc)*f; m.body_ipos[b,0]+=xc*f
+-        if MAST>0.: m.body_ipos[b,2]+=.51*.12/m.body_mass[b]; m.body_inertia[b][:2]+=.51*(.37**2-.25**2)      # the mast is up
++        if MAST>0.: m.body_ipos[b,2]+=(.51*.12 if s.legacy else 0.)/m.body_mass[b]; m.body_inertia[b][:2]+=(.51*(.37**2-.25**2) if s.legacy else 0.)      # the mast is up
+         if load>0.:
+             a,c=m.body_mass[b],m.body_ipos[b].copy(); z=np.array([0.,0.,-.14]); q=(z-c)*a/(a+load); h=a*load/(a+load)*(z-c)**2      # the load belongs to the body
+-            m.body_ipos[b]=(a*c+load*z)/(a+load); m.body_mass[b]=a+load; m.body_inertia[b]+=[h[1]+h[2],h[0]+h[2],h[0]+h[1]]
++            m.body_ipos[b]=(a*c+load*z)/(a+load); m.body_mass[b]=a+load;@SPACE@
++            if s.legacy: m.body_inertia[b]+=[h[1]+h[2],h[0]+h[2],h[0]+h[1]]
++            else:
++                # The XML's full inertia tensor is diagonal in body_iquat, not in chassis axes.
++                A=np.empty(9); mujoco.mju_quat2Mat(A,s.qbase[b]); A=A.reshape(3,3)
++                delta=z-c; reduced_mass=a*load/(a+load)
++                J=(A*m.body_inertia[b])@A.T+reduced_mass*((delta@delta)*np.eye(3)-np.outer(delta,delta))
++                moments,axes=np.linalg.eigh(J)
++                if np.linalg.det(axes)<0: axes[:,0]*=-1.
++                if moments[0]<=0. or moments[2]>moments[:2].sum(): raise ValueError('infeasible inertia')
++                m.body_inertia[b]=moments
++                mujoco.mju_mat2Quat(m.body_iquat[b],axes.ravel())
+         mujoco.mj_setConst(m,d)
+         for n in ('wheelL','wheelR'):
+@@ -328,10 +347,23 @@
+         q=mujoco.MjData(m); mujoco.mj_forward(m,q); X=q.ximat.reshape(-1,3,3)[1:]; me=p['mass']-p['load']
+         com=lambda M_,I_: (M_[1:,None]*(q.xpos[1:]+np.einsum('nij,nj->ni',q.xmat.reshape(-1,3,3)[1:],I_[1:]))).sum(0)/M_[1:].sum()-q.xpos[1]
+-        c0=com(s.base[0],s.base[2]); want=np.array([c0[0]+p['xc'],c0[1],-p['zc']])*me; want[2]+=(.51*.12 if MAST>0. else 0.)-.14*p['load']       # empty robot, mast up, cargo 140 mm below the axle in the middle
++        c0=com(s.base[0],s.base[2]); want=np.array([c0[0]+p['xc'],c0[1],-p['zc']])*me; want[2]+=((.51*.12 if s.legacy else 0.) if MAST>0. else 0.)-.14*p['load']       # empty robot, mast up, cargo 140 mm below the axle in the middle
+         c('mass (kg)',m.body_mass[1:].sum(),p['mass'],1e-6); c('centre of mass (m)',com(m.body_mass,m.body_ipos),want/p['mass'],2e-6)
+         k=me/s.base[0][1:].sum(); I=s.base[1]*k; mb=s.base[0][b]*k
+-        if MAST>0.: I[b,:2]+=.51*(.37**2-.25**2)
++        if MAST>0.: I[b,:2]+=(.51*(.37**2-.25**2) if s.legacy else 0.)
+         if p['load']>0.:
+-            r=np.array([0.,0.,-.14])-s.base[2][b]-np.array([p['xc'],0.,(s.zc0-p['zc'])])*s.mass0/s.mb-np.array([0.,0.,.51*.12/mb if MAST>0. else 0.]); I[b]+=mb*p['load']/(mb+p['load'])*(r@r-r*r)
++            r=np.array([0.,0.,-.14])-s.base[2][b]-np.array([p['xc'],0.,(s.zc0-p['zc'])])*s.mass0/s.mb-np.array([0.,0.,(.51*.12 if s.legacy else 0.)/mb if MAST>0. else 0.])
++            if s.legacy: I[b]+=mb*p['load']/(mb+p['load'])*(r@r-r*r)
++            else:
++                # Independent check: combine each constituent about the actual loaded COM.
++                axes=np.empty(9); mujoco.mju_quat2Mat(axes,s.qbase[b]); axes=axes.reshape(3,3)
++                arm=np.array([0.,0.,-.14])-m.body_ipos[b]
++                chassis=arm-r
++                K=(axes*I[b])@axes.T
++                for mass,d in ((p['load'],arm),(mb,chassis)):
++                    skew=np.cross(np.eye(3),d)
++                    K+=mass*skew.T@skew
++                B=q.xmat[b].reshape(3,3).T@q.ximat[b].reshape(3,3)
++                c('inertia in body axes (kg m2)',(B*m.body_inertia[b])@B.T,K,1.e-10)
++                I[b]=np.linalg.eigvalsh(K)
+         c('inertia of the bodies (kg m2)',m.body_inertia[1:],I[1:],1e-6)
+         q.qpos[:]=s.d.qpos; q.qpos[2]-=.006; mujoco.mj_forward(m,q); g=[s.r.gid[n] for n in ('wheelL','wheelR')]; F=[q.contact[i].friction[0] for i in range(q.ncon) if q.contact[i].geom1 in g or q.contact[i].geom2 in g]
+@@ -347,9 +379,9 @@
+         if not hasattr(s,'i0'): y=s.d.qpos; c('start x, y, heading',[y[0],y[1],2*math.atan2(y[6],y[3])],[p['x'],p['y'],p['yaw']],1e-9)
+         if E: raise RuntimeError('the model is not what was drawn. '+' | '.join(E))
+-        s.drawn=[x.copy() for x in (m.body_mass,m.body_ipos,m.body_inertia,m.geom_friction,m.geom_solref)]
++        s.drawn=[x.copy() for x in (m.body_mass,m.body_ipos,m.body_inertia,m.body_iquat,m.geom_friction,m.geom_solref)]
+     def same(s):
+         "after a climb: nothing of it has changed on the way"
+         m=s.m
+-        if not all(np.array_equal(x,y) for x,y in zip(s.drawn,(m.body_mass,m.body_ipos,m.body_inertia,m.geom_friction,m.geom_solref))): raise RuntimeError('masses, friction or tyre changed during the climb')
++        if not all(np.array_equal(x,y) for x,y in zip(s.drawn,(m.body_mass,m.body_ipos,m.body_inertia,m.body_iquat,m.geom_friction,m.geom_solref))): raise RuntimeError('masses, friction or tyre changed during the climb')
+     def know(s,ex=0.,eh=0.,z=0.,pitch=0.,lean=0.,vs=0.,vn=0.,lag=0,seed=0,rng=None):
+         "what the controller gets wrong: edges +-ex, the rest see rollout"
+@@ -376,5 +408,5 @@
+         P=np.atleast_2d(P); P=np.repeat(P,3,0) if len(P)==1 else P
+         if s.isdown==0: P=np.hstack([C.grow(P)[:,:C.NP],np.repeat(BACK[:1],3,0)])
+-        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(112)
++        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,52)); out=np.zeros(112)
+         s.tread_()
+         if hasattr(s,'par'): s.check()
+@@ -391,5 +423,5 @@
+             e=s.X[k+1]+(j() if k else 0.); t=s.H[k]+j(); T.box((x0+e)/2,0,(e-x0)/2,1.2,t,0.,k,.009); s.Xr[k+1]=e; s.Hr[k]=t
+         xml,s.h=T.out(); s._build(xml,dt); s.jit=(jitter,seed)
+-        import mujoco as mj; m,d=s.m,s.d; s.ptr=(m._address,d._address); s.sens=d.sensordata; s.know()
++        import mujoco as mj; m,d=s.m,s.d; s.qbase=m.body_iquat.copy(); s.ptr=(m._address,d._address); s.sens=d.sensordata; s.know()
+         mj.mj_resetData(m,d); WD.place(s.r,s.h,.3,0,0); s.q0=d.qpos.copy()
+     def at(s,k,dx=.0,phi=-.1,yaw=0.,y=0.):
+--- a/stairs.py
++++ b/stairs.py
+@@ -50,5 +50,5 @@
+         self.n, self.fr, self.M, self.P = n, frame, mass, parameters() if params is None else params
+         self.X, self.H = np.zeros(n + 1), np.zeros(n + 1)
+-        self.mem, self.tau, self.s, self.t = np.zeros(110), np.zeros(4), np.zeros(19), 0.0
++        self.mem, self.tau, self.s, self.t = np.zeros(114), np.zeros(4), np.zeros(19), 0.0
+         self.est = self.mem[96:110]
+         ctl.first(self.X, self.H, n, x1, x2, h1, h2, self.est)
