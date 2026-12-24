@@ -200,7 +200,7 @@ def main():
     parser.add_argument("cases", nargs="*", metavar="CASE")
     parser.add_argument("--full", action="store_true", help="MuJoCo instead of KinSim")
     parser.add_argument("--floor", choices=("unknown", "surveyed"), help="synthetic motion experiments only")
-    parser.add_argument("--policy", choices=("history", "corner", "projected", "revalidated"))
+    parser.add_argument("--policy", choices=("history", "corner", "projected", "revalidated", "forward"))
     parser.add_argument("--seeds", nargs="+", type=int)
     parser.add_argument("--loads", action="store_true", help="also check mechanical loads in a --full experiment")
     args = parser.parse_args()

@@ -7,9 +7,11 @@ import math
 
 import numpy as np
 
-from navworlds import World
+from follow_heading import set_heading
 from follow_safe import CornerMission, PassingSpace
 from mission import KEEP, Mission
+from navworlds import World
+from planner import Caps
 
 
 def check_fixture(w):
@@ -103,7 +105,24 @@ class RevalidatedMission(ProjectedMission):
         return passage.goal
 
 
-POLICIES = {"history": Mission, "corner": CornerMission, "projected": ProjectedMission, "revalidated": RevalidatedMission}
+class ForwardMission(RevalidatedMission):
+    """Give tracking an approach heading when backing cannot keep up."""
+
+    def _follow(self, p, cmd):
+        out = super()._follow(p, cmd)
+        if self.task and self.task["observations_only"]:
+            set_heading(self.nav, self.person, self.passing.active, self.t, Caps.v_back)
+        return out
+
+
+POLICIES = {
+    "history": Mission,
+    "corner": CornerMission,
+    "projected": ProjectedMission,
+    "revalidated": RevalidatedMission,
+    "forward": ForwardMission,
+}
+
 
 class Trial:
     """One run. Only observation-derived targets and a floor permission go to control."""
@@ -114,6 +133,7 @@ class Trial:
         self.controller = POLICIES[policy]
         self.d, self.gaps, self.speeds = [], [], []
         self.substep_air = math.inf
+        self.heading_windows, self.heading_active = [], False
         self.counts = dict(fresh=0, stale=0, ambiguous=0, wrong=0)
 
     def arena(self, engine, w, air):
@@ -146,6 +166,14 @@ class Trial:
         self.speeds.append((sim.t, abs(sim.s["v"])))
         if not sim.w.peds:
             return
+        if self.policy == "forward":
+            goal = nav.goal
+            active = goal is not None and goal["frame"] == "odom" and goal["h"] is not None
+            if active:
+                if not self.heading_active:
+                    self.heading_windows.append([sim.t, sim.t])
+                self.heading_windows[-1][1] = sim.t
+            self.heading_active = active
         self.gaps.append(air(sim))
         xy = sim.plane_xy()
         self.d.append(float(np.linalg.norm(xy - sim.w.peds.dyn[0]["p"])))
@@ -174,6 +202,8 @@ class Trial:
             results["mission_passed"] = results["passed"]
             results["passed"] &= not results["loads"]["beyond"]
         if self.d:
+            if self.policy == "forward":
+                results["heading_windows_s"] = self.heading_windows
             results.update(self.counts, air_m=min(self.gaps), substep_air_m=min(self.substep_air, min(self.gaps)),
                            mean_after_8s_m=float(np.mean(self.d[80:])) if self.d[80:] else None, final_m=self.d[-1])
         else:
