@@ -68,12 +68,39 @@ class Actors:
 
     def step(self, dt, robot):
         out = []
+        routes = getattr(self, "aisle_routes", None)
+        if routes:
+            # Both priority decisions see the beginning of the same time step.
+            present = {a["name"]: o["p"].copy() for a, o in zip(self.specs, self.dyn) if o["here"]}
         for a, o in zip(self.specs, self.dyn):
             if o["here"]:
-                {"person": self._walk, "car": self._drive, "ball": self._roll}.get(a["kind"], lambda *_: None)(a, o, dt, robot)
+                if routes and a["name"] in routes:
+                    self._aisle_step(routes[a["name"]], o, dt, robot, present)
+                else:
+                    {"person": self._walk, "car": self._drive, "ball": self._roll}.get(a["kind"], lambda *_: None)(a, o, dt, robot)
             z = AWAY if not o["here"] else o["z"] + (float(self.ground(*o["p"])) if self.ground else 0.0)
             out.append([*o["p"], z])
         return np.array(out)
+
+    def _aisle_step(self, walker, o, dt, robot, present):
+        """Only current scene observations. The same mocap geoms and contact checks remain active."""
+        neighbour = "person4" if walker.name == "person2" else "person2"
+        previous = walker.__dict__.copy()
+        p = walker.step(dt, robot, present[neighbour])
+        # A late arrival outside the scheduled priorities can still force
+        # an emergency halt. Never move deeper into the robot or other actors.
+        near = self._off(p, robot)
+        if (near < 0 and near < self._off(o["p"], robot)) or any(
+                math.dist(p, q) < min(.70, math.dist(o["p"], q))
+                for name, q in present.items() if name != walker.name):
+            walker.__dict__.update(previous)
+            walker.speed = 0.
+            self.aisle_halts[walker.name] += 1
+            o["v"][:] = 0.
+            return
+        o["v"][:] = (p - o["p"]) / dt
+        o["p"][:] = p
+        o["wait"] = walker.pause
 
     def _walk(self, a, o, dt, robot):
         o["v"][:] = 0
@@ -192,6 +219,29 @@ class Stage:
               dict(name="barrier", type="box", size=(0.05, 1.5, 0.5), kind="thing", path=[np.array([14.9, 25.6])] * 2, v=0),
               dict(name="dogball", type="sphere", size=(0.08,), kind="ball", path=[np.array([48.5, 1.5])] * 2, v=0)]
         self.actors = Actors(P, key=key)
+
+    def enable_actor_clearance(self, t=0.):
+        """Opt into causal café traffic, including on an existing checkpoint."""
+        from actor_clearance import Walker
+        actors = self.actors
+        if hasattr(actors, "aisle_routes"):
+            return actors.aisle_event
+        specs = {a["name"]: a for a in actors.specs}
+        routes = {}
+        for i in (2, 3):
+            name = f"person{i}"
+            routes[name] = Walker.from_live(specs[name], actors.find(name), Q.L.PEOPLE[i]["path"])
+        # Reposition only the future stopping line. A car already in the
+        # scene keeps its previous destination, even if it is parked there.
+        if not actors.find("car")["here"]:
+            specs["car"]["path"][1][1] = -5.
+        actors.aisle_routes = routes
+        actors.aisle_halts = dict.fromkeys(routes, 0)
+        actors.aisle_event = dict(event="actor clearance", t=round(float(t), 3),
+                                  car_target_y=float(specs["car"]["path"][1][1]),
+                                  walkers=list(routes), emergency_hold_steps=actors.aisle_halts)
+        self.log.append(actors.aisle_event)
+        return actors.aisle_event
 
     def step(self, sim, nav, t):
         p = sim.plane_xy()
@@ -828,12 +878,15 @@ def main():
     ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
     ap.add_argument("--keep", help="folder for the whole state every 10 s")
     ap.add_argument("--go-on", help="state file from which to go on (mission, seed and world are in it)")
+    ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
     a = ap.parse_args()
     for mid in a.mission:
         print(mid, flush=True)
         r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")) if not a.go_on else Play.load(a.go_on)
+        if a.actor_clearance:
+            print(r.stage.enable_actor_clearance(r.sim.t), flush=True)
         r = r.run(a.until, a.rec, a.keep)
         print(json.dumps({k: v for k, v in r.items() if k not in ("log", "steps", "touches", "edge_at_speed")}))
         for e in r["touches"] + r["edge_at_speed"]:
