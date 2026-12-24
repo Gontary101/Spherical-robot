@@ -40,6 +40,19 @@ TOL = 0.05             # mm: largest distance of the triangles from the real sur
 SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions; more than 2 TOL
 FITS = (SHRINK, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)                     # mm: overlaps of parts that hold each other, in their seat
 STEP = 1.0             # mm
+
+# A 0.12 mm face offset turns a 0.07 mm film inside out. Use smaller
+# triangles and a smaller offset for both sides of these sliding pairs.
+# Preserve at least 0.054 mm of the thinnest layer before mesh error.
+LAMINATE = ("flex_guide_", "led_lead_")
+FILM_TOL, FILM_OFFSET, FILM_STEP = .002, .008, .02
+
+
+def laminate_pair(n, o):
+    return n.startswith(LAMINATE) and o.startswith(LAMINATE)
+
+
+
 BOND = re.compile(r"\bbond|epoxy|acrylic|weld|solder|moulded|silicone|glued|one piece|potted", re.I)     # declared links that are made once and never undone
 PRESS = re.compile(r"press fit|pressed in|riveted", re.I)
 IN_PLACE = re.compile(r"\bin place\b", re.I)
@@ -84,7 +97,7 @@ def bvh(V_, F):
 class World:
     def __init__(self, parts, joints, links):
         self.P = {p.name: p for p in parts}
-        self.M = {n: mesh(for_mesh(p)) for n, p in self.P.items()}
+        self.M = {n: tri(for_mesh(p), FILM_TOL) if n.startswith(LAMINATE) else mesh(for_mesh(p)) for n, p in self.P.items()}
         self.fix = {n: fcl.CollisionObject(bvh(*m)) for n, m in self.M.items()}
         self.axes = {}
         self.mov, self.seat = {}, {}                              # (part, shrink) -> mesh; (part, other) -> shrink that frees it in its seat
@@ -142,7 +155,8 @@ class World:
         """Two parts that hold each other may overlap where they sit (press fit, thread, clip): the least shrink of n that clears o there, or None.
         On its way out n has to pass o with that same shrink, so a bearing slides out of its bore but not through the wall."""
         if (n, o) not in self.seat:
-            self.seat[n, o] = next((s for s in FITS if not fcl.collide(fcl.CollisionObject(self.small(n, s)), self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
+            offsets = (FILM_OFFSET,) if laminate_pair(n,o) else FITS
+            self.seat[n, o] = next((s for s in offsets if not fcl.collide(fcl.CollisionObject(self.small(n, s)), self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
         return self.seat[n, o]
 
     def free(self, names, left, d, skip=frozenset(), off=(0.0, 0.0, 0.0), far=1e9):
@@ -155,19 +169,23 @@ class World:
             return False, self.block[key]
         S_ = set(names)
         lo, hi = np.min([self.bb[n][0] for n in names], 0) + off, np.max([self.bb[n][1] for n in names], 0) + off
+        films = any(n.startswith(LAMINATE) for n in names)
         for o in left:
-            if o in S_ or self.span(lo, hi, o, d) is None:
+            margin = FILM_OFFSET if films and o.startswith(LAMINATE) else SHRINK
+            if o in S_ or self.span(lo, hi, o, d, margin) is None:
                 continue
             for n in names:
                 pair = frozenset((n, o))
-                w = self.span(self.bb[n][0] + off, self.bb[n][1] + off, o, d)
+                fine = laminate_pair(n, o)
+                offset = FILM_OFFSET if fine else SHRINK
+                w = self.span(self.bb[n][0] + off, self.bb[n][1] + off, o, d, offset)
                 if w is None:
                     continue
                 t, end = w[0], min(w[1], far)
                 t = max(t, self.snap.get(pair, 0.0) - float(np.linalg.norm(off)))
-                s = SHRINK if pair in self.snap else self.fit(n, o) if pair in self.links or pair in skip else SHRINK
+                s = offset if pair in self.snap else self.fit(n, o) if pair in self.links or pair in skip else offset
                 if s is None:
-                    self.block[key], self.last = o, (n, o, 0.0, "overlap deeper than 1 mm in the seat")
+                    self.block[key], self.last = o, (n, o, 0.0, "film contact unresolved in the seat" if fine else "overlap deeper than 1 mm in the seat")
                     return False, o
                 ob = fcl.CollisionObject(self.small(n, s))
                 while t < end:
@@ -176,7 +194,7 @@ class World:
                     if r < 1e-4 and fcl.collide(ob, self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult()):
                         self.block[key], self.last = o, (n, o, t, f"may overlap {s:g} mm" if pair in self.links or pair in skip else "")
                         return False, o
-                    t += max(r, STEP)
+                    t += max(r, FILM_STEP if fine else STEP)
         return True, None
 
     def ways(self, n):
@@ -219,20 +237,20 @@ class World:
         return f"along {(np.round(d, 2) + 0.0).tolist()}: " + (", ".join(self.meets(d, *h) for h in hits) or "free, but a screw can not be undone")
 
     def meets(self, d, n, o, t, w):
-        c, by = fcl.CollisionResult(), float(re.search(r"overlap ([\d.]+) mm", w)[1]) if w.startswith("may") else SHRINK
+        c, by = fcl.CollisionResult(), float(re.search(r"overlap ([\d.]+) mm", w)[1]) if w.startswith("may") else FILM_OFFSET if laminate_pair(n,o) else SHRINK
         ob = fcl.CollisionObject(self.small(n, by))
         ob.setTranslation(np.array(d, float) * t)
         fcl.collide(ob, self.fix[o], fcl.CollisionRequest(num_max_contacts=2000, enable_contact=True), c)
         at = np.array([q.pos for q in c.contacts]).reshape(-1, 3).mean(0) if c.contacts else np.zeros(3)
         return f"after {t:.1f} mm {n} meets {o} near ({at[0]:.0f}, {at[1]:.0f}, {at[2]:.0f})" + (f" [{w}]" if w else "")
 
-    def span(self, lo, hi, o, d):
+    def span(self, lo, hi, o, d, margin=SHRINK):
         """Travel along d during which the box lo ... hi meets the box of part o, or None."""
         a, b = self.bb[o]
         t0, t1 = 0.0, 1e9
         for k in range(3):
             if abs(d[k]) < 1e-9:
-                if hi[k] <= a[k] + SHRINK or lo[k] >= b[k] - SHRINK:
+                if hi[k] <= a[k] + margin or lo[k] >= b[k] - margin:
                     return None
             else:
                 u, v = sorted(((a[k] - hi[k]) / d[k], (b[k] - lo[k]) / d[k]))
