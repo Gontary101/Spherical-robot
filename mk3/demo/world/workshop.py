@@ -308,7 +308,20 @@ def shell(coll):
     b.quad([(DOOR[1], Y1, dh), (DOOR[1], y2, dh), (DOOR[1], y2, 0), (DOOR[1], Y1, 0)], "shop_plaster")
     b.quad([(DOOR[0], y2, dh), (DOOR[1], y2, dh), (DOOR[1], Y1, dh), (DOOR[0], Y1, dh)], "shop_plaster")
     b.quad([(DOOR[0], Y1, 0), (DOOR[1], Y1, 0), (DOOR[1], y2, 0), (DOOR[0], y2, 0)], "concrete_cast")
-    b.quad([(X0 - 60, y2, -0.02), (X1 + 60, y2, -0.02), (X1 + 60, y2 + 90, -0.02), (X0 - 60, y2 + 90, -0.02)], "concrete_cast")      # the yard, only for light and reflections
+    # Enclose the service yard. Near-horizontal sight lines through
+    # the open shutter must reach a building before the concrete ends.
+    west, east, far = X0 - 22., X1 + 22., y2 + 28.
+    b.quad([(west, y2, -0.02), (east, y2, -0.02), (east, far, -0.02), (west, far, -0.02)], "concrete_cast")
+    facade = town.Face(b, (west, far, -0.02), (0., -1., 0.))
+    facade.quad(0., east - west, 0., 4.5, 0., "shop_brick")
+    facade.box(0.01, east-west-0.01, 4.42, 4.53, 0.002, 0.14, "door_steel")
+    for bay in np.arange(2., east-west-4., 7.):
+        facade.box(bay, bay + 3.8, .001, 3.34, .002, .035, "door_steel")
+        for z in np.arange(.19, 3.34, .21):
+            facade.box(bay, bay + 3.8, z, z+.018, .035, .043, "trunking", r=.002)
+    for x, y, nx in ((west, y2, 1.), (east, far, -1.)):
+        edge = town.Face(b, (x, y, -0.02), (nx, 0., 0.))
+        edge.quad(0., far-y2, 0., 3.3, 0., "shop_brick")
     b.quad([(DOOR[0], y2, 0), (DOOR[1], y2, 0), (DOOR[1], y2, -0.02), (DOOR[0], y2, -0.02)][::-1], "concrete_cast")
     for x in (DOOR[0] - 0.06, DOOR[1]):
         b.abox(x, x + 0.06, Y1 - 0.075, Y1 - 0.0003, 0.0005, dh + 0.1, "door_steel", r=0.003)
@@ -335,7 +348,7 @@ def shell(coll):
         c = [(X0 + u, Y1 - e, z), (X0 + u + w, Y1 - e, z), (X0 + u + w, Y1 - e, z + hh), (X0 + u, Y1 - e, z + hh)]
         b.quad(c, ("sheet_a", "sheet_b")[i], [(0, 0), (1, 0), (1, 1), (0, 1)], uvoff=False)
         for x, zz in ((X0 + u, z), (X0 + u + w, z), (X0 + u, z + hh), (X0 + u + w, z + hh)):
-            b.abox(x - 0.022, x + 0.022, Y1 - 2 * e - 0.0002, Y1 - e - 0.0001, zz - 0.009, zz + 0.009, "tape", r=0.00005)
+            b.abox(x - 0.022, x + 0.022, Y1 - 2 * e - 0.0003, Y1 - e - 0.0002, zz - 0.009, zz + 0.009, "tape", r=0.00005)
     b.obj("studio_shell", coll)
 
 
