@@ -50,6 +50,7 @@ class Autonomy:
         self.local = LocalPlanner(seed)
         self.map = self.tracker = None
         self.goal = None
+        self.inspect_drops = False
         self.p2m = self.ramp_map = None
         self.adrift = False                                        # carried away: the next tick on firm ground starts anew
         self.learner = None                                        # slam/mapper.py's learn (planner.GlobalPlanner.learner)
@@ -92,6 +93,8 @@ class Autonomy:
         """Goal in the prior map's frame (the start frame when there is no prior map) or in the odometry frame."""
         self.goal = dict(xy=np.asarray(xy, float), h=heading, frame=frame, r=r)
         self.turned, self.far_was = [], math.inf
+        if hasattr(self, "field"):
+            self.field.inspection = None
         self.t_far = self.t_near = -9.0
         self.arrived = False
         self.edge = self.escape = self.look = None
@@ -716,7 +719,27 @@ class Autonomy:
         stay = {k.id for k in self.tracker.tracks if k.still > self.tracker.FORGET}
         f.standing = [(q[1], q[2], q[7] + room, t + 1.0) for q in self.people if q[0] in stay]         # not going to move on: another way, if there is one
         if t - self.t_far >= 0.99 or f.G is None:
-            f.far(self.pos[:2], self.p2m, t, still)
+            before = getattr(f, "observation", None)
+            aim = None
+            if (getattr(self, "inspect_drops", False) and self.sure is True
+                    and self.goal["frame"] == "map" and self.p2m is not None and f.atlas is not None
+                    and not self.deaf and not self.low and not self.on_edge):
+                from inspect_drop import select
+                eta = self.far_was if self.t_far > 0 else 0.
+                aim = select(f, self.pos[:2], eta, Caps.v_max, t)
+            if aim is not None:
+                f.far(self.pos[:2], self.p2m, t, still, observation=aim)
+                if not math.isfinite(f.far_at(self.pos[:2])):
+                    # A blocked vantage point cannot veto the mission goal.
+                    f.inspection["done"] = True
+                    aim = None
+            if aim is None:
+                f.far(self.pos[:2], self.p2m, t, still)
+            if (before is None) != (aim is None):
+                self.log.append(dict(t=round(t, 1), state="inspection",
+                                     why="return to goal" if aim is None else "revisit suspected drop",
+                                     aim=None if aim is None else np.round(aim, 2).tolist()))
+                self.t_near = -9.
             self.t_far = t
             far = f.far_at(self.pos[:2])
             if far > self.far_was + 5.0:                            # turned round by what it found out. Again and again within a minute or two: a fault, to be seen in the log

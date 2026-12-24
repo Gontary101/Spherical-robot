@@ -578,6 +578,12 @@ class Play:
         else:
             self.mis.go_to((x, y), heading=math.radians(h) if o["do"] in ("dock", "look") else None)
 
+    def enable_drop_inspection(self):
+        """Enable the experimental bounded viewpoint request on this run only."""
+        if not getattr(self.nav, "inspect_drops", False):
+            self.nav.inspect_drops = True
+            self.stage.log.append(dict(event="drop inspection enabled", t=round(float(self.sim.t), 3)))
+
     def enable_follow_policy(self, policy):
         """Experiment on a fresh campus run. Actors and scoring are unchanged."""
         from follow_association import MeasuredFollow, RegisteredFollow
@@ -953,6 +959,7 @@ def main():
                     help="experimental guide association on a fresh follow mission")
     ap.add_argument("--continuous-follow", action="store_true", help="keep the same follow order between adjacent guide waypoints")
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
+    ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
@@ -960,6 +967,8 @@ def main():
     for mid in a.mission:
         print(mid, flush=True)
         r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")) if not a.go_on else Play.load(a.go_on)
+        if a.inspect_drops:
+            r.enable_drop_inspection()
         if a.follow_policy:
             r.enable_follow_policy(a.follow_policy)
         if a.continuous_follow:

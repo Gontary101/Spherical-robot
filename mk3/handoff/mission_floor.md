@@ -95,6 +95,18 @@ The same `forward` controller passed the mission and load checks in twelve surve
 
 The most important regression occurred on `turn` with seed 6. Minimum substep air fell from 0.988 m to 0.834 m. That leaves only 34 mm above the nominal scan criterion. This sample gives no assurance that a different turn, tracker error or floor would leave enough room.
 
+### KinSim cross-check
+
+The same surveyed setup, controller and seeds passed all twelve KinSim trials. No contact or fall occurred. The nine pursuit trials recorded zero stale, ambiguous or wrong confirmations. The three provisional trials stayed at or below 0.500 m/s before confirmation and reached 1.578 m/s afterwards. The extrema below use the same definitions as for MuJoCo.
+
+| Task | Lowest substep air (m) | Largest mean from 8 s (m) | Largest final range (m) |
+| --- | ---: | ---: | ---: |
+| `turn` | 0.999 | 2.417 | 1.882 |
+| `cross` | 1.003 | 2.399 | 1.897 |
+| `follow` | 1.013 | 2.596 | 2.091 |
+
+In KinSim the heading request was active in all three turns, in a single scan at 4.8 s of `follow` seed 5 and nowhere else. In particular KinSim never requested a heading during `follow` seed 6. The MuJoCo comparison above remains necessary to test the response to that particular loss of distance.
+
 ## Reproduction
 
 Run in the simulation environment from the repository root. Ordinary invocations without experiment options retain the original behavior. Specifying a floor, policy or seeds selects the four experimental drives, or name a subset before the options. The experiment defaults are unknown ground, historical policy and seed 5. For this mode trace messages go to stderr and JSON records to stdout. Without `--loads`, JSON `passed` reports the original mission check. With `--loads`, `mission_passed` contains that check, and `passed` additionally requires an empty `loads.beyond` list. A failing run sets exit status 1. For a `forward` pursuit, `heading_windows_s` lists the first and last scan times of each continuous heading request, inclusive. A one-scan request therefore appears with equal endpoints. A request can still be stopped by the planner or safety gate.
