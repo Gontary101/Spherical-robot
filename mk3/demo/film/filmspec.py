@@ -171,8 +171,13 @@ def fit(s):
     why = scenes["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
     why = why or frozen()
     if why: return why
+    guided = s.get("controller") in ("getup", "rolling")
+    if guided and (posed(s) or s.get("driver") or s["scene"] != "campus" or s["rec"] != s["controller"]):
+        return "guided controller requires its own moving campus recording and no alternate driver"
     if posed(s): return None                                     # stands still or is moved by hand: the parts are what it shows, no controller and no motion
     r = rec(s["rec"])
+    if not guided and ("rolling_driver.py" in (r.get("control") or {}) or "recovery_sensor.py" in (r.get("control") or {})):
+        return "guided recording requires its own released controller and replay proof"
     W = scenes["campus"]
     if s["scene"] == "campus" and W.get("solids") and (k := solids(r["geoms"])) not in W["solids"]: return f"made in another town than the picture shows ({W['name']}): solids {k}, not {' or '.join(W['solids'])}"
     c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
@@ -207,6 +212,13 @@ def fit(s):
            if not isinstance(masses[b], list) or len(masses[b]) != len(expected)
            or not all(type(x) in (float, int) and math.isclose(x, y, rel_tol=0, abs_tol=5e-4) for x, y in zip(masses[b], expected))]
     if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
+    if guided:
+        try:
+            proof = runpy.run_path(os.path.join(HERE, "tools", "guided.py"))
+            proof["check_release"](c, home, REC, r, now)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return f"{c} controller or replay proof invalid: {error}"
+        if c == "rolling": return None                         # all five modules matched, this driver does not load lowlevel.py
     if s.get("driver"): return other_driver(s, r)
     bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
     return f"made with another controller than {c}: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
