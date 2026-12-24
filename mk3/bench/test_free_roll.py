@@ -1,0 +1,55 @@
+"""Invariants of the experimental controller, independent of drive performance."""
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import probe_free_roll as probe
+from free_roll import FreeRoll, R, Q0, SPAN, projection
+
+
+class FreeRollTests(unittest.TestCase):
+    def setUp(self):
+        self.r = probe.model.Robot(probe.model.build_xml())
+        self.before = self.r.d.qpos.copy()
+        self.c = FreeRoll(self.r)
+
+    def test_design_keeps_state(self):
+        np.testing.assert_array_equal(self.before, self.r.d.qpos)
+        self.assertLess(self.c.poles.real.max(), 0)
+        self.assertGreater(Q0-SPAN, probe.arms.WAIT_OUT)
+
+    def test_no_slip_and_pitch_reaction(self):
+        p = projection(self.r)
+        for w in ("wheelL", "wheelR"):
+            np.testing.assert_allclose(p[self.r.jv[w]] + p[4], p[0]/R)
+
+    def test_upright_equilibrium(self):
+        # Fresh projection at the interpolated split. Includes the pitch reaction
+        # of the drive torques, while rolling resistance acts on absolute spin.
+        for a in (-.20, 0., .08):
+            split, u = self.c.trim(2., a)
+            r = self.r
+            p = projection(r)
+            for joint, sign in (("armF", 1), ("armR", -1)):
+                r.d.qpos[r.jq[joint]] = Q0+sign*split
+            probe.mj.mj_forward(r.m, r.d)
+            m = np.empty((r.m.nv, r.m.nv))
+            probe.mj.mj_fullM(r.m, r.d, m)
+            lhs = p.T @ (m @ p[:, 0]*a + r.d.qfrc_bias)
+            np.testing.assert_allclose(lhs, [(u[0]-self.c.drag)/R, -u[0], u[1], u[2]], atol=1e-4)
+
+    def test_infeasible_motion_rejected(self):
+        with self.assertRaises(ValueError):
+            self.c.trim(2., .7)
+
+    def test_ramp_derivative(self):
+        for t in (0., 1., 2., 4., 7., 8., 9.):
+            left, right = (probe.ramp(x, 7.)[0] for x in (t-1e-5, t+1e-5))
+            self.assertAlmostEqual((right-left)/2e-5, probe.ramp(t, 7.)[1], places=5)
+
+
+if __name__ == "__main__":
+    unittest.main()
