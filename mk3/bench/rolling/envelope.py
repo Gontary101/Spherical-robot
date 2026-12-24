@@ -129,6 +129,7 @@ def run(
     shift=0.0,
     road_drag=0.0,
     full=False,
+    driver_factory=None,
 ):
     cfg = {
         "name": name,
@@ -172,7 +173,7 @@ def run(
     root = m.body_rootid[m.geom_bodyid] == r.bid["base"]
     tips = [r.gid[g] for g in TIPS]
     sensor = model.Sensors(r, seed=seed, delay=delay, att_bias_deg=bias)
-    pilot = drive.Driver()
+    pilot = (driver_factory or drive.Driver)()
     # Dynamics of the selected mass are used for scoring only. Both drivers assume the empty robot.
     truth = Limits(free_roll.FreeRoll(diagnostic))
     if govern:
