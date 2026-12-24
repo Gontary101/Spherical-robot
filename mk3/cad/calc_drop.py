@@ -28,7 +28,11 @@ from base import *
 
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.7 kg from 0.22 m, 39.7 kg from 0.20 m, half a percent above what calc_wheel.py asks; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
-RIM_AT, RIM_F, RIM_R = (-30, -18, 0, 45, 90, 135, 180, 196, 206, 216), 170.0, 267.0        # deg; N with which the wheel's edge bends the printed rim (wheel module: 49 in the middle, 91 cold and with bad tolerances, half as much again for its stretching), here all in one place; radius
+# Design load, not material capacity. The 480 cold patterns peak at 234.90 N.
+# Matching the deflection under geometric nonlinearity gives 235.31 N.
+# Round up to the next 10 N. Keep all alloy, fatigue and bolt limits unchanged.
+# The separate paired_frame diagnostic applies the distributed forces with each hub wrench.
+RIM_AT, RIM_F, RIM_R = (-30, -18, 0, 45, 90, 135, 180, 196, 206, 216), 240.0, 267.0
 TUMBLE, TUM_F, TUM_M = (-32, -15, 5, 20, 34, 48, 69, 90, 111, 132, 146, 160, 180, 200, 212), 600.0, 25.0 * 130        # tumbled, a fall on both wheels: the ground reaches the printed rim. deg; N towards the axle and N mm about the tangent on 130 mm of its arc (wheel module)
 NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE, MADE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.3, 0.25              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33

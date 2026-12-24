@@ -38,6 +38,28 @@ SOFT = 1 / 19741 + 1 / 35000                                        # mm/N of ri
 ROWS = []
 
 
+def principal_extensions(F):
+    """Signed engineering strains along principal stretches, invariant to superposed rotation."""
+    F = np.asarray(F, float)
+    if F.shape[-2:] != (3, 3) or not np.isfinite(F).all() or np.any(np.linalg.det(F) <= 0):
+        raise ValueError("invalid or inverted deformation gradient")
+    return np.linalg.svd(F, compute_uv=False) - 1
+
+
+def constrained_step(solve, residual, pattern, remaining):
+    """Newton step for g(u) = k f and f.T u = target, with symmetric tangent K.
+
+    Eliminate the scalar load multiplier by solving K on two right-hand sides.
+    The sign convention is residual = k f - g and remaining = target - f.T u.
+    """
+    a, b = solve(np.column_stack((residual, pattern))).T
+    compliance = float(pattern @ b)
+    if not math.isfinite(compliance) or compliance <= 0:
+        raise RuntimeError("load pattern has no positive tangent compliance")
+    dk = (remaining - float(pattern @ a)) / compliance
+    return a + dk * b, dk
+
+
 def solver(K):
     """K: upper half"""
     try:
@@ -190,14 +212,20 @@ class Ring:
         """Motion of all nodes under the forces N on the places."""
         return self.motion(self.sets + self.metal, np.r_[N, self.press(N, self.W)])[:, :, 0]
 
-    def strain(self, U):
+    def strain(self, U, *, finite=False):
         """Largest principal strain (%, pulled or pressed) in the PA12, and where: r, deg. Left out: elements that touch the strip, which is only taped in and slips a little at its ends, and those
         that touch a node held fixed, where a real nut gives way a little."""
         big, T = (0.0, np.zeros(3)), self.T[self.sound]
         for q in np.array_split(T, max(1, len(T) // 40000)):
             for L in self.D.GAUSS:
-                e = np.einsum("eki,ei->ek", self.D.strain(self.X, q, L)[0], U[q].reshape(len(q), 30))
-                v = abs(np.linalg.eigvalsh(np.stack([e[:, 0], e[:, 3] / 2, e[:, 5] / 2, e[:, 3] / 2, e[:, 1], e[:, 4] / 2, e[:, 5] / 2, e[:, 4] / 2, e[:, 2]], 1).reshape(-1, 3, 3))).max(1)
+                H = self.D.strain(self.X, q, L)[0]
+                if finite:
+                    G = np.stack([H[:, i, i::3] for i in range(3)], 1)
+                    F = np.eye(3) + np.einsum("eai,eja->eij", U[q], G)
+                    v = abs(principal_extensions(F)).max(1)
+                else:
+                    e = np.einsum("eki,ei->ek", H, U[q].reshape(len(q), 30))
+                    v = abs(np.linalg.eigvalsh(np.stack([e[:, 0], e[:, 3] / 2, e[:, 5] / 2, e[:, 3] / 2, e[:, 1], e[:, 4] / 2, e[:, 5] / 2, e[:, 4] / 2, e[:, 2]], 1).reshape(-1, 3, 3))).max(1)
                 if v.max() > big[0]:
                     big = v.max(), self.X[q[v.argmax(), :4]].mean(0)
         x = big[1]
@@ -212,10 +240,15 @@ class Ring:
         op = sl.LinearOperator((len(s),) * 2, matvec=lambda x: s * self.solve((s * x.ravel())[:, None]).ravel())
         return np.sort(1 / np.sqrt(sl.eigsh(op, k=k, return_eigenvectors=False, tol=1e-4)) / 2 / math.pi), float(m.sum()) * 1e6
 
-    def large(self, f, steps=4):
-        """Motions under the nodal forces f with the true lengths (Newton): the web is stretched when it bends far."""
+    def large(self, f, steps=4, *, target=None):
+        """Geometrically nonlinear elastic equilibrium, optionally controlling f.T u in N mm."""
         u, n, ab = np.zeros(3 * len(self.X)), len(self.X), ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0))
+        if steps < 1 or (target is not None and (not math.isfinite(target) or target <= 0)):
+            raise ValueError("expected positive steps and prescribed displacement")
+        load = 0.
         for s in np.linspace(0, 1, steps + 1)[1:]:
+            if target is None:
+                load = s
             for it in range(12):
                 K, g = sp.csr_matrix((len(self.free),) * 2), np.zeros(3 * n)
                 for q in self.parts():
@@ -224,6 +257,8 @@ class Ring:
                         H, J = self.D.strain(self.X, self.T[q], L)
                         G = np.stack([H[:, 0, 0::3], H[:, 1, 1::3], H[:, 2, 2::3]], 1)             # slopes of the shape functions
                         F, w, N = np.eye(3) + np.einsum("eai,eja->eij", uq, G), J / 24, np.zeros((len(q), 6, 30))
+                        if not np.isfinite(F).all() or np.any(np.linalg.det(F) <= 0):
+                            raise RuntimeError("element inversion in large motion")
                         for m, (a, b) in enumerate(ab):
                             for i in range(3):
                                 N[:, m, i::3] = F[:, i, a, None] * G[:, b] + (a != b) * F[:, i, b, None] * G[:, a]
@@ -236,12 +271,23 @@ class Ring:
                         h = h + np.einsum("eki,ek,e->ei", N, S, w)
                     K = K + self.sum(k, q)
                     np.add.at(g, (3 * self.T[q][:, :, None] + np.arange(3)).reshape(len(q), 30), h)
-                d = (s * f - g)[self.free]
-                if it and np.linalg.norm(d) < 1e-3 * np.linalg.norm(s * f[self.free]):
+                d = (load * f - g)[self.free]
+                remaining = 0. if target is None else s * target - f @ u
+                if (it and abs(remaining) <= 1e-8 * max(1., target or 0.)
+                        and np.linalg.norm(d) <= 1e-4 * np.linalg.norm(load * f[self.free])):
                     break
-                u[self.free] += solver(K)(d[:, None]).ravel()
+                if target is None:
+                    u[self.free] += solver(K)(d[:, None]).ravel()
+                else:
+                    du, dk = constrained_step(solver(K), d, f[self.free], remaining)
+                    load += dk
+                    u[self.free] += du
             else:
                 raise RuntimeError("no balance")
+        if target is not None:
+            if not math.isfinite(load) or load <= 0:
+                raise RuntimeError("no positive load multiplier")
+            return u.reshape(n, 3), load
         return u.reshape(n, 3)
 
     def stretched(self, N):
@@ -249,12 +295,10 @@ class Ring:
         f = np.zeros(3 * len(self.X))
         for n, p in zip(self.sets, N):
             f[3 * n + 1] -= p / len(n)
-        w = self.S @ N
-        k = 1.3
-        for _ in range(3):
-            U = self.large(f * k)
-            k *= 1 + 1.4 * (float(N @ w) / -sum(p * U[n, 1].mean() for n, p in zip(self.sets, N)) - 1)          # same work of the pattern; it gets stiffer the further it goes
-        return k, *self.strain(U)
+        # Match the linear pattern displacement and evaluate strain at that
+        # very equilibrium. Force scaling holds the contact pattern fixed.
+        U, k = self.large(f, target=float(N @ (self.S @ N)))
+        return k, *self.strain(U, finite=True)
 
 
 def segments():

@@ -646,31 +646,86 @@ def landed_room(res, pl, sol):
     return {n: v for n, v in best.items() if n[-1] != " "}, {n: v for n, v in best.items() if n[-1] == " "}
 
 
-def hardest(pl, H):
-    """Force on the printed rim when it is as stiff as it can be: cold, held everywhere up to calc_ring.R_ROOT, FIT further out than drawn, its web stretched; against what calc_drop.py puts on the frame."""
-    import calc_drop as D
-    c = calc_ring.Ring(calc_ring.segments(), E=calc_ring.E_COLD).places(STN)
+def cold_cases(pl, wheels):
+    """Cold, clamped PA12, FIT further out. Apply the same sweep as landings.
+
+    A load includes the five hub components in the convention of five(), plus
+    all the station forces at that instant. Keep the two coupled systems on
+    precisely the same mesh indices, including the omitted end stations.
+    """
+    ring = calc_ring.Ring(calc_ring.segments(), E=calc_ring.E_COLD).places(STN, retain=True)
+    if len(ring.st) != len(pl.st) or not np.allclose(ring.st, pl.st, atol=1e-5, rtol=0.):
+        raise RuntimeError("cold rim station mismatch")
     v = copy.copy(pl)
     v.Q, v.C, v.face = pl.Q.copy(), pl.C.copy(), list(np.array(pl.face) + calc_ring.FIT)
-    v.Q[:, 5:] += c.S - pl.ring.S
-    v.C[5:, 5:] += c.S - pl.ring.S
-    old, H.G, big = H.G, rim(H, v), (0.0,)
-    for y in (142.0, 155.0):
-        o = H.load(y, tuple(1500 * f for f in C.normal(y)), 0.0)
-        o = dict(o, U=H.m.U.copy(), pk=H.m.pk.copy())
-        for t in range(0, 360, 15):
-            q = stop(H, v, y, I.M_ROBOT, C.DROP, math.radians(t), o)
-            big = max(big, (float(q["N"].sum()), t, y, q["N"]), key=lambda b: b[0])
-    H.G = old
-    k, e, at = c.stretched(big[3])
-    ang = np.array([s[2] for s in pl.st])
-    part = max(big[3][abs((ang - a + math.pi) % (2 * math.pi) - math.pi) < math.radians(6.5)].sum() for a in ang)
-    F = k * big[0]
-    bad = F > D.RIM_F
-    print(f"\nthe rim as stiff as it can be ({calc_ring.E_COLD:.0f} MPa, {calc_ring.FIT} mm further out): {big[0]:.0f} N at pitch {big[1]} on |y| {big[2]:.0f}, {part:.0f} N on 13 deg; {k:.2f} times as much with its web stretched "
-          f"(strain {e:.1f} % at r {at[0]}, {at[1]} deg): {F:.0f} N, calc_drop.py puts {D.RIM_F:.0f} N on the frame{'   LOW' if bad else ''}", flush=True)
-    ROWS.append(("landing on the rim, every pitch", "printed rim", "force handed to the frame, cold and stretched", F, float(D.RIM_F), "N", D.RIM_F / F, 1.0))
-    return int(bad)
+    v.Q[:, 5:] += ring.S - pl.ring.S
+    v.C[5:, 5:] += ring.S - pl.ring.S
+    v.ring = ring
+    rows = []
+    for H in wheels:
+        old = getattr(H, "G", None)
+        try:
+            H.G = rim(H, v)
+            for y in (142., 155., 107.5, 130., 190.):
+                o = H.load(y, tuple(1500 * f for f in C.normal(y)), 0.)
+                o = dict(o, U=H.m.U.copy(), pk=H.m.pk.copy())
+                for mass, height in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL)):
+                    for t in range(0, 360, 15):
+                        case = stop(H, v, y, mass, height, math.radians(t), o)
+                        N = case["N"].copy()
+                        if not np.isfinite(case["q"]).all() or N.min() < -1e-6:
+                            raise RuntimeError("invalid cold load")
+                        rows.append(dict(turn=t, shell=H.lab, M=mass, h=height, y=y,
+                                         N=N, q=case["q"][:5].copy(), F=float(N.sum())))
+        finally:
+            H.G = old
+    return ring, rows
+
+
+def cold_extrema(ring, cases):
+    """Nonlinear replays of the two linear extrema, holding each contact pattern fixed.
+
+    Only the linear solve covers every pattern. The nonlinear replays do
+    not establish an upper bound on nonlinear strain for the other cases.
+    """
+    loads = np.stack([case["N"] for case in cases])
+    force_id = int(np.argmax(loads.sum(1)))
+    linear, location, strain_id = peak_strain(ring, loads)
+    if linear <= 0. or not np.isfinite(linear):
+        raise RuntimeError("no valid cold contact to replay")
+    result = {}
+    for i in dict.fromkeys((force_id, int(strain_id))):
+        k, extension, at = ring.stretched(loads[i])
+        if not (math.isfinite(k) and k > 0. and math.isfinite(extension) and extension > 0.):
+            raise RuntimeError("invalid nonlinear cold equilibrium")
+        result[i] = dict(k=k, strain=extension, at=at, reaction=k*loads[i].sum())
+    return float(linear), location, result
+
+
+def hardest(pl, wheels):
+    """Test load transfer and material strain separately on the cold rim."""
+    import calc_drop as D
+    ring, cases = cold_cases(pl, wheels)
+    linear, at, replays = cold_extrema(ring, cases)
+    print(f"\ncold rim, E {calc_ring.E_COLD:g} MPa, fit {calc_ring.FIT:g} mm, "
+          f"{len(cases)} patterns, linear peak {linear:.4f}% at {at}")
+    for i, out in replays.items():
+        r = cases[i]
+        print(f"   {r['shell']}, pitch {r['turn']} deg, |y| {r['y']:g}, {r['M']:g} kg from {r['h']:g} m, "
+              f"{r['F']:.3f} N becomes {out['reaction']:.3f} N, principal extension "
+              f"{out['strain']:.4f}% at {out['at']}", flush=True)
+    force = max(max(row["F"] for row in cases), max(q["reaction"] for q in replays.values()))
+    finite = max(q["strain"] for q in replays.values())
+    bad = 0
+    for what, value, limit, unit in (
+        ("force to the frame, linear sweep and two stretched extrema", force, D.RIM_F, "N"),
+        ("strain, linear sweep", linear, calc_ring.ALLOW, "%"),
+        ("strain, nonlinear replays of linear extrema", finite, calc_ring.ALLOW, "%"),
+    ):
+        ROWS.append(("landing on the rim, cold", "printed rim", what, value, float(limit), unit, limit / value, 1.))
+        bad += int(value > limit)
+        print(f"   {what}: {value:.4f} / {limit:g} {unit}{'   LOW' if value > limit else ''}", flush=True)
+    return bad
 
 
 def strain_bounds(R, U):
@@ -820,7 +875,7 @@ def main(pl=None, sol=None):
     way = (.34, .67, 1.0)
     print(len(use), "loads of use,", len(fall), "drops", flush=True)
     rim_ = [i for i, n in enumerate(sol[0]) if n.startswith(ON_RING)]
-    bad += strained(pl, loads) + hardest(pl, HH[0]) + behind(pl, res, sol)
+    bad += strained(pl, loads) + hardest(pl, HH) + behind(pl, res, sol)
     S_ = sol[1]
     off_rim = (sol[0], S_[~(np.isin(S_[:, 0], rim_) & (S_[:, 2] > 249) & (S_[:, 3] < 66))], *sol[2:])      # the rim itself: seam()
     for what, cs, need in (("use, body at any pitch", [c for c in use if not c.name.startswith("LC3")], FREE),
