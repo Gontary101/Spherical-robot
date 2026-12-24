@@ -615,6 +615,12 @@ class Play:
             self.nav.inspect_drops = True
             self.stage.log.append(dict(event="drop inspection enabled", t=round(float(self.sim.t), 3)))
 
+    def enable_recovery_sweep(self):
+        """Add a local range-return veto to prolonged rim recovery."""
+        if not self.nav.inspect_recovery_sweep:
+            self.nav.inspect_recovery_sweep = True
+            self.stage.log.append(dict(event="recovery sweep enabled", t=round(float(self.sim.t), 3)))
+
     def enable_follow_policy(self, policy):
         """Experiment on a fresh campus run. Actors and scoring are unchanged."""
         from follow_association import MeasuredFollow, RegisteredFollow
@@ -1007,6 +1013,7 @@ def main():
     ap.add_argument("--cooperative-guide", action="store_true", help="separate scene with the guide starting towards the destination and waiting around corners")
     ap.add_argument("--kin-ride-limits", action="store_true", help="report the directional ride speed bound in fresh KinSim trials")
     ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
+    ap.add_argument("--inspect-recovery-sweep", action="store_true", help="check the motion of each arm against local returns during rim recovery")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
@@ -1023,6 +1030,8 @@ def main():
             r.stage.log.append(dict(event="kinematic ride limit reporting", t=0.))
         if a.inspect_drops:
             r.enable_drop_inspection()
+        if a.inspect_recovery_sweep:
+            r.enable_recovery_sweep()
         if a.follow_policy:
             r.enable_follow_policy(a.follow_policy)
         if a.continuous_follow:

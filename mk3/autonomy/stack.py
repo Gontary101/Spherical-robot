@@ -504,6 +504,14 @@ class Autonomy:
     OUT = [(math.radians(q), d, 0.0) for q in (0, 8, -8, 15, -15, 25, -25, 40, -40, 60, -60, 90, -90) for d in (0.8, -0.8)] + [
         (math.radians(q), d, k) for q in (0, 2, -2) for d in (2.4, -2.4) for k in (0.05, -0.05, 0.1, -0.1, 0.2, -0.2, 0.4, -0.4)]      # turn on the spot, then m, 1/m
 
+    inspect_recovery_sweep = False
+
+    def _sweep(self, xy):
+        if self.inspect_recovery_sweep and self.map is not None:
+            from rim_sweep import Sweep
+            return Sweep.from_observations(self.map, xy)
+        return None
+
     def _off_the_rim(self, v, w, a, b):
         """Nearer to a drop than the law of the feet allows (a map that has moved by some centimetres is enough), hardly any command passes it, and the planner
         does not know which. After 1.5 s there: a turn and a slow piece of an arc on which no part that is over the line comes nearer to the drop, or to
@@ -522,9 +530,10 @@ class Autonomy:
             self.rim_at = x0
         if self.at_rim <= 15:
             return a, b
+        sweep = self._sweep(x0[:2])
         way = self.way_out
-        if way is None or self._frees(wrap(way[0] - x0[2]) if way[3] else 0.0, *way[1:3])[1] < 0.02:
-            best = max((self._frees(*q)[0] - 0.02 * abs(q[0]) - 0.005 * abs(q[1]), q) for q in self.OUT)
+        if way is None or self._frees(wrap(way[0] - x0[2]) if way[3] else 0.0, *way[1:3], sweep=sweep)[1] < 0.02:
+            best = max((self._frees(*q, sweep=sweep)[0] - 0.02 * abs(q[0]) - 0.005 * abs(q[1]), q) for q in self.OUT)
             way = (wrap(x0[2] + best[1][0]), *best[1][1:], True) if best[0] > 0.005 else None
         self.way_out = way
         if way is None:
@@ -542,7 +551,7 @@ class Autonomy:
         c, s = np.cos(poses[:, 2:]), np.sin(poses[:, 2:])
         return self.view.rim(poses[:, :1] + c * PARTS[:, 0] - s * PARTS[:, 1], poses[:, 1:2] + s * PARTS[:, 0] + c * PARTS[:, 1], D)
 
-    def _frees(self, turn, d, k=0.0):
+    def _frees(self, turn, d, k=0.0, *, sweep=None):
         """A turn on the spot and then d m on an arc of curvature k (1/m): how much farther from the rim (m) that brings the nearest part, up to where the
         rule of _off_the_rim ends it: at the end and at the best."""
         V, D = self.view, np.minimum(self.view.Dl, self.view.unseen + RESERVE - UNSEEN)
@@ -554,6 +563,8 @@ class Autonomy:
         m = self._parts(P, G)
         ok = ((self._parts(P[1:], D) >= RESERVE) | (m[1:] >= np.maximum(m[0], m[1]) - self.SAME)).all(1)
         n = len(ok) if ok.all() else int(np.argmin(ok))
+        if sweep is not None and n > len(q):
+            n = min(n, sweep.count(P[1:n + 1]))
         if n <= len(q):                                             # the turn alone brings nothing
             return 0.0, 0.0
         g = m[1:n + 1].min(1) - m[1].min()
@@ -583,11 +594,14 @@ class Autonomy:
             U *= [min(abs(v) / max(abs(U[0, 0]), 1e-6), 1.0), min(abs(w) / max(abs(U[0, 1]), 1e-6), 1.0)]
             U[0] = v, w
         ask = lambda U: fast.apart(x0, U, P, LATENCY, self.FREE, self.QUICK, self.SLOW, 0.06, D, V.c[0], V.c[1], CELL, V.n, BALL, _ARMS)  # noqa: E731
+        sweep = self._sweep(x0[:2]) if self.way_out is not None or self.at_rim > 15 else None
         self.stopped_by = ""
         for a, b in [(k, k) for k in (1.0, 0.75, 0.5, 0.3, 0.15)] + [(0.0, 1.0), (0.0, 0.5)]:
             if a == 0.0 and abs(w) < 0.05:
                 break
             why, _ = ask(U * [a, b])
+            if not why and sweep is not None and not sweep.stop(x0, U * [a, b]):
+                why = 2
             if not why:
                 break
             self.stopped_by = self.stopped_by or ("person" if why == 1 else "wall")
