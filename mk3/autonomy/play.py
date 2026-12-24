@@ -560,7 +560,10 @@ class Play:
         self.nav.max_step = 0.06 if o.get("stairs") is False or any(c.get("careful") for c in self.cargo.values()) else None
         x, y, h = self.places[o["place"]]
         if o["do"] == "follow":
-            self._guide((x, y))
+            blocked = self._guide((x, y))
+            if blocked:
+                self.stage.log.append(dict(event="guide route blocked", t=round(t, 3), step=self.i, why=blocked))
+                return self._end(False, blocked)
             self.mis.follow(near=None)
         elif p_near(self.sim, (x, y), 0.4) and o["do"] in ("take", "give", "wait"):
             self.phase, self.t1 = "there", t
@@ -583,7 +586,14 @@ class Play:
         p = self.sim.plane_xy()
         if not o["here"] or self.i == 0:
             o["p"][:] = p + 1.8 * np.array([math.cos(self.sim.s["yaw"]), math.sin(self.sim.s["yaw"])])
-        way = A.guide_plan.route(o["p"], goal, p) if hasattr(A, "guide_plan") else self.way(o["p"], goal)
+        if hasattr(A, "guide_plan"):
+            from guide_clearance import BlockedGuide
+            try:
+                way = A.guide_plan.route(o["p"], goal, p)
+            except BlockedGuide as exc:
+                return str(exc)
+        else:
+            way = self.way(o["p"], goal)
         a["path"], o["i"] = [o["p"].copy(), *way], 1
         o.update(here=True, wait=2.0)
 

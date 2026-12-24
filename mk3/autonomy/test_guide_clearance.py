@@ -5,7 +5,8 @@ import unittest
 
 import numpy as np
 
-from play import Actors, Play, person
+from play import Actors, Play, PERSON, person
+import quarterworld as Q
 from guide_clearance import GuidePlan
 
 
@@ -53,6 +54,36 @@ class GuideCase(unittest.TestCase):
         self.assertFalse(world.prior["occ"].any())
         for a, b in zip([start] + via, via):
             self.assertTrue(p.clear(np.linspace(a, b, 100)))
+
+    def test_blocked_route_is_scored(self):
+        p = Play.__new__(Play)
+        p.i, p.help, p.done, p.verbose, p.cargo = -1, 0, [], False, {}
+        p.steps = [dict(do="follow", place="blocked")]
+        p.places = {"blocked": [7., 4., 0.]}
+        p.nav = SimpleNamespace(state="idle")
+        p.sim = SimpleNamespace(plane_xy=lambda: np.array([3.2, 4.]), s=dict(yaw=0.), t=0., path_len=0.)
+        actor = person("guide", [[5., 4.]] * 2, .9, 0., False)
+        p.stage = SimpleNamespace(actors=Actors([actor]), log=[])
+        p.stage.actors.guide_plan = GuidePlan(fixture(), PERSON[0])
+        p._begin()
+        self.assertEqual(p.i, 1)
+        self.assertEqual(p.help, 1)
+        self.assertFalse(p.done[0]["ok"])
+        self.assertIn("outside", p.done[0]["why"])
+        self.assertEqual(p.stage.log[-1]["event"], "guide route blocked")
+
+    def test_restart_beside_an_obstacle(self):
+        # Recorded seed 0, café at 153.3 s. The next journey used to abort
+        # on the very first 15 cm segment despite positive clearance.
+        p = GuidePlan(Q.Quarter((18.4, -1.2), 0., False), PERSON[0])
+        a = np.array([14.652588734926516, 2.6363205440909816])
+        robot = np.array([13.227274207961049, 1.8014091157653254])
+        self.assertFalse(p.clear(a, .0125))
+        self.assertTrue(p.segment(a, np.array([14.75, 2.75])))
+        b = [7.4, 25.6]
+        via = p.route(a, b, robot)
+        self.assertLess(math.dist(via[-1], b), .48)
+        self.assertTrue(all(p.segment(x, y) for x, y in zip([a] + via, via)))
 
     def test_fresh_follow_only(self):
         for kind, step in (("trip", -1), ("follow", 0)):

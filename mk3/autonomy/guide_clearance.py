@@ -43,6 +43,10 @@ def actor_prior(world):
     return dict(p, occ=occ)
 
 
+class BlockedGuide(ValueError):
+    """The staged actor cannot reach the requested place safely."""
+
+
 class GuidePlan:
     def __init__(self, world, radius):
         self.p = actor_prior(world)
@@ -91,7 +95,7 @@ class GuidePlan:
         i, j, k = atlas.cells(np.array([a[0]]), np.array([a[1]]))
         i, j = int(i[0]), int(j[0])
         if not k[0] or not np.isfinite(g[i, j]):
-            raise ValueError(f"guide starts outside the connected map at {a}")
+            raise BlockedGuide(f"guide starts outside the connected map at {a}")
         cells = []
         while g[i, j] > 0 and len(cells) < 5000:
             s = g[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2]
@@ -104,13 +108,16 @@ class GuidePlan:
         # Play accepts 0.6 m. Leave 0.1 m for the walker reaching its last
         # waypoint and an extra cell fraction for rounding.
         if not cells or math.dist(cells[-1], b) > .48:
-            raise ValueError(f"no route for the guide to {b} from {a}")
+            raise BlockedGuide(f"no route for the guide to {b} from {a}")
 
         def follows_map(u, v):
             n = max(2, math.ceil(math.dist(u, v) / .025))
             q = np.linspace(u, v, n + 1)
             i, j, k = atlas.cells(*q.T)
-            return k.all() and atlas.free[i, j].all() and self.clear(q, .0125)
+            # The actor can start within half a sample of the inflated
+            # boundary after a detour. Check the continuous cell-disc
+            # distances, including both endpoints, as for live steps.
+            return k.all() and atlas.free[i, j].all() and self.segment(u, v)
 
         way = []
         start, idx = a, 0
@@ -119,7 +126,7 @@ class GuidePlan:
             while end > idx and not follows_map(start, cells[end]):
                 end -= 1
             if not follows_map(start, cells[end]):
-                raise ValueError(f"blocked guide segment {start} -> {cells[end]}")
+                raise BlockedGuide(f"blocked guide segment {start} -> {cells[end]}")
             way.append(cells[end])
             start, idx = way[-1], end + 1
         return way
