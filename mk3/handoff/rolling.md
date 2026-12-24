@@ -142,3 +142,46 @@ On the complete campus, the governor cut the path by 10.8% and braking displacem
 An extra 1.5 N resisting motion through the axle left just 0.156 N of drive reserve for the baseline and 0.359 N for the governor. With that resistance the governor reached a minimum joint angle of 1.188 rad. With 4 kg at +240 mm the governor lost its steady reserve. The arm guard stopped the test at 16.174 s with one angle at 1.149864 rad and speed at 0.883 m/s. The baseline with 2 kg or 4 kg at that height missed the final 20 mm/s criterion, despite positive steady reserves. Weight and its height both matter.
 
 **Keep the filmed controller and the unloaded, level route.** The faster profile traded some brake reserve and pitch margin for distance while improving launch reserve. Neither driver detects payload or estimates changing surface resistance. These selected simulations give no population failure rate, disturbance guarantee or hardware validation. The governor needs separate qualification and a new take before film use.
+
+## Staging the rolling and recovery controllers for film review
+
+Run these commands from the repository root with the simulation environment above. Here `run` is the complete rolling take. Generate `out100` with the [recovery instructions](getup.md) in this checkout. The recovery manifest includes `filmspec.py`, so the older recovery recording needs a fresh simulation after the film gate changes. Keep both source directories intact.
+
+```sh
+tool=mk3/demo/film/tools/guided.py
+python "$tool" prepare rolling run stage/roll
+python "$tool" prepare getup out100 stage/rise
+python "$tool" check rolling stage/roll
+python "$tool" check getup stage/rise
+python "$tool" audit rolling stage/roll
+python "$tool" audit getup stage/rise
+GUIDED_ROLLING=stage/roll GUIDED_GETUP=stage/rise python mk3/demo/film/test_guided.py -v
+python mk3/demo/film/test_loads.py -v
+python mk3/demo/film/test_preflight.py -v
+```
+
+Each preparation copies only the exact expected snapshot and raw files to temporary storage. A separate Python process audits the packets, dynamics, electrical model, contacts and shot. It must regenerate every command with zero error. The tool creates a new destination only after verification. It leaves the original measurements and any existing audit untouched. Keep the two paths under each destination together. Both are relative to `mk3`.
+
+| Take | Controller tree | Untouched Recorder file | Storyboard selection on campus |
+| --- | --- | --- | --- |
+| Rolling | `autonomy/tools/rolling/` | `demo/rec/rolling.json` | `"controller": "rolling", "rec": "rolling"` |
+| Recovery | `autonomy/tools/getup/` | `demo/rec/getup.json` | `"controller": "getup", "rec": "getup"` |
+
+Neither moving shot accepts a separate `driver`, posed display or replacement recording. These releases require explicit review and installation. The preparation tool leaves the active release folders, recordings, scenes and storyboard alone. For an installed release, pass `mk3` as the root to `check` or `audit`.
+
+Inside each controller tree, `proof/` holds the packet archives, original measurement index, fresh audit and `replay.json` with SHA-256 fingerprints of the recording, code and evidence. The checks bind files to the reviewed release. They provide no independent signature of its author. `check` verifies the receipt, active sources and compiled candidate. `audit` additionally repeats the complete packet replay on a temporary copy. Its CPU timings will vary. The receipt is bound to the audit that produced it.
+
+The rolling controller has exactly five Python modules, `arms`, `estimator`, `free_roll`, `wbc` and `rolling_driver`. All five must match both the Recorder and the active sources. The arm lookup, simulation, specification, scene dependencies, C7 electrical model, harness and raw archive must match as well. The 500 Hz replay covers 26,000 commands, including 24,000 free-control ticks. Recovery uses its C7-derived manifest and 13 imported controller modules including `lowlevel`. C7's unused `estimator.py` remains in the snapshot. Recovery requires 1,500 survey and 4,000 recovery commands, accepted registration and clearance for both postures.
+
+The fit gate reads the release receipt after the existing frozen CAD, scene, loads, physical contacts, claims, edge, tyre and mass checks. The rolling exception to the `lowlevel.py` requirement applies only to its complete verified file set. All other moving controllers retain their previous driver requirements. The integration tests substitute the freeze result only inside the test process to exercise the later gates. The actual release still needs a frozen robot, confirmed scenes and the normal film verification, including joints and cameras.
+
+### Moving to a revalidated CAD table
+
+First compare the new build and revalidate the embedded simulation table. For a table-only change, supply the old model from a previously verified snapshot. The following prints a proposed patch for review. It rejects edits outside the literal `MASS` value, unknown old hashes and unchanged models.
+
+```sh
+python mk3/demo/film/tools/guided.py repin stage/roll/autonomy/tools/rolling/sim/model.py > guided-pins.patch
+git apply --check guided-pins.patch
+```
+
+Review the table and both updated pins before applying the patch. This command makes no release decision. Rebuild both takes with fresh output directories after a model change, then rerun the audits, sensitivity, geometry and film checks. No external mass override or modification of an existing recording can substitute for this.
