@@ -5,6 +5,7 @@ The simulation compresses a tyre by its load (sim/model.py, tyre law 2: 2.3 mm a
 and the undeformed CAD tread would reach into the ground. Rubber() bends the pads in every frame as the finite elements say (Pad) and lays
 what is left onto the visible surface, so that the picture shows the contact of the recording. verify.py measures the very same meshes.
 """
+import gc
 import json
 import math
 import os
@@ -30,8 +31,35 @@ class Mesh:
 
     @property
     def tree(self):
-        if self._t is None: self._t = BVHTree.FromPolygons(self.v.tolist(), self.tri.tolist(), all_triangles=True)
+        if self._t is None:
+            # Temporaries contain only lists and numbers. No cycle can be formed.
+            active = gc.isenabled()
+            if active: gc.disable()
+            try: self._t = BVHTree.FromPolygons(self.v.tolist(), self.tri.tolist(), all_triangles=True)
+            finally:
+                if active: gc.enable()
         self.used = Mesh.clock; return self._t
+
+
+def separate(m, e):
+    """Can every triangle of the static world be proven disjoint from m's box?
+    This answers ONLY the surface question. Containment still uses the original
+    ray and nearest-point tests. An uncertain pair always takes the full test.
+    """
+    # Large meshes are better served by the full BVH. Bound peak temporary memory.
+    if e.kind != "world" or len(e.tri) > 150000: return False
+    e._box_clock = Mesh.clock
+    if not hasattr(e, "_boxes"):
+        v = e.v[e.tri]
+        # Bound both original doubles and the single precision used by Blender.
+        lo, hi = v.min(1), v.max(1)
+        e._boxes = np.minimum(lo, lo.astype(np.float32)).T.copy(), np.maximum(hi, hi.astype(np.float32)).T.copy()
+    lo, hi = e._boxes
+    # Extra outward guard. Strictly disjoint only. Retain all unordered comparisons.
+    a = np.minimum(m.lo, m.lo.astype(np.float32)) - 1e-4
+    b = np.maximum(m.hi, m.hi.astype(np.float32)) + 1e-4
+    return bool(((lo[0] > b[0]) | (hi[0] < a[0]) | (lo[1] > b[1]) | (hi[1] < a[1]) |
+                 (lo[2] > b[2]) | (hi[2] < a[2])).all())
 
 
 def forget(env, after=12):
@@ -39,6 +67,7 @@ def forget(env, after=12):
     Mesh.clock += 1
     for e in env:
         if e._t is not None and Mesh.clock - e.used > after: e._t = None
+        if hasattr(e, "_boxes") and Mesh.clock - e._box_clock > after: del e._boxes
 
 
 def evaluated(o, dg, group, kind, M=None):
@@ -98,7 +127,7 @@ def pierced(m, o, i, j):
 def depth(a, b):
     """Largest penetration of two meshes and where: corners of one inside the other, edges of one through the other, one wholly inside the other."""
     if (a.lo > b.hi).any() or (b.lo > a.hi).any(): return 0.0, None
-    ov = a.tree.overlap(b.tree)
+    ov = [] if separate(a, b) else a.tree.overlap(b.tree)
     if not ov:
         for m, o in ((a, b), (b, a)):
             if (m.lo > o.lo).all() and (m.hi < o.hi).all() and inside_of(o, p := m.v[m.tri[0]].mean(0)) and (h := o.tree.find_nearest(Vector(p)))[0] is not None and (Vector(p) - h[0]).dot(h[1]) < 0: return max(h[3], .001 * (h[3] > 1e-4)), tuple(round(float(x), 3) for x in p)
@@ -107,7 +136,8 @@ def depth(a, b):
     for m, o, col in ((a, b, 0), (b, a, 1)):
         front = np.unique(m.tri[np.unique([p[col] for p in ov])]); seen = np.zeros(len(m.v), bool)
         for _ in range(12):                                       # from the crossing line inwards, as long as points lie inside
-            ring = np.unique(m.tri[np.isin(m.tri, front).any(1)]); front = ring[~seen[ring]]; seen[front] = True; inside = []
+            member = np.zeros(len(m.v), bool); member[front] = True
+            ring = np.unique(m.tri[member[m.tri].any(1)]); front = ring[~seen[ring]]; seen[front] = True; inside = []
             for i in front[:4000]:
                 p = m.v[i]
                 if (p < o.lo).any() or (p > o.hi).any(): continue
