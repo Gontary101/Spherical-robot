@@ -1,0 +1,109 @@
+"""Choose a visible following station after a break in the measured trail."""
+import math
+
+import numpy as np
+
+from follow_association import RegisteredFollow
+from mission import KEEP
+from planner import BALL
+
+
+def visible(x, y, points, radius):
+    d = points - x
+    u = y - x
+    k = np.clip(d @ u / max(1.e-10, float(u @ u)), 0., 1.)
+    return not np.any(np.linalg.norm(d - u * k[:, None], axis=1) < radius)
+
+
+def choose(nav, q, goal):
+    if nav.sure is not True or nav.p2m is None or nav.prior is None:
+        return None
+    me = nav.pos[:2]
+    guide = q["x"]
+    if np.linalg.norm(me - guide) <= KEEP + .35:
+        return None
+    # Find obstacles just around the candidate arc, then unproject into odometry.
+    prior = nav.prior
+    c, s, tx, ty = nav.p2m
+    R = np.array([[c, -s], [s, c]])
+    cell = prior["cell"]
+    centre = (R @ guide + [tx, ty] - prior["origin"]) / cell
+    r = (KEEP + BALL) / cell + 2.
+    size = np.array(prior["occ"].shape[::-1])
+    # Never infer a clear line of sight from missing cells at a map edge.
+    if np.any(centre - r < 0.) or np.any(centre + r > size):
+        return None
+    j0, i0 = np.floor(centre - r).astype(int)
+    j1, i1 = np.ceil(centre + r).astype(int)
+    i, j = np.nonzero(prior["occ"][i0:i1, j0:j1])
+    if len(i) == 0:
+        return None
+    points = (((np.column_stack([j + j0, i + i0]) + .5) * cell + prior["origin"]) - [tx, ty]) @ R
+    width = BALL + math.sqrt(.5) * cell
+    if visible(guide, goal, points, width):
+        return None
+    # Traverse the near semicircle from the direct heading first; reserve
+    # a body-wide sightline to the guide. The normal planners decide access.
+    yaw = math.atan2(*(me-guide)[::-1])
+    for step in range(10):
+        for side in (-1, 1):
+            t = yaw + math.radians(step * side * 10.)
+            p = guide + KEEP * np.array([math.cos(t), math.sin(t)])
+            if visible(p, guide, points, width):
+                return p
+    return None
+
+
+class VisibleFollow(RegisteredFollow):
+    """Request a clear following position and face a stationary guide after a gap."""
+
+    def _station(self):
+        n, q = self.nav, self.person
+        if not (self.task and q and self.state == "following" and n.goal is not None
+                and self.task["observations_only"] and not n.deaf and n.start is None
+                and n.sure is True and n.p2m is not None and n.prior is not None):
+            return
+        # The old trail cannot be interpolated across an occlusion.
+        trail = q["trail"]
+        if len(trail) < 2 or not np.any(np.linalg.norm(np.diff(trail[-7:], axis=0), axis=1) > .8):
+            return
+        if "station" in q and np.linalg.norm(q["x"] - q["anchor"]) > .25:
+            del q["station"]
+        if q["t"] == self.t and "station" not in q:
+            g = choose(n, q, n.goal["xy"])
+            if g is not None:
+                q.update(station=g, anchor=q["x"].copy())
+        if "station" in q and np.linalg.norm(n.pos[:2] - q["x"]) > KEEP + .35:
+            n.track(q["station"])
+            self.data.update(visible_station=True)
+            return True
+
+    def _follow(self, p, cmd):
+        out = super()._follow(p, cmd)
+        n, q = self.nav, self.person
+        if n.goal is not None and n.goal.get("align"):
+            n.goal["h"] = None
+            n.goal.pop("align")
+        # Only the station actually selected on this tick can request a turn.
+        if not self._station():
+            return out
+        # Do not brake on the first frame after reacquisition. Wait until
+        # a full second of new observations supports a stationary guide.
+        if "orient" not in q:
+            if (q["t"] != self.t or not q["was"] or self.t - q["was"][0][0] < 1.
+                    or np.linalg.norm(q["v"]) >= .25):
+                return out
+        if q.get("aligned") is not None and np.linalg.norm(q["aligned"] - q["x"]) < 1.:
+            return out
+        h = math.atan2(*(q["station"] - n.pos[:2])[::-1])
+        c = math.cos(h - n.yaw)
+        if c > .9:
+            q["aligned"] = q["x"].copy()
+            return out
+        if c < .6 or "orient" in q:
+            q.setdefault("orient", self.t)
+            if self.t - q["orient"] < 3.:
+                n.track(n.pos[:2].copy())
+                n.goal.update(h=h, align=True)
+                self.data.update(align=True)
+        return out
