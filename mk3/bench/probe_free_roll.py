@@ -28,7 +28,7 @@ def ramp(t, duration, blend=2.):
     return duration-.5*left*left/blend, left/blend
 
 
-def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20):
+def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20, tilt=0.):
     robot = model.Robot(model.build_xml(masses=model.load_masses(masses), mu=mu, payload=payload, pos=(0, 0, .297)))
     m, d = robot.m, robot.d
     dt = m.opt.timestep
@@ -62,7 +62,7 @@ def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20):
                 ref.lift = arms.order(*lift, s["qF"], s["qR"], s["mast"])
             tau = stand.step(s, ref, dt)
         else:
-            tau = drive.step(s, target, acc*du-brake*dd, yaw)
+            tau = drive.step(s, target, acc*du-brake*dd, yaw, math.radians(tilt)*(dd-du))
         d.xfrc_applied[robot.bid["base"], 4] = kick if cruise+8 <= t < cruise+8.1 else 0.
         robot.apply(tau)
         robot.step()
@@ -86,7 +86,7 @@ def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20):
     peak = lambda k: float(abs(z[k][drive_mask]).max())
     last = t[z["extra"] > 0]
     result = dict(masses_sha256=hashlib.sha256(Path(masses).read_bytes()).hexdigest(), kg=robot.mass, payload=payload,
-                  mu=mu, acc=acc, brake=brake, speed=speed, turn=yaw_rate, kick_Nm=kick, samples=len(t), dt=dt, cruise_s=cruise,
+                  mu=mu, acc=acc, brake=brake, tilt=tilt, speed=speed, turn=yaw_rate, kick_Nm=kick, samples=len(t), dt=dt, cruise_s=cruise,
                   brake_s=slow, stop_s=stop, last_extra_s=float(last[-1]) if last.size else None,
                   extra_steps=int(z["extra"][drive_mask].sum()), missing_steps=int(z["missing"][drive_mask].sum()),
                   min_gap_m=float(z["gap_m"][drive_mask].min()), collision_m=float(z["collision_m"].max()),
@@ -115,6 +115,9 @@ if __name__ == "__main__":
     p.add_argument("path", help="output trace .npz")
     for option, default in dict(payload=0., acc=.085, mu=.9, speed=2., yaw_rate=.45, kick=0., brake=.20).items():
         p.add_argument("--"+option.replace("_", "-"), type=float, default=default)
+    p.add_argument("--tilt", type=float, default=0.,
+                   help="signed nose-up degrees during launch, opposite when braking. "
+                        "A tilted trial still reports failure of the 3 degree upright objective.")
     result = run(**vars(p.parse_args()))
     print(json.dumps(result, indent=2, allow_nan=False))
     sys.exit(int(bool(result["failed"])))

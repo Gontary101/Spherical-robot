@@ -38,7 +38,8 @@ class FreeRoll:
         p = projection(robot)
         mass = np.empty((m.nv, m.nv))
 
-        def plant(split):
+        def plant(split, theta=0.):
+            d.qpos[3:7] = [math.cos(theta/2), 0., math.sin(theta/2), 0.]
             d.qpos[robot.jq["armF"]] = Q0 + split
             d.qpos[robot.jq["armR"]] = Q0 - split
             mj.mj_forward(m, d)
@@ -48,6 +49,13 @@ class FreeRoll:
         # Steady accelerating solutions along the antisymmetric shape coordinate.
         self.grid = np.linspace(-SPAN, SPAN, 153)
         self.table = np.array([np.stack((g, h[:, 0])) for h, g in map(plant, self.grid)])
+        # Gravity and the pitch-dependent part of the forward inertia column are first harmonics.
+        def quadrant(angle):
+            return np.array([np.stack((g, h[:, 0])) for h, g in (plant(x, angle) for x in self.grid)])
+        plus, minus = quadrant(math.pi/2), quadrant(-math.pi/2)
+        self.offset = .5*(plus+minus)
+        self.sine = .5*(plus-minus)
+        self.cosine = self.table-self.offset
         h, _ = plant(0.)
         x0 = d.qpos.copy()
 
@@ -74,10 +82,11 @@ class FreeRoll:
             raise ValueError("unstable linear model")
         self.distance_error = self.heading_error = 0.
 
-    def trim(self, speed, acceleration):
+    def trim(self, speed, acceleration, pitch=0.):
         # Eliminate drive torque from the longitudinal and pitch equations.
         # The rolling moment acts on absolute wheel spin, hence only row 0.
-        f = self.table[:, 0] + acceleration * self.table[:, 1]
+        table = self.offset + math.cos(pitch)*self.cosine + math.sin(pitch)*self.sine if pitch else self.table
+        f = table[:, 0] + acceleration * table[:, 1]
         moment = -f[:, 1] - R * f[:, 0]
         drag = self.drag * math.tanh(speed/.07)
         if not (np.all(np.diff(moment) > 0) and moment[0] <= drag <= moment[-1]):
@@ -86,13 +95,13 @@ class FreeRoll:
         return d, np.array([R*np.interp(drag, moment, f[:, 0]) + drag,
                             np.interp(drag, moment, f[:, 2]), np.interp(drag, moment, f[:, 3])])
 
-    def step(self, s, speed, acceleration, yaw_rate):
-        split, u = self.trim(speed, acceleration)
+    def step(self, s, speed, acceleration, yaw_rate, pitch=0.):
+        split, u = self.trim(speed, acceleration, pitch)
         v = R * (.5*(s["wl"]+s["wr"]) + s["pitch_rate"])
         dv, dw = v-speed, yaw_rate-s["w"]
         self.distance_error += self.dt * dv
         self.heading_error += self.dt * dw
-        state = [s["swing"], s["qF"]-Q0-split, s["qR"]-Q0+split, dv,
+        state = [s["swing"]-pitch, s["qF"]-Q0-split, s["qR"]-Q0+split, dv,
                  s["pitch_rate"], s["dF"], s["dR"], self.distance_error]
         total, front, rear = u - self.gain @ state
         turn = 15*dw + 14*self.heading_error
