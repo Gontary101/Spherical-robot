@@ -185,3 +185,32 @@ git apply --check guided-pins.patch
 ```
 
 Review the table and both updated pins before applying the patch. This command makes no release decision. Rebuild both takes with fresh output directories after a model change, then rerun the audits, sensitivity, geometry and film checks. No external mass override or modification of an existing recording can substitute for this.
+
+## Optional terminal brake for a high payload
+
+The original unloaded take and its release inputs are unchanged. `loaded.py` selects a wrapper only for the straight single-stop diagnostic. It never receives simulated speed, payload or pose. It infers forward speed from R times the sum of mean shaft speed and measured pitch rate. During the constant −0.28 m/s² phase above 0.4 m/s, it averages the excess over the reference. If that average exceeds 20 mm/s it enables the correction for this stop. This residual includes sensor lag, slip and radius error. It cannot determine cargo mass.
+
+Near rest the distance integrator can command significant reverse motion to recover a tracking error. With commanded speed v, use w = clip(1 − v/0.4, 0, 1). Multiply accumulated error by exp(−0.8 w Δt) before the ordinary integral update. Remove the fraction w² of the regulator's wheel friction compensation. Actual friction and all plant and safety limits stay in force. At 4 kg the original, integral-only and friction-only trials reached 36.47, 19.77 and 32.53 mm/s respectively in the final second. The combination reached 4.79 mm/s.
+
+With a plateau B and linear shoulders of duration T, the ideal stop from V takes V/B + T seconds and covers V(V/B + T)/2. At 0.4 m/s, 2.43 s remain. The remaining reference distance is v²/(2B) + BT²/24. The wrapper adds the wheel odometry since negative acceleration began and an estimate of the remaining tracking error, the mean excess speed times v/B + T/2. This is a point forecast. On the recorded empty campus packets it predicted 9.216 m against 9.307 m observed. It cannot provide a guaranteed stopping distance. In an idealized sampled linearization of pitch and forward speed, the slowest decay rate across three tested loads, 6 and 10 ms sensor ages and two assumed drag slopes changed from 0.065/s to 0.617/s. The model omits stick-slip and time-varying trim. Retain the nonlinear checks.
+
+```sh
+p=mk3/bench/rolling
+python "$p/test_loaded.py" -v
+python "$p/loaded.py" replay run
+python "$p/loaded.py" study braking heavy half nominal heavy42 half42 heavy7 half7
+```
+
+All seven independently initialized cases completed 26,000 steps on isolated campus asphalt. The source log `road11status.log` has SHA-256 `adbbda82639f04c3dec46c5c7c7471627ba6f851d307a89b57982ea6ce8e64b6`. The table uses maximum planar speed in the final second. Cruise is mean longitudinal speed. The split-limit reserve remains a steady estimate. Half and heavy carry 2 and 4 kg respectively, centred 240 mm above the axle. Unsuffixed cases use seed 1, tyre friction 0.9 and 5 ms delay. Suffixes 42 and 7 change the seed, reduce friction to 0.5 and increase configured delay to 9 ms.
+
+| Case | Cruise, m/s | Brake, m | Reverse, mm | Hold, mm/s | Pitch peak, ° | Min arm, rad | Drive reserve, N |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| nominal | 2.006 | 9.306 | 94.6 | 8.47 | 0.836 | 1.312 | 1.580 |
+| half | 2.015 | 9.493 | 24.9 | 6.50 | 0.856 | 1.250 | 1.093 |
+| heavy | 2.027 | 9.717 | 19.9 | 4.79 | 0.708 | 1.169 | 0.431 |
+| half42 | 2.020 | 9.373 | 26.9 | 4.18 | 1.008 | 1.256 | 1.075 |
+| heavy42 | 2.029 | 9.596 | 20.1 | 6.23 | 1.080 | 1.208 | 0.554 |
+| half7 | 2.020 | 9.382 | 15.8 | 3.89 | 0.540 | 1.257 | 1.130 |
+| heavy7 | 2.029 | 9.592 | 12.4 | 6.16 | 0.691 | 1.198 | 0.436 |
+
+The empty campus replay reproduced every command exactly and never enabled the correction. In paired local runs, the correction added 10 and 17 mm of forward excursion at 2 and 4 kg. Launch still has only 19 mrad of arm margin and 0.431 N of estimated reserve at 4 kg. The payload bodies have no collision geometry. These seven trials do not qualify hardware, slopes, unknown loads or emergency braking. Keep the shot unloaded.
