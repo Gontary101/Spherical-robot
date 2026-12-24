@@ -37,7 +37,7 @@ TUMBLE, TUM_F, TUM_M = (-32, -15, 5, 20, 34, 48, 69, 90, 111, 132, 146, 160, 180
 NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE, MADE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.3, 0.25              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
-LIFE_AL = {"al": (310.0, 97.0), "deck7075": (490.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
+LIFE_AL = {"al": (310.0, 97.0), "plate7075": (490.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
 R_DISC, SLIT = 4.5, 0.1
 LAST, FINER = 2.0, 1.2                                              # mm, elements at the deck's outer screws on the plate that carries the arm, as in calc_plate.py; and for the check with a finer mesh
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
@@ -68,7 +68,7 @@ def ear(k):
 
 
 def metal(n):
-    return "al" if n.startswith(("plate", "drive")) else "deck7075" if n.startswith("deck") else "al5052"
+    return "plate7075" if n.startswith(("plate_", "deck")) else "al" if n.startswith("drive") else "al5052"
 
 
 def ends():
@@ -82,35 +82,19 @@ def reliefs():
         (m * B.FLANGE["deck"], s * (B.YP - B.RAIL - 2), B.ZD[1]) for m in (1, -1) for s in (1, -1)]
 
 
-def pieces(real="L", split_arch=False, drilled=False, monolithic=None):
-    """real: the plate with its true shape; the other one has its outline and large windows, 5 mm all over, and only passes the load on."""
-    P, J, _ = C.built(("wheel", "arm", "body"))
+def pieces(real="L"):
+    """Use both drilled side plates with their integral arches. The loaded
+    side still controls local refinement and the arm loading direction.
+    """
+    P, J, _ = C.built(CP.MODULES)
     scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw"))]
     out = {}
     for s, sg in (("L", 1), ("R", -1)):
         mine = [j.seat for n, j in scr if j.seat[1] * sg > 0]
-        fill = [cyl(5.5, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for name, j in J.items()
-            if j.d == 3 and j.members[-1] == f"plate_{s}" and not (monolithic and s == real and name.startswith("arch_screw_"))]      # tapped holes; those that a screw only passes stay open
+        fill = [cyl(5.5, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for j in J.values() if j.d == 3 and j.members[-1] == f"plate_{s}"]      # tapped holes; those that a screw only passes stay open
         q = P[f"plate_{s}"].shape
-        if s != real:
-            f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
-            q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         hub = tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0))
-        arch = B.arch() if sg > 0 else B.c2(B.arch())
-        if monolithic and s == real:
-            # One-sided shape sensitivity only. P is unchanged for inertia.
-            q = monolithic(q) if sg > 0 else B.c2(monolithic(B.c2(q)))
-            whole = solid(q.fuse(hub, *fill).clean())
-            if not whole.isValid():
-                raise ValueError("invalid plate after hub and pads")
-            out[f"plate_{s}"] = whole
-        elif split_arch and s == real:
-            if drilled:
-                arch = P[f"rim_arch_{s}"].shape
-            # Leave a material boundary. Gmsh fragments the two solids into a conforming mesh.
-            out[f"plate_{s}"] = cq.Compound.makeCompound([solid(q.fuse(hub, *fill).clean()), arch])
-        else:
-            out[f"plate_{s}"] = solid(q.fuse(hub, arch, *fill).clean())
+        out[f"plate_{s}"] = solid(q.fuse(hub, *fill).clean())
     for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips()) if hasattr(B, "end_strips") else B.belly_pan()), ("deck", B.deck())):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
@@ -123,7 +107,7 @@ def pieces(real="L", split_arch=False, drilled=False, monolithic=None):
     h = drive_housing()                                             # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
     out["drive_ring"] = solid(fuse(B.drive_ring(), *[p.cut(wall) for p in pins], B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
     for n, q in out.items():
-        assert len(q.Solids()) == 1 + int(split_arch and n == f"plate_{real}"), f"{n}: {len(q.Solids())} loose pieces"
+        assert len(q.Solids()) == 1, f"{n}: {len(q.Solids())} loose pieces"
     return out, scr, P
 
 
@@ -265,12 +249,8 @@ ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 class Frame:
     """Displacements for any number of loads with one factorization."""
 
-    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST, split_arch=False, interface=None, drilled=False, monolithic=None):          # --coarse: a third of the memory, to compare two drawings, not to judge
-        if not split_arch and (interface is not None or drilled):
-            raise ValueError("arch diagnostic requires split_arch")
-        if split_arch and monolithic:
-            raise ValueError("a monolithic plate has no bond surface")
-        shapes, self.scr, parts = pieces(real, split_arch, drilled, monolithic)
+    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST):          # --coarse: a third of the memory, to compare two drawings, not to judge
+        shapes, self.scr, parts = pieces(real)
         self.real, self.sg = real, 1 if real == "L" else -1
         fine = [*fine, *((p, FINER) for p in reliefs()), *(((m * 270.2, self.sg * 64.5, -93.9), 3.0) for m in (1, -1)), *((j.seat, last) for n, j in self.scr if abs(j.seat[0]) > (105 if n.startswith("deck") else 120) and (j.seat[1] * self.sg > 0 or n.startswith("pan")))]
         self.G = inertia(parts, True)
@@ -283,9 +263,6 @@ class Frame:
         g = connected_components(sp.csr_matrix((np.ones(len(T) * 9), (np.repeat(T[:, 0], 9), T[:, 1:].ravel())), shape=(len(X),) * 2), False)[1]
         loose = {n: X[np.unique(t[g[t[:, 0]] != np.bincount(g).argmax()])].mean(0).round(1).tolist() for n, t in self.el.items() if (g[t[:, 0]] != np.bincount(g).argmax()).any()}
         assert not loose and len(np.unique(T)) == len(X), f"not joined to the rest: {loose}, nodes without an element: {len(X) - len(np.unique(T))}"
-        self.interface = interface
-        if interface is not None:
-            self.X = X = interface.split(X, self.el)
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.degrees(np.arctan2(X[:, 2], X[:, 0]))
         far = np.unique(self.el["plate_R"])
         a, b, c = (far[np.argmin(np.linalg.norm(X[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
@@ -299,7 +276,7 @@ class Frame:
             assert len(i) > 11, n
             wt[n] = np.isin(np.arange(len(X)), i) * 1.0
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
-            o, m = wt[n] * 2.75e-6, self.r > 235
+            o, m = wt[n] * RHO["al7075"], (self.r > 235) | (np.abs(X[:, 1]) > B.YO)
             wt[n] = np.where(m, o, o * (self.G[n]["mass"] - o[m].sum()) / o[~m].sum())
         self.wt, self.tot, self.cross = wt, combine(list(self.G.values())), np.unique(cross)
         self.seat = {s: (lambda n: n[(abs(X[n, 1]) < 59.9) & (self.r[n] < 58.1)])(np.unique(self.el["plate_" + s])) for s in "LR"}
@@ -362,8 +339,6 @@ class Frame:
 
     def solve(self):
         key = hashlib.md5(self.X.tobytes())
-        if self.interface is not None:
-            key.update(self.interface.k.tobytes())
         for f in self.R:
             key.update(f.tobytes())
         self.U, = kept("solution", key.digest(), lambda: [self.solved()])
@@ -373,7 +348,7 @@ class Frame:
         X, T, fr = self.X, np.vstack(list(self.el.values())), self.free
         new = np.full(3 * len(X), -1)
         new[fr] = np.arange(len(fr))
-        K = sp.csr_matrix((len(fr), len(fr))) if self.interface is None else self.interface.stiffness(new)
+        K = sp.csr_matrix((len(fr), len(fr)))
         for q in np.array_split(T, max(1, len(T) // 40000)):
             k = 0
             for L in GAUSS:
@@ -407,6 +382,61 @@ class Frame:
                 s = np.einsum("ij,ejk,ekw->eiw", ELAST, strain(self.X, T[k], L)[0], u, optimize=True)
                 out[k] = np.maximum(out[k], np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1)))
         return out
+
+    def stress_peak(self, T, W, *, cuda=False, block=4096, combinations=768):
+        """Largest equivalent stress and first winning case per element.
+
+        Work on all four quadrature points, all combinations and all elements
+        in bounded memory. Associate the linear strain and stress operators
+        with the displacement responses *before* applying the load cases.
+        Omit only identically zero rows of W. No modal or load truncation.
+        """
+        if (W.ndim != 2 or not W.shape[1] or W.shape[0] != self.U.shape[2]
+                or not np.isfinite(W).all() or min(block,combinations) <= 0):
+            raise ValueError("invalid load matrix or block size")
+        peak = np.zeros(len(T))
+        winner = np.zeros(len(T),dtype=np.int64)
+        active = np.flatnonzero(np.any(W != 0.,axis=1))
+        if not len(active):
+            return peak,winner
+        if cuda:
+            import cupy as xp
+        else:
+            xp = np
+        weights = xp.asarray(np.ascontiguousarray(W[active],dtype=np.float64))
+        # The squared norm of these five components is exactly von Mises².
+        # The hydrostatic component is in the null space.
+        projection = np.zeros((5,6))
+        projection[0,:2] = np.sqrt(.75),-np.sqrt(.75)
+        projection[1,:3] = .5,.5,-1.
+        projection[2:,3:] = np.sqrt(3.)*np.eye(3)
+        operator = projection @ ELAST
+        for first in range(0,len(T),block):
+            k = slice(first,first+block)
+            t = T[k]
+            m = len(t)
+            ix = xp.arange(m)
+            u = np.take(self.U[t],active,axis=-1).reshape(m,30,-1)
+            best = xp.zeros(m,dtype=xp.float64)
+            case = xp.zeros(m,dtype=xp.int64)
+            for L in GAUSS:
+                H = strain(self.X,t,L)[0]
+                basis = xp.asarray(((operator @ H) @ u).reshape(m*5,-1))
+                for j in range(0,weights.shape[1],combinations):
+                    s = (basis @ weights[:,j:j+combinations]).reshape(m,5,-1)
+                    q = xp.sum(s*s,axis=1)
+                    w = xp.argmax(q,axis=1)
+                    value = q[ix,w]
+                    better = (value > best) | ((value == best) & (j+w < case))
+                    case = xp.where(better,j+w,case)
+                    best = xp.maximum(best,value)
+            if cuda:
+                best,case = xp.asnumpy(best),xp.asnumpy(case)
+            peak[k] = np.sqrt(best)
+            winner[k] = case
+        if not np.isfinite(peak).all():
+            raise FloatingPointError("invalid peak stress")
+        return peak,winner
 
     def handed(self, T, nodes, W):
         """Force (N) and moment about the origin (N m) that the elements T take in at the nodes, per column of W."""
@@ -508,7 +538,11 @@ TRUNNION = CP.C0 * (1, 0, 1) + (0, CP.YT, 0)
 
 def arm_mask(c, t):
     r = np.hypot(c[:, 0] - t[0] * CP.C0[0], c[:, 2])
-    return ~((r < 60) & (abs(c[:, 1] - t[1] * 60) < 6)) & ~((r < 19) & (c[:, 1] * t[1] < -59))        # under the actuator's ring, round the trunnion's bearing
+    # Seat exclusions stop at the outer plate face. The metal above the
+    # seat, including the root radii, must be checked under the arm loads.
+    under = (r < 60) & (abs(c[:, 1] - t[1] * 60) < 6)
+    trunnion = (r < 19) & (c[:, 1] * t[1] < -59)
+    return (abs(c[:, 1]) > B.YO) | ~(under | trunnion)
 
 
 def arms(R):
@@ -635,7 +669,7 @@ class Report:
     def judge(self, title, cases, need, blows=N_LAND):
         W = np.stack([self.comb(w) for _, w in cases], 1)
         self.done[title] = cases, need, blows
-        v = self.fr.stress(self.T, W)
+        v,which = self.fr.stress_peak(self.T,W,cuda=os.environ.get("GYRA_DROP_CUDA") == "1")
         print(f"\n{title}")
         if B.OFF:
             self.clear(W, cases)
@@ -651,19 +685,20 @@ class Report:
             q = np.flatnonzero((self.own == k) & self.judged)
             if not len(q):
                 continue
-            e, w = np.unravel_index(v[q].argmax(), v[q].shape)
-            sf = self.SY[n] / max(v[q[e], w], 1e-9)
+            e = v[q].argmax()
+            w = which[q[e]]
+            sf = self.SY[n] / max(v[q[e]], 1e-9)
             self.bad += sf < need
             life, self.top[title, n] = "", (sf, need, self.c[q[e]].round(1).tolist())
             if 0 < need < LIFT and n != "drive housing":                          # a hard landing: every point from nothing to its largest stress, SWINGS times each
                 t = metal(n)
                 su, se = LIFE_AL[t]
-                lf = .9 * su * (1e3 / blows / SWINGS) ** (math.log10(.9 * su / se) / 5.7) / (v[q[e], w] / 2 / (1 - v[q[e], w] / 2 / su))
+                lf = .9 * su * (1e3 / blows / SWINGS) ** (math.log10(.9 * su / se) / 5.7) / (v[q[e]] / 2 / (1 - v[q[e]] / 2 / su))
                 self.bad += lf < 1
                 life = f"; {blows:,} such {'landings' if blows == N_LAND else 'blows'} {lf:.2f}{'' if lf >= 1 else '   LOW'}"
-            print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}{life}", flush=True)
+            print(f"   {n:14s}{v[q[e]]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}{life}", flush=True)
             if sf < need:                                           # one bad element or a place that really bears it? its neighbours, and its shape: 1 is a regular tetrahedron
-                top, far, x = v[q].max(1), [], self.fr.X[self.T[q[e], :4]]
+                top, far, x = v[q], [], self.fr.X[self.T[q[e], :4]]
                 for o in np.argsort(-top)[:4000]:
                     if len(far) < 6 and all(np.linalg.norm(self.c[q[o]] - self.c[q[u]]) > 6 for u in far):
                         far.append(o)

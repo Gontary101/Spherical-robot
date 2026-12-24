@@ -20,7 +20,7 @@ PACK = {"insert": .15, "pem": .45, "washer": .05, "nut": .10, "dowel": .40}     
 # setup 50 ... 150 per piece, 35 ... 85 per hour (jiga.io, custom-cnc-machining-costs-2026); hours are our guess: hub and shaft 1.5 ... 3, snout 1 ... 2
 TURNED = (1780, 3460)
 BAR = ("The six large turned 7075 pieces (hub, shaft, snout) are certainly too low: the bar for one hub alone costs about US$ 230 at a retailer (speedymetals.com). "
-       f"With usual shop rates they come to US$ {TURNED[0]} ... {TURNED[1]} together instead of {{:.0f}}, and the robot to US$ {{:.0f}} ... {{:.0f}}.")
+       f"With usual shop rates they come to US$ {TURNED[0]} ... {TURNED[1]} together instead of {{:.0f}}, and the priced subtotal to US$ {{:.0f}} ... {{:.0f}}.")
 KIND = {"cots": "bought", "custom": "made", "consumable": "wire, tape, glue", "fastener": "fasteners"}
 
 
@@ -85,8 +85,13 @@ def main():
     turned = money(r for r in R if r["item"] in ("hub", "shaft", "snout"))
     top = sorted(R, key=lambda r: -r["total"])[:10]
     who = lambda r: r["spec"].get("supplier") or r["spec"].get("process", "")
+    miss = [r["item"] for r in R if r["price"] is None]
+    status = "missed" if total > GOAL else "open pending quotations" if miss else "met"
+    label = "Priced subtotal" if miss else "Total"
     T = [f"# Parts and cost, {commit()}", "",
-         f"**US$ {total:.0f}** for one robot of {robot['mass']:.1f} kg, bought parts US$ {money(by('kind', 'cots')):.0f} of it. The first goal, US$ {GOAL:.0f} for everything, is " + ("missed" if total > GOAL else "met") + ". Without shipping, tax, tools and work.", "",
+         f"**{label} US$ {total:.0f}** for one robot of {robot['mass']:.3f} kg. Bought parts US$ {money(by('kind', 'cots')):.0f}. "
+         f"Goal of US$ {GOAL:.0f} {status}. Excludes shipping, tax, tools and work.", "",
+         *([f"Excluded pending quotations for {', '.join(miss)}.", ""] if miss else []),
          "| | pieces | different | US$ | of it read at a vendor | unchecked | estimate |", "|---|---|---|---|---|---|---|"]
     for k, n in KIND.items():
         q = by("kind", k)
@@ -96,7 +101,6 @@ def main():
     T += [f"| {r['item']} | {r['qty']} | {r['price']:.2f} | {r['total']:.0f} | {r['basis']} | {who(r)} |" for r in top]
     T += ["", f"Together US$ {money(top):.0f}, {100 * money(top) / total:.0f} % of the total.", "", "## Bought parts with an unchecked price or type", ""]
     T += [f"- {r['item']}: {r['qty']} x US$ {r['price']:.2f} ({who(r) or 'no supplier'})" for r in by("basis", "unchecked") if r["price"]] or ["none"]
-    miss = [r["item"] for r in R if r["price"] is None]
     T += ["", "## What the prices rest on", "",
           f"- **Made parts, US$ {money(by('kind', 'custom')):.0f}: estimates for single pieces. No workshop has quoted them; real quotations may well be higher.** " + BAR.format(turned, *(round(total - turned + t, -2) for t in TURNED)),
           "- Vendor: the page or list was read when the part was chosen (url and source in bom.csv); prices change.",

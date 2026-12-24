@@ -47,6 +47,18 @@ def build(mods=MODULES, verbose=True):
     todo = [j for j in joints if all(m in D for m in j.members)]
     skipped = [j.name for j in joints if j not in todo]
     fast = kernel.apply_joints(D, todo)
+    # A purchased fan has wider through holes than the screws' clearance
+    # holes in its cover. Measure the stack on solid stock before opening
+    # the fan to its own clearance. Preserve the contact under both washers.
+    if "comp_fan" in D:
+        holes = [j for j in todo if j.members == ["comp_cover", "comp_fan"]]
+        if len(holes) != 4 or any(j.info["grip"] != 12.5 for j in holes):
+            raise ValueError("unexpected fan fastening stack")
+        fan = D["comp_fan"]
+        fan.shape = fan.shape.cut(*[cyl(2.15, Vector(*j.seat), Vector(*j.seat)+unit(j.n)*13.) for j in holes])
+        for item in fast:
+            if item.name in {j.name for j in holes}:
+                item.spec["threadlocker"] = None  # lock nuts, no liquid near PC
     for j in todo:                                                  # the kernel draws a press nut only inside the sheet
         if j.end == "pem":
             (D_, h), n = PEM[j.info["d"]], unit(j.n)

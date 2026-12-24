@@ -32,7 +32,7 @@ _hemi = r"(disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d|stop_strip\d
 _hub = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring)_L|hub_L\d+"
 _open = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y_), ("foam plug", None, r"plug_L", Y_)]
 _wheel_off = _open + [("hemisphere", r"(disc|hub)_L\d", _hemi, Y_)]                                   # hub, shaft and snout stay on the plate
-_computer = [("cover of the computer", r"(cover_screw|comp_bolt)\d", "comp_cover", Y_), ("computer", r"comp_screw\d", "UNIT:computer", Y_)]
+_computer = [("cover of the computer", r"(cover_screw|comp_bolt)\d", "UNIT:computer lid", Y_), ("computer", r"comp_screw\d", "UNIT:computer", Y_)]
 _other = [(p, j and j.replace("_L", "_R"), q.replace("_L", "_R"), neg(d)) for p, j, q, d in _wheel_off]
 _unit = lambda t: rf"arm_(hub|tube|tip|ring|act|detent_plunger)_{t}\d?|(tip|skate|omni)_\w+_{t}\d?"
 
@@ -116,6 +116,7 @@ PRESS = "medium-strength retaining compound (e.g. Loctite 641: 12 MPa on steel):
 JOBS = {
     "wheel off": _wheel_off,
     "wheel off with its hub, for the drive actuator": _open + [("wheel, hub, shaft and snout", r"(shaft|snout)_L\d", _hemi + "|" + _hub + r"|disc_L\d", Y_)],
+    "right battery pack out": _other + [("pack", r"pack_(m4|top)_R\d+", "UNIT:battery pack R", neg(Y_))],
     "battery pack out": _wheel_off + [("pack", r"pack_(m4|top)_L\d+", "UNIT:battery pack L", Y_)],
     "front tip: change both skate wheels": [("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_), ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_))],
     "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
@@ -149,12 +150,15 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
         {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
             "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
-        {k: "Cover off, then the leads, before the computer moves: pull the plugs of cameras, Ethernet, USB-C and 12 V, take the CAN pairs out of their terminals, unscrew the antennas' plugs. "
+        {k: "Lift the cover just enough to unplug the fan lead, then remove the cover with the fan and disconnect the other leads: pull the plugs of cameras, Ethernet, USB-C and 12 V, take the CAN pairs out of their terminals, unscrew the antennas' plugs. "
             "Lift the antennas' lead with its grommet out of the slot in the housing's wall. Push the two loom grommets out (they are slit) and draw the plugs through the windows one by one, "
             "a string tied to each: it pulls them in again." for k in ("computer out", "change the rubber of the front arm's rest")} | \
         {key: "Isolate both packs and support the robot. Open the opposite drawer latch. Disconnect the leads to the belt panel and, on the left, the relay tray. "
             "Peel the sacrificial light line and carbon tape. Withdraw the socket, then release the feed bonds. Move the entire harness 12 mm towards the mid-plane before taking it out towards the front. "
             "Renew the mounting tape and feed. Inspect polarity, sliding force and insulation per LED_FLEX.md. Cable slack, adhesive separation and rework need a physical trial." for key in (LEFT_RIM, RIGHT_RIM)} | \
+        {k: "Isolate both packs and disconnect the leads. The four lug screws per pack are M4 × 16 class 10.9 with 0.8 mm washers. "
+            "Inspect the integral plate threads after removal. Target 1.1 N m subject to testing the PA12 under the washer. Keep the two separate top screws at 0.8 N m."
+            for k in JOBS if "battery pack out" in k} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 

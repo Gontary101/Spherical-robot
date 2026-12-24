@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, deck7075=430.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
+SY = dict(al5052=193.0, al=276.0, plate7075=430.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -40,8 +40,9 @@ def built(mods=("body",)):
 
 def unit_mass(name):
     P, _, m = built()
-    f = dict(B.UNITS)[name]
-    return sum(v for k, v in m.items() if f(k))
+    names = (name,"computer lid") if name=="computer" else (name,)
+    filters = [dict(B.UNITS)[n] for n in names]
+    return sum(v for k, v in m.items() if any(f(k) for f in filters))
 
 
 # ------------------------------------------------------------------------------------------------ strength
@@ -74,8 +75,8 @@ def frame():
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
-    row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al"])
-    row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al"])
+    row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["plate7075"])
+    row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["plate7075"])
     row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.TP ** 2 / 6) * .35, SY["al5052"], need=1.0)
 
 
@@ -86,7 +87,7 @@ def climbing():
     far = max(abs(y) for y in S.TIP_Y) + 27.0                      # wheel plane to the output bearing
     M = W * far + H * L                                            # both about the same axis, across the arm
     Fr = M / (I.PL_OUT - 3.0 - 27.0)
-    row("LC7", "side plate at the trunnion", f"bearing pressure on the seat 28 x 5, {Fr:.0f} N", Fr / (28 * 5), SY["al"])
+    row("LC7", "side plate at the trunnion", f"bearing pressure on the seat 28 x 5, {Fr:.0f} N", Fr / (28 * 5), SY["plate7075"])
     J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0]
     row("LC7", "M4 8.8 plate to cross members", f"slip of the near plate under {Fr:.0f} N", Fr, MU * preload(4, "8.8") * len(J), "N")
     T = W * (max(abs(y) for y in S.TIP_Y) + I.PL_OUT) + H * L      # the plates pull against each other: torsion between them
@@ -100,7 +101,7 @@ def camera_gap():
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
     P = np.array([(u * ca - h * sa, u * sa + h * ca) for u in (r, r + 25.0) for h in np.linspace(B.H_CAM - 45, B.H_CAM + 45, 181)])
     gap = np.hypot(P[:, 0] - S.PIVOT_X, P[:, 1]).min() - S.RS04["od"] / 2
-    chain = {"plate, hole to hole, waterjet": .15, "panel on 3 countersunk M4": .10, "panel PA12, 0.3 % of 100 mm": .30, "camera on its 2 screws": .20, "camera housing": .15,
+    chain = {"plate, hole to hole, milling": .15, "panel on 3 countersunk M4": .10, "panel PA12, 0.3 % of 100 mm": .30, "camera on its 2 screws": .20, "camera housing": .15,
              "actuator on its ring and 10 M4": .25, "actuator, diameter": .10, "panel bends under 5 g on 74 g": .20}
     row("tolerances", "camera to arm actuator, mm", "worst case sum of " + ", ".join(f"{k} {v:g}" for k, v in chain.items()), sum(chain.values()), gap, "mm", need=1.2)
 
@@ -141,7 +142,7 @@ def packs():
     """What hangs on the plates in normal use, 5 g. The battery packs, and everything above 50 g in a hard landing: calc_modules.py."""
     # contactor on its printed tray, the heaviest part of the dial: centre of mass 21 mm off the plate, screws 35 mm apart
     F = 5 * .22 * G
-    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 6061: 2.5 kN)", F * 21 / 35, 2500.0, "N")
+    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (5 mm plate, retain the previous 2.5 kN limit)", F * 21 / 35, 2500.0, "N")
     row("5 g", "contactor tray, PA12 4.5 mm", "bending under the two M4 of the contactor", F * 21 / (40 * 4.5 ** 2 / 6), SY["pa12"], need=3.0)
     # computer: screwed to the plate at its floor, centre of mass 30 mm above it
     mc = unit_mass("computer")
@@ -207,7 +208,7 @@ CAP_WH = 2 * 13 * 3 * 3.6 * 5.0
 # "sleeping" needs perception inside 10 W and one camera at 15 Hz, the rear one only for driving backwards and for stairs: not shown yet
 LOADS = {
     "Orin NX 16 GB (nvpmodel 15 W | 15 W | 10 W | 10 W, half loaded | suspend, wake by CAN or network)": (15.0, 15.0, 10.0, 6.5, 0.8),
-    "J401 carrier, NVMe, 25 mm fan in the housing (est)": (5.0, 5.0, 3.0, 2.6, 0.5),
+    "J401 carrier, NVMe, exhaust fan incl. 0.35 W max (est)": (5.0, 5.0, 3.0, 2.6, 0.5),
     "Mid-360 (sampling, parked: standby, est)": (6.5, 6.5, 6.5, 6.5, 2.0),
     "2 x D435i (both 30 Hz | both 30 Hz | front one 15 Hz | front one 6 Hz | off)": (3.8, 3.8, 1.9, 1.5, 0.0),
     "router RUT241, switch (WiFi and LTE | same | idle)": (3.5, 3.5, 2.5, 2.5, 2.0),
@@ -276,71 +277,21 @@ def power():
     return hold + idle
 
 
-HI = 13.0                                                          # W/m2K inside the housing of the computer: a small fan stirs, and radiation
-
-
-def plate_heat(src, covered, Ta, sheet=None, ts=0.0, step=6.0):
-    """Left plate as a sheet that conducts in its plane, with the spreader (sheet, ts mm) screwed onto it: temperatures at the sources. Both sides give heat to the air next to them (h 8 W/m2K: convection and radiation of
-    black anodise), outside only where nothing stands on it; the air in the bowl loses it through the wheel (0.53 m2), the air inside the body through pan, belt and faces
-    (0.15 m2 per plate) and by draught, as the body is open at the top and along the arms: 2 W/K per plate, a third of what a chimney 0.3 m high with 0.02 m2 gives at 10 K."""
-    import scipy.sparse as sp
-    from scipy.sparse.linalg import spsolve
-    pl = built()[0]["plate_L"].shape
-    V, F = pl.tessellate(.3)
-    V = np.array([v.toTuple() for v in V])
-    T = V[np.array(F)]
-    T = T[(abs(T[:, :, 1] - I.PL_OUT) < .01).all(1)][:, :, (0, 2)]
-    g = shapely.unary_union([shapely.Polygon(t) for t in T]).buffer(.01)
-    xs, zs = np.arange(-279, 280, step), np.arange(-180, 280, step)
-    X, Z = np.meshgrid(xs, zs, indexing="ij")
-    pl_, sp_ = shapely.contains_xy(g, X, Z), shapely.contains_xy(sheet, X, Z) if ts else np.zeros(X.shape, bool)
-    thin = np.any([shapely.contains_xy(shapely.Polygon(p), X, Z) for p in B.POCKETS], axis=0)
-    on, tk = pl_ | sp_, (5.0 - B.D_POCKET * thin) * pl_ + ts * sp_
-    idx = np.full(X.shape, -1)
-    idx[on] = np.arange(on.sum())
-    n = on.sum()
-    free = ~shapely.contains_xy(covered, X, Z)
-    h, a = 8.0, (step / 1000) ** 2
-    bowl, room = n, n + 1
-    r, c, v, b = [], [], [], np.zeros(n + 2)
-
-    def tie(i, j, G_):
-        r.extend((i, j, i, j)); c.extend((i, j, j, i)); v.extend((G_, G_, -G_, -G_))
-    for d in ((1, 0), (0, 1)):
-        u, w = (slice(0, X.shape[0] - d[0]), slice(0, X.shape[1] - d[1])), (slice(d[0], None), slice(d[1], None))
-        for i, j, t in zip(idx[u].ravel(), idx[w].ravel(), np.minimum(tk[u], tk[w]).ravel()):
-            if i >= 0 and j >= 0:
-                tie(i, j, 160.0 * t / 1000)
-    for i, f in zip(idx[on], free[on]):
-        tie(i, room, h * a)
-        if f:
-            tie(i, bowl, h * a)
-    for i, UA in ((bowl, .53 / (1 / 6 + 1 / 8)), (room, .15 / (1 / 6 + 1 / 8) + 2.0)):
-        r.append(i); c.append(i); v.append(UA); b[i] += UA * Ta
-    for (x0, x1, z0, z1), Q, air in src:
-        m = on & (X > x0) & (X < x1) & (Z > z0) & (Z < z1)
-        b[idx[m]] += Q / m.sum()
-        b[bowl] += air
-    t = spsolve(sp.csr_matrix((v, (r, c)), shape=(n + 2, n + 2)), b)
-    return [t[idx[on & (X > x0) & (X < x1) & (Z > z0) & (Z < z1)]].max() for (x0, x1, z0, z1), _, _ in src], t[bowl], t[room]
-
-
 def heat(avg):
-    """Still air at 40 C, robot standing."""
-    sho = B.tile2(*B.SHO_R, *B.SHO)
-    pk = shapely.Polygon(B.arc(232, -139, -41) + B.arc(160, -41, -139))
-    top, bot = B.tile2(B.R0_, B.RC1, *B.TOP), B.tile2(B.R0_, B.R_BOT, *B.BOT)
-    cover = shapely.unary_union([pk, sho, top, bot, shapely.Point(0, 0).buffer(60)])
-    z = B.Z_J
-    U = 1 / (1 / HI + .0013 / .2 + 1 / 8.0)                         # housing, inside to outside through its plastic
-    Aw, Af, qa = .038 + .027, .021, 5.0 + 2.5 + 1.0                # walls and cover toward the bowl, floor beyond the plate toward the body; W of carrier board, router, adapters
-    for name, qm, need in (("15 W, as the software runs", 15.0, 1.15), ("25 W for hours", 25.0, 1.0)):
-        (tn, _), tb, tr = plate_heat([((-22.5, 22.5, z + 4, z + 44), qm, qa), ((-40, 26, -112, -75), 0.5, 1.5)], cover, 40.0)      # the contactor holds with 2 W
-        tj = tn + qm * (.04e-3 / .8 / 1.8e-3 + .008 / 160 / 1.8e-3 + .001 / 3.0 / 1.6e-3 + .131)      # paste, block, gap pad, module (NVIDIA: 0.131 K/W junction to case)
-        row("40 C, still air", "Jetson NX, junction", f"{name}: plate {tn:.0f} C, bowl {tb:.0f} C, body {tr:.0f} C; it slows down at 99", tj, 99.0, "C", need=need)
-        ti = (qa + U * (Aw * tb + Af * tr)) / (U * (Aw + Af))
-        row("40 C, still air", "air in the computer's housing", f"{name}: NVMe 70 C, router 75 C; the 60 C of the J401's data sheet at {40 + 60 - ti:.0f} C outside", ti, 70.0, "C", need=1.0)
-    (tn, tc), tb, tr = plate_heat([((-22, 60, 77, 109), 9.0, 1.0), ((-33, 33, -115, -66), 1.5, 0.5)], cover, 40.0)
+    """Stationary, 40 C outside, fan on. See the heat transfer assumptions."""
+    import thermal as T
+    P, _, _ = built(("wheel","body","arm"))
+    plate = T.geometry(P["plate_L"].shape)
+    for name,qm,need in (("normal",15.,1.15),("sustained",25.,1.)):
+        m = T.bounds(plate, qm)
+        row("40 C, still air", "Jetson NX, junction",
+            f"{name} {qm:.0f} W, plate ≤{m['plate']:.1f} C, bowl ≤{m['bowl']:.1f} C, core ≤{m['body']:.1f} C",
+            m["junction"], T.T_ORIN, "C", need=need)
+        row("40 C, still air", "air in the computer's housing",
+            f"{name} {qm:.0f} W, J401 60 C, NVMe 70 C, router 75 C, installed flow ≥{T.FLOW:.1f} L/s",
+            m["housing"], T.T_J401, "C", need=1.)
+    right = T.geometry(B.c2(P["plate_R"].shape))
+    (tn,_), (tb,_), _ = T.solve(right,[((-22,60,77,109),9.,1.),((-33,33,-115,-66),1.5,.5)])
     row("40 C, still air", "converters on the right plate", f"plate under them, 10 W of losses, bowl {tb:.0f} C", tn, 70.0, "C", need=1.1)
     i = avg / 46.0
     qc = 39 * .022 * (i / 3) ** 2 + 3.0
@@ -385,15 +336,15 @@ def fea_cases():
                 ld.append((face, ("torque", (0, 45, 0), tuple(a), float(m))))
         return ld
     for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
-        out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
-    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
+        out.append(dict(name=f"side plate {n}", shape=s1, mat="plate7075", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
+    out.append(dict(name="side plate LC6 axial", shape=s1, mat="plate7075", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
     # the plate that carries an arm, alone and held rigidly at its screws, is not here: calc_plate.py prints it for every arm angle as information, calc_drop.py judges it with pan and deck giving way as they do
     # near plate: force on the seat of the trunnion's bearing
     Fr = climbing()
     s0 = solid(pl.fuse(*m3))
     seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
-        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
+        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="plate7075", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = solid(P["mast_box"].shape.fuse(*[P[f"lug_pad_{n}"].shape for n in ("F0", "F1", "R0", "R1")]))
     g = B.GUIDE_AT
