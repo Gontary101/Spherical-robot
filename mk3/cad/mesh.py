@@ -14,6 +14,7 @@ from trimesh.visual.material import PBRMaterial
 
 from assemble import MODULES, build
 from base import *
+from clearance_copy import for_mesh, volume
 from tri import tri
 
 # material key -> (r, g, b, a), metallic, roughness
@@ -32,6 +33,39 @@ LOOK = {
 def surface(shape, tol, ang):
     V, F = tri(shape, tol, ang)                                    # tol is absolute and measured (tri.py)
     return trimesh.Trimesh(V * 1e-3, F, process=True)
+
+
+def outside(part):
+    """Split difficult spline spans for meshing, without rendering internal cuts."""
+    shape = for_mesh(part)
+    if part.name == "flex_saddle_R":
+        pieces = shape.Solids()
+        # The distance sampler accepts extra interior faces. A visible solid
+        # needs the external boundary alone. Keep the surface subdivisions.
+        shape = pieces[0].fuse(*pieces[1:])
+        if (not shape.isValid() or len(shape.Solids()) != 1
+                or abs(volume(shape) - volume(part.shape)) >= 1e-3):
+            raise ValueError(f"{part.name} lost its solid boundary")
+    return shape
+
+
+def part_mesh(part):
+    """Render the laminate at the tolerance used in assembly verification."""
+    tol, ang = (0.12, 0.30)
+    if part.kind == "fastener":
+        tol, ang = 0.25, 0.6
+    elif part.render in ("cap", "white"):
+        tol, ang = 0.03, 0.06
+    elif part.name.startswith(("flex_guide_", "led_lead_")):
+        tol = 0.002
+    try:
+        result = surface(outside(part), tol, ang)
+    except RuntimeError as err:
+        raise RuntimeError(f"{part.name}: {err}") from err
+    if part.name in ("flex_saddle_R", "plate_rim_L4", "plate_rim_R4"):
+        if not result.is_volume or result.body_count != 1:
+            raise ValueError(f"{part.name} is not a closed oriented mesh")
+    return result
 
 
 def section(parts):
@@ -61,7 +95,7 @@ def main(mods, cut=False):
     scene, meta, groups, n = trimesh.Scene(), {}, {}, 0
     for p in parts:
         small = p.kind == "fastener"
-        m = surface(p.shape, *((0.25, 0.6) if small else (0.03, 0.06) if p.render in ("cap", "white") else (0.12, 0.30)))      # smooth where light glides over it
+        m = part_mesh(p)
         key = (f"fasteners_{p.spec.get('sub')}_{p.body}_{p.render}" if small else p.name)
         groups.setdefault(key, []).append((p, m))
     for key, L in groups.items():
