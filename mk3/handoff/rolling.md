@@ -69,8 +69,76 @@ The audit regenerates commands, estimates and references from the 17-field packe
 
 `shot.json` describes a 16 s closed-course demonstration at 24 fps. The first frame at 33.5 s reads 2.005 m/s. Brake begins at zero-based frame 36. The last twelve frames stay below 0.02 m/s. A 15 s cut ended during residual motion and exceeded that limit. The longer shot preserves the full stop. The camera travels beside the robot and turns from slightly ahead to slightly behind it as speed falls. The proposed overlay uses measured speed. Avoid describing the manoeuvre as emergency braking or autonomous street travel.
 
-The bench supplies `film/baked.json`, `film/cameras.csv` and `film/exposures.csv` for assembly review. Each exposure is checked at opening, centre and close against CAD silhouettes. At all 1,152 sampled camera instants, the outer robot silhouette clears every frame edge by at least 178 px, with at least 115 px of projected separation between each tip and both tyre silhouettes. The box enclosing the viewing path and the robot clears the nearest modeled obstacle by 2.05 m. Dressing, camera visibility in the Blender scene and self-collision between samples still need independent checks. No shared film or scene file is edited. Final use needs a separately approved release of the candidate, frozen CAD, matching campus, the joint tests, loose-leaf and full camera verification. The current `filmspec.fit` still reports missing frozen CAD.
+The bench supplies `film/baked.json`, `film/cameras.csv` and `film/exposures.csv` for assembly review. Each exposure is checked at opening, centre and close against CAD silhouettes. At all 1,152 sampled camera instants, the outer robot silhouette clears every frame edge by at least 178 px, with at least 115 px of projected separation between each tip and both tyre silhouettes. The box enclosing the viewing path and the robot clears the nearest modeled obstacle by 2.05 m. The separate joints check matched the recording and GLB fingerprints `48fa7e1003afc519` and `73b2407412e878d5`. It found no moving pair deeper than 1 mm in 27,859 evaluations at spacing of at most 4 mm. These results apply only to that mesh. After a rebuild, regenerate the mass table, compare the inertias, then repeat clearance, joint and camera checks with the new files. A changed plant also requires new dynamics and replay. Dressing and camera visibility in the Blender scene still need independent checks. No shared film or scene file is edited. Final use needs a separately approved release of the candidate, frozen CAD, matching campus, loose-leaf and full camera verification. The current `filmspec.fit` still reports missing frozen CAD.
 
 ## Steady limits
 
 The additional sensitivity script isolates the same asphalt box for separate diagnostic runs. For each end of the allowed arm split it computes the pitch-axis moment after eliminating the drive torque as in [the free-roll derivation](free_roll.md). With saturated rolling resistance and zero pitch, steady forward travel in this attitude family admits approximately −0.3563 to +0.1223 m/s². At the requested acceleration, only 0.486 N m remains at the positive split limit. An extra opposing force at axle height of 1.65 N exhausts that idealized reserve. The braking side has 0.876 N m or 2.97 N. These figures assume level ground and fixed shape. Arm accelerations, grades and mass-position errors all change the available moment.
+
+## Load and centre-of-mass uncertainty
+
+Run `python mk3/bench/rolling/reserve.py reserve.json`. This calculation uses the simulated mass centre for the limiting shape and the two transverse wheel inertias. At a fixed arm configuration let x and z be the horizontal and vertical mass-centre offsets from the axle at the given pitch, h the uphill grade angle, R the loaded radius, b the rolling loss lever, J the total wheel inertia and M the total mass. The moment available about the contact line at forward acceleration a is
+
+    M g (x − R sin h − b cos h) − a [ M (R + z cos h − x sin h) + J/R ].
+
+Evaluate the forward split at +0.08 m/s² and the rearward split at −0.28 m/s². Reverse the sign for braking and divide by R to express the reserve as an equivalent opposing force through the axle. The calculation agrees with the projected mass matrix and gravity bias to 0.000001 N m at all tested level-ground angles. Pitch and grade are separate. The model omits the changing angular momentum of the arms and body during transients. The resulting limits are steady estimates.
+
+| Load about the axle | CG height at forward split, mm | Acceleration reserve, N | Brake reserve, N | Uphill limit at +0.08 m/s² | Shorter profile acceleration reserve, N |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | −18.24 | 1.649 | 2.971 | 0.271° | 1.798 |
+| Raise base mass centre by 10 mm | −11.94 | 1.588 | 2.758 | 0.261° | 1.528 |
+| Lower base mass centre by 10 mm | −24.54 | 1.710 | 3.184 | 0.281° | 2.069 |
+| 2 kg at +240 mm | −4.50 | 1.105 | 2.209 | 0.172° | 0.783 |
+| 4 kg at +240 mm | +7.86 | 0.561 | 1.448 | 0.083° | −0.233 |
+| 4 kg at +120 mm | −4.27 | 0.691 | 1.903 | 0.102° | 0.347 |
+| 4 kg at −120 mm | −28.52 | 0.951 | 2.814 | 0.140° | 1.506 |
+
+A backward shift of the empty vehicle's total mass centre of only 1.394 mm consumes its steady drive reserve. An equivalent increase in the loss lever has the same effect. Pitch errors of ±0.35° alone move this reserve between 1.517 and 1.780 N. An elevated load can reverse the useful sign of inclination. Payloads here are centred, rigid, collision-disabled test masses. Their mechanical fit and restraint have no qualification.
+
+## Experimental reference governor
+
+The following commands create independent diagnostic files. The nominal controller and proposed shot are unchanged.
+
+```sh
+python mk3/bench/rolling/envelope.py study nominal governed governed_imu heavy
+python mk3/bench/rolling/envelope.py study grip poor bias delay extra half lowcg raised
+python mk3/bench/rolling/envelope.py study governed_grip governed_extra governed_heavy
+python mk3/bench/rolling/envelope.py study route
+python mk3/bench/rolling/compare.py run compare.json study
+```
+
+All cases use the same initial pose and asphalt collision box. The `route` case uses the full campus. Other sensitivity cases remove the distant scenery. The controller assumes an empty chassis even when the plant has a load. An independent scoring model knows the actual mass distribution. The declared 3° pitch and roll, 1.15 rad joint guard, zero tip force in free control, continuous positive tyre normals, no command clipping, 0.05 m/s mean cruise error and 0.02 m/s final-second hold criteria still apply. Only the original filmed trial has the full Recorder and independent sensor replay.
+
+The empty-vehicle governor aims for 1.55° nose up on launch and nose down on braking, returning to zero pitch on the plateau. It limits acceleration magnitude by the endpoint moment at the reference pitch and both extremes of measured pitch ±(0.35° + 12 ms times the absolute pitch rate). It budgets 0.48 N m or 1.63 N of steady reserve, uses full rolling loss on launch and discounts available rolling drag on braking using the lower of measured and commanded speeds less 0.025 m/s. The latter must stay nonnegative. It integrates the bounded acceleration at 500 Hz, with targets +0.091 and −0.305 m/s² and 1.5 s nominal transitions. As commanded speed approaches the target the regulator decreases acceleration according to how much speed change remains. The measured angle and rate feed the ordinary regulator throughout.
+
+## Measured sensitivity and decision
+
+For each run, evaluate the steady moment at the simulated pitch and speed with the *commanded* acceleration. Report the lowest signed equivalent force during acceleration above 0.001 m/s² and during deceleration below −0.001 m/s². Rolling resistance varies with speed according to the same tanh law as FreeRoll. `compare.py` cross-checks these minima and estimates planar speed from successive 2 ms positions. Hold is the maximum over the last 500 intervals. The separate `audit.py` uses directly recorded velocities for the filmed candidate. Peak pitch is the absolute physical angle during free control. Brake distance is the largest displacement from the start of braking. Cases with an incomplete profile end at the first guard violation.
+
+| Case | Path, m | Brake, m | Pitch, ° | Drive / brake reserve, N | Hold, mm/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Campus recording | 42.498 | 9.307 | 0.840 | 1.580 / 2.867 | 9.3 |
+| Isolated street baseline | 42.501 | 9.306 | 0.836 | 1.580 / 2.868 | 8.5 |
+| Friction 0.5 | 42.312 | 9.209 | 0.788 | 1.708 / 2.873 | 1.2 |
+| Friction 0.3 | 42.269 | 9.200 | 0.821 | 1.730 / 2.874 | 1.0 |
+| IMU seed 42 | 42.492 | 9.303 | 0.828 | 1.391 / 3.064 | 9.7 |
+| Delay 9 ms | 42.501 | 9.296 | 0.838 | 1.580 / 2.867 | 7.9 |
+| Extra resistance 1.5 N at axle | 42.179 | 9.324 | 0.630 | 0.156 / 4.284 | 1.5 |
+| Base mass centre raised 10 mm | 42.547 | 9.336 | 0.831 | 1.547 / 2.702 | 11.7 |
+| 4 kg at −120 mm | 42.534 | 9.422 | 0.784 | 0.858 / 2.647 | 8.9 |
+| 2 kg at +240 mm | 42.695 | 9.483 | 0.872 | 1.093 / 2.200 | **24.2 fail** |
+| 4 kg at +240 mm | 42.904 | 9.699 | 0.738 | 0.431 / 1.384 | **36.5 fail** |
+| Governor, campus | 37.923 | 8.198 | 1.923 | 1.859 / 2.479 | 7.6 |
+| Governor, isolated street | 37.827 | 8.203 | 1.914 | 1.859 / 2.481 | 1.8 |
+| Governor, friction 0.5, 9 ms, seed 42 | 37.707 | 8.116 | 2.120 | 1.669 / 2.649 | 4.0 |
+| Governor, friction 0.5, 9 ms, seed 7 | 37.714 | 8.109 | 1.922 | 1.867 / 2.444 | 2.3 |
+| Governor, extra 1.5 N at axle | 37.560 | 8.223 | 2.174 | 0.359 / 3.894 | 1.1 |
+| Governor, 4 kg at +240 mm | — | — | 2.355 | −0.384 / — | **arm guard** |
+
+The standard setup uses seed 1 and 5 ms delay. Seeds 1, 42 and 7 give static pitch biases +0.277°, −0.288° and +0.300°. A different seed also changes noise. The peak pitch estimation error reaches 0.357° on the seed 7 governor trial. The 0.35° base allowance alone would not cover that. The rate allowance is a design estimate. In two further `sensitivity.py` trials, low and high tread models, each known to its regulator, gave 9.197 and 9.204 m braking at friction 0.5 and 9 ms delay. Both retained at least 109 N on each tyre and 283 mm under the rollers.
+
+On the complete campus, the governor cut the path by 10.8% and braking displacement by 11.9%. Speed averaged 2.007 m/s in cruise. Peak estimated pitch was 1.859°, with a peak estimation error of 0.302°. The lighter tyre carried at least 112.48 N. Minimum tip clearance was 313 mm. The robot still reversed 93 mm during settling. After the brake command at 31.634 s, the last interval reaching 0.02 m/s ended at 44.994 s. This took 13.36 s, similar to the recorded 13.29 s. A shorter braking distance does not justify a shorter hold in the shot. Removing distant scenery changed settling substantially for the governor. Judge timing on the full scene.
+
+An extra 1.5 N resisting motion through the axle left just 0.156 N of drive reserve for the baseline and 0.359 N for the governor. With that resistance the governor reached a minimum joint angle of 1.188 rad. With 4 kg at +240 mm the governor lost its steady reserve. The arm guard stopped the test at 16.174 s with one angle at 1.149864 rad and speed at 0.883 m/s. The baseline with 2 kg or 4 kg at that height missed the final 20 mm/s criterion, despite positive steady reserves. Weight and its height both matter.
+
+**Keep the filmed controller and the unloaded, level route.** The faster profile traded some brake reserve and pitch margin for distance while improving launch reserve. Neither driver detects payload or estimates changing surface resistance. These selected simulations give no population failure rate, disturbance guarantee or hardware validation. The governor needs separate qualification and a new take before film use.
