@@ -1,4 +1,4 @@
-"""python check_selfcut.py x.blend: printed and thin sheets that cut, or nearly touch, another part of the SAME object (check_overlap only compares objects).
+"""python check_selfcut.py [--studio] x.blend: printed and thin sheets that cut, or nearly touch, another part of the SAME object (check_overlap only compares objects).
 Exceptions are named in RIGHT with what they are; their measure is printed and must stay under the limit given there."""
 import os
 import re
@@ -67,11 +67,14 @@ def check(o):
 def main():
     bpy.ops.wm.open_mainfile(filepath=sys.argv[-1], use_scripts=False, load_ui=False)
     seen, bad, known = set(), 0, []
-    for o in bpy.data.collections["campus"].all_objects:
+    collection = "studio" if "--studio" in sys.argv[1:-1] else "campus"
+    for o in bpy.data.collections[collection].all_objects:
         if o.type == "MESH" and o.data.name not in seen:
             seen.add(o.data.name)
             b, k = check(o)
             bad, known = bad + b, known + k
+    if not seen:
+        raise RuntimeError(f"no meshes in {collection}")
     for n, m, text, d in known:
         print(f"right as it is: {n} {m}: {text}, {1e3 * d:.2f} mm")
     print("RESULT", "FAIL" if bad else "PASS", f"selfcut: {len(seen)} meshes, {bad} faults, {len(known)} named exceptions")
