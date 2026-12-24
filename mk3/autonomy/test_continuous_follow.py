@@ -76,7 +76,7 @@ class Continuous(unittest.TestCase):
             p.enable_continuous_follow()
 
     def test_select_policy_before_start(self):
-        for name in ("measured", "registered", "visible"):
+        for name in ("measured", "registered", "visible", "confirmed"):
             p = fixture(False)
             p.i = -1
             p.mis = Mission(p.nav, home=(1., 2.))
