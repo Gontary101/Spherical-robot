@@ -17,6 +17,8 @@ import model
 
 def ramp(t, duration, blend=2.):
     """Integral of a unit plateau with linear acceleration transitions."""
+    if duration == 0.:
+        return 0., 0.
     if duration < blend:
         raise ValueError("speed change too short")
     t = max(t, 0)
@@ -26,6 +28,12 @@ def ramp(t, duration, blend=2.):
         return t-.5*blend, 1.
     left = max(0., duration+blend-t)
     return duration-.5*left*left/blend, left/blend
+
+
+def yaw_advance(yaw):
+    """Signed turn at physics rate. Each increment is strictly smaller than pi."""
+    unwrapped = np.unwrap(yaw)
+    return float(unwrapped[-1] - unwrapped[0])
 
 
 def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20, tilt=0.):
@@ -94,6 +102,7 @@ def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20, til
                   min_joint_rad=float(data[drive_mask, 8:10].min()), peak_pitch_deg=peak("pitch_deg"),
                   peak_roll_deg=peak("roll_deg"), peak_v=peak("v"), cruise_v=float(z["v"][level].mean()),
                   cruise_range=[float(f(z["v"][level])) for f in (min, max)], yaw_rad=float(z["yaw"][-1]),
+                  turn_rad=yaw_advance(z["yaw"]),
                   braking_forward_m=float(np.maximum(z["v"][braking], 0.).sum()*dt),
                   reverse_m=float(np.maximum(-z["v"][braking], 0.).sum()*dt),
                   last_second_mps=float(abs(z["v"][t >= t[-1]-1]).max()),
@@ -104,7 +113,7 @@ def run(masses, payload, acc, mu, speed, yaw_rate, path, kick=0., brake=.20, til
                   and result["min_gap_m"] > 0, mast=result["collision_m"] == 0 and result["min_joint_rad"] >= arms.WAIT_OUT,
                   attitude=max(result["peak_pitch_deg"], result["peak_roll_deg"]) < 3,
                   commands=result["peak_clip_Nm"] == 0, speed=abs(result["cruise_v"]-speed) < .05,
-                  heading=abs(result["yaw_rad"]-4*yaw_rate) < .05, stop=result["last_second_mps"] < .02)
+                  heading=abs(result["turn_rad"]-4*yaw_rate) < .05, stop=result["last_second_mps"] < .02)
     result["failed"] = [name for name, ok in checks.items() if not ok]
     return result
 
