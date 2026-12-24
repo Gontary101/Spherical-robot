@@ -47,6 +47,27 @@ class FreeRollTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.c.trim(2., .7)
 
+    def test_pivot_and_yaw_crossings(self):
+        for t in (-1., 0., 1., 5.):
+            self.assertEqual(probe.ramp(t, 0.), (0., 0.))
+        with self.assertRaises(ValueError):
+            probe.ramp(1., 1.)
+        for start in (-3.13, 0., 3.13):
+            for target in (-9.8, -3.2, 0., 3.2, 9.8):
+                path = np.linspace(start, start + target, 5000)
+                yaw = np.arctan2(np.sin(path), np.cos(path))
+                self.assertAlmostEqual(probe.yaw_advance(yaw), target)
+                # The same heading after an extra revolution must fail.
+                self.assertGreater(abs(probe.yaw_advance(yaw) - target - 2*np.pi), .05)
+
+    def test_servo_uses_rate_across_yaw_wrap(self):
+        s = self.r.state()
+        other = FreeRoll(self.r)
+        for t in np.linspace(3., 3.3, 250):
+            a = self.c.step(dict(s, yaw=t), 0., 0., .45)
+            b = other.step(dict(s, yaw=t - 2*np.pi), 0., 0., .45)
+            np.testing.assert_array_equal(a, b)
+
     def test_ramp_derivative(self):
         for t in (0., 1., 2., 4., 7., 8., 9.):
             left, right = (probe.ramp(x, 7.)[0] for x in (t-1e-5, t+1e-5))

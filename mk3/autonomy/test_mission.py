@@ -2,7 +2,11 @@
 Missions end to end: patrol, follow a person, unreachable goal, low battery, fall. Prints every change of mind.
 
     python mk3/autonomy/test_mission.py [patrol follow turn cross closed battery fall] [--full]      # default: kinematic surrogate
+    python mk3/autonomy/test_mission.py --floor surveyed --policy projected --seeds 5 6 7
 """
+import argparse
+import contextlib
+import json
 import math
 import sys
 import time
@@ -54,10 +58,11 @@ def world(statics=(), peds=None, start=(-5, 0), goal=(5, 0), prior=None):
     return navworlds.World("mission", navworlds._wall_specs(B), np.array(start, float), 0.0, np.array(goal, float), peds=peds, prior=prior, mu=0.8, seed=5)
 
 
-def run(w, orders, T, full=False, hook=None):
-    sim = (Sim if full else KinSim)(w)
+def run(w, orders, T, full=False, hook=None, *, trial=None):
+    engine = Sim if full else KinSim
+    sim = trial.arena(engine, w, air) if trial else engine(w)
     nav = Autonomy(prior=w.prior, odometry=sim.odo)
-    m = Mission(nav, home=tuple(w.start))
+    m = (trial.controller if trial else Mission)(nav, home=tuple(w.start))
     orders(m)
     cmd, end, text, t0 = dict(v=0.0, w=0.0, hold=True, request=None), False, None, time.time()
     while sim.t < T and not end:
@@ -66,6 +71,8 @@ def run(w, orders, T, full=False, hook=None):
             hook(sim, p, m)
         new = m.step(p)
         sim.let(nav, new)
+        if trial:
+            trial.observe(sim, m, air)
         e = m.explain()
         if e["text"] != text:
             text = e["text"]
@@ -105,7 +112,7 @@ def carried(full):
     return [r["result"] for r in m.results] == ["done"] and not sim.hits and all(held)
 
 
-def provisional(full):
+def provisional(full, *, trial=None):
     """Its place in the map is found by one witness only: at most 0.5 m/s. Then that is taken back: it stands and forgets the place, until it is found for good."""
     seen = dict(slow=[], stood=[], late=[])
 
@@ -126,12 +133,12 @@ def provisional(full):
             seen["stood"].append(n.cmd["hold"] and n.cmd["v"] == 0.0 and n.p2m is None and n.field.G is None)
         if t > 16.5:
             seen["late"].append(abs(sim.s["v"]))
-    sim, m = run(world([(0, 0, 0.1, 2), (2, -4, 0.4, 0.4)]), lambda m: m.patrol([(-2, 3), (4, 3)], rounds=1), 90, full, hook)
+    sim, m = run(world([(0, 0, 0.1, 2), (2, -4, 0.4, 0.4)]), lambda m: m.patrol([(-2, 3), (4, 3)], rounds=1), 90, full, hook, trial=trial)
     print(f"  fastest while provisional {max(seen['slow']):.2f} m/s, afterwards {max(seen['late']):.2f}; stood while unknown {all(seen['stood'])}")
     return [r["result"] for r in m.results] == ["done"] and not sim.hits and 0.2 < max(seen["slow"]) < 0.56 and all(seen["stood"]) and max(seen["late"]) > 0.7
 
 
-def _follow(full, paths, statics=(), T=32, **k):
+def _follow(full, paths, statics=(), T=32, *, trial=None, **k):
     """Good: always 0.8 m of air to everybody, on average within 3 m of the right person, and still with them at the end."""
     w = world(statics, Walker(*paths, **k), start=(-5, 0))
     D, G = [], []
@@ -139,24 +146,25 @@ def _follow(full, paths, statics=(), T=32, **k):
     def look(sim, p, m):
         D.append(float(np.linalg.norm(sim.plane_xy() - w.peds.dyn[0]["p"])))
         G.append(air(sim))
-    sim, m = run(w, lambda m: m.follow(seconds=T), T + 8, full, look)
+    measured = trial is not None and trial.policy != "history"
+    sim, m = run(w, lambda m: m.follow(seconds=T, observations_only=measured), T + 8, full, look, trial=trial)
     print(f"  distance mean {np.mean(D):.2f} max {max(D):.2f}, at the end {D[-1]:.2f}; air least {min(G):.2f} m, below 0.8 m for {0.1 * sum(g < 0.8 for g in G):.1f} s")
     return not sim.hits and min(G) >= 0.8 and np.mean(D[80:]) < 3.0 and D[-1] < 3.0           # (the first 8 s it stands and turns once)
 
 
-def follow(full):
+def follow(full, **options):
     """Down a corridor, round a corner out of sight, stops, goes on."""
-    return _follow(full, [[(-2.8, 0), (1.5, 0), (1.5, -5), (5, -5), (5, 3)]], [(0, 1.6, 3, 0.1), (3.1, -1.0, 0.1, 2.7)])
+    return _follow(full, [[(-2.8, 0), (1.5, 0), (1.5, -5), (5, -5), (5, 3)]], [(0, 1.6, 3, 0.1), (3.1, -1.0, 0.1, 2.7)], **options)
 
 
-def turn(full):
+def turn(full, **options):
     """The person stops, turns round and walks straight at the robot and past it, then back again."""
-    return _follow(full, [[(-2.8, 0), (1.0, 0), (-5.5, 0), (2.0, 0.5)]])
+    return _follow(full, [[(-2.8, 0), (1.0, 0), (-5.5, 0), (2.0, 0.5)]], **options)
 
 
-def cross(full):
+def cross(full, **options):
     """A second person cuts through between robot and person, comes back and walks a while beside them."""
-    return _follow(full, [[(-2.8, 0), (2.0, 0), (2.0, 4.5), (-3, 4.5)], [(-1.5, 3.5), (-1.5, -3.0), (1.0, -0.6), (3.0, 4.0), (3, -5)]], T=34, wait=(0, 0.5))
+    return _follow(full, [[(-2.8, 0), (2.0, 0), (2.0, 4.5), (-3, 4.5)], [(-1.5, 3.5), (-1.5, -3.0), (1.0, -0.6), (3.0, 4.0), (3, -5)]], T=34, wait=(0, 0.5), **options)
 
 
 def closed(full):
@@ -183,8 +191,46 @@ def fall(full):
     return m.results and m.results[-1]["result"] == "done"
 
 
+DEFAULT = ("patrol", "follow", "turn", "cross", "closed", "battery", "carried", "provisional")
+EXPERIMENTS = ("follow", "turn", "cross", "provisional")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cases", nargs="*", metavar="CASE")
+    parser.add_argument("--full", action="store_true", help="MuJoCo instead of KinSim")
+    parser.add_argument("--floor", choices=("unknown", "surveyed"), help="synthetic motion experiments only")
+    parser.add_argument("--policy", choices=("history", "corner", "projected", "revalidated"))
+    parser.add_argument("--seeds", nargs="+", type=int)
+    parser.add_argument("--loads", action="store_true", help="also check mechanical loads in a --full experiment")
+    args = parser.parse_args()
+    if args.loads and not args.full:
+        parser.error("--loads requires --full")
+    if args.floor is None and args.policy is None and args.seeds is None and not args.loads:
+        for name in args.cases or DEFAULT:
+            if name not in (*DEFAULT, "fall"):
+                parser.error(f"unknown mission {name}")
+            print(name)
+            print("  ->", "ok" if globals()[name](args.full) else "FAILED", flush=True)
+        return 0
+
+    from mission_floor import Trial
+
+    if any(name not in EXPERIMENTS for name in args.cases):
+        parser.error(f"these experiments support {', '.join(EXPERIMENTS)}")
+    if args.seeds and min(args.seeds) < 0:
+        parser.error("use nonnegative seeds")
+    ok = True
+    for name in args.cases or EXPERIMENTS:
+        for seed in args.seeds or [5]:
+            trial = Trial(args.floor or "unknown", args.policy or "history", seed, loads=args.loads)
+            with contextlib.redirect_stdout(sys.stderr):
+                passed = globals()[name](args.full, trial=trial)
+            result = trial.report(name, args.full, passed)
+            print(json.dumps(result), flush=True)
+            ok &= result["passed"]
+    return 0 if ok else 1
+
+
 if __name__ == "__main__":
-    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "turn", "cross", "closed", "battery", "carried", "provisional"]
-    for a in A:
-        print(a)
-        print("  ->", "ok" if globals()[a]("--full" in sys.argv) else "FAILED", flush=True)
+    sys.exit(main())
