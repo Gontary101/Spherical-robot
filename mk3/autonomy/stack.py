@@ -295,6 +295,9 @@ class Autonomy:
         self.acc = tuple(min(max(10 * (a - b), -m), m) for a, b, m in ((p["v"], self.v, 4.0), (p["w"], self.w, 10.0)))
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
         self.low = p.get("mast", UP) < UP - 0.003                    # still on its way up: its scans are not used, and the robot stands
+        # A retracted scanner contributes no visibility evidence, even where
+        # a recent survey covered every azimuth. Its absence is commanded.
+        self.map.lidar_exposed = not self.low
         if not self.low:
             self.map.level(pos, R, p["lidar"])
         self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"][:0] if self.low else p["lidar"], np.concatenate(p["depth"]), self.tracker,
