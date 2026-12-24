@@ -1,20 +1,22 @@
-"""Diagnostic monolithic side plate. Put mk3/cad on sys.path.
+"""Historical 12 and 14 mm runouts on the original unreinforced plate.
 
-Use on the full drilled plate in LEFT coordinates, before adding the hub and
-analytical hole fills. For plate_R use B.c2(integrated(B.c2(plate_R))).
-Do not add B.arch(), a bond, or any separate arch_screw hole fillers.
-The original mass matrix and alloy constants are separate solver inputs.
+This is a geometry regression. To reproduce the single-arm sensitivity
+experiment, use commit 6ba72d2 with its original opposite plate, inertia,
+split interface and holes. The bilateral frame has a different load path.
+For structural analysis of the current assembly use probe_arch.py.
 """
-import argparse
-from functools import lru_cache, partial
-
-import numpy as np
-import calc_drop as D
-from probe_arch import cases, quality, FOCUS
+from functools import lru_cache
 import math
-
-import body as B
 import cadquery as cq
+import shapely
+import body as B
+
+
+def historical_taps():
+    radius = 236.5
+    spoke = shapely.LineString(B.SPOKE(1))
+    u = spoke.intersection(shapely.Point(0, 0).buffer(radius, 256).exterior)
+    return [B.pxz(radius,a) for a in (14.,90.)]+[(m*u.x,u.y) for m in (1,-1)]
 
 
 def _sector(ri, ro, a, b, y, h):
@@ -88,7 +90,7 @@ def integrated(plate, runout=12, *, blank_radius=B.R_PLATE):
         raise ValueError("use the original left-coordinate plate alone")
     # Replace the four old tap drillings. At these radii the plate's
     # plastic-flange recess leaves metal at y = 61.6 ... 65 only.
-    caps = [B.cyl(1.35, (x, 61.6, z), (x, 65., z)) for x, z in B.arch_points()]
+    caps = [B.cyl(1.35, (x, 61.6, z), (x, 65., z)) for x, z in historical_taps()]
     plate = B.solid(plate.fuse(*caps).clean())
     if blank_radius not in (244.5, 246.):
         raise ValueError("unverified arch section")
@@ -100,51 +102,3 @@ def integrated(plate, runout=12, *, blank_radius=B.R_PLATE):
     if not result.isValid() or len(result.Solids()) != 1:
         raise ValueError("invalid integrated plate")
     return result
-
-
-def screen(size, runout, extra_focus):
-    """Four arm cases at fixed assembly inertia. No strength verdict on other components."""
-    if not np.isfinite(size) or size <= 0:
-        raise ValueError("positive local mesh target required")
-    focus = (*FOCUS, (148., -65., 176.), (0., -65., 229.)) if extra_focus else FOCUS
-    print(f"One-piece right plate, {runout} mm runout, unchanged inertia and opposite side", flush=True)
-    fr = D.Frame(real="R", fine=[(p, size) for p in focus], monolithic=partial(integrated, runout=runout))
-    T = fr.el["plate_R"]
-    c = fr.X[T[:, :4]].mean(1)
-    print(f"local {size:g} mm, nodes {len(fr.X)}, right plate elements {len(T)}", flush=True)
-    D.arm_loads(fr)
-    fr.solve()
-    rep = D.Report(fr)
-    judged = rep.judged[rep.own == fr.names.index("plate_R")]
-    # Every tube element counts, including the slice in the original seat mask.
-    # Mixed tets use a single alloy. The label is for reporting only.
-    arch = c[:, 1] < -D.B.YO
-    plate = ~arch & judged & D.arm_mask(c, D.arm_seats(fr)[0])
-    failed = False
-    for name in ("LC7", "LC7b"):
-        need = D.CP.CASES[name][2]
-        labels, loads = zip(*cases(name))
-        if len(labels) != 2:
-            raise ValueError("expected two angles per load case")
-        W = np.stack([rep.comb(load) for load in loads], 1)
-        vm = fr.stress(T, W)
-        if not np.isfinite(vm).all() or (vm.max(0) <= 0).any():
-            raise ValueError("invalid stresses")
-        for piece, mask in (("arch", arch), ("plate", plate)):
-            ids = np.flatnonzero(mask)
-            for j, state in enumerate(labels):
-                i = ids[vm[ids, j].argmax()]
-                peak = vm[i, j]
-                failed |= peak * need > 430.
-                print(f"{name} {state} {piece} {peak:.3f} MPa of {430/need:.3f}, SF {430/peak:.4f} need {need:g}, "
-                      f"at {c[i].round(3).tolist()}, shape {quality(fr.X[T[i, :4]]):.5f}", flush=True)
-    return int(failed)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--size", type=float, default=1.2)
-    parser.add_argument("--runout", type=int, choices=(12, 14), default=12)
-    parser.add_argument("--extra-focus", action="store_true", help="refine the spoke near 50 degrees and at the crown as well")
-    args = parser.parse_args()
-    raise SystemExit(screen(args.size, args.runout, args.extra_focus))

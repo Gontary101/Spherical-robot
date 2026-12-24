@@ -62,7 +62,7 @@ class Plate:
             ids, T = self.mesh(sh, h, tmp)
             x, y, z = self.P.T
             self.top = (y < 45.01) & (np.hypot(x - C0[0], z) < 60)
-            self.ok = ~(near(9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - C0[0], z) < 60))      # not judged: under the screw heads and the two rings
+            self.ok = ~(near(9.0) | (np.hypot(x, z) < 62) | ((np.hypot(x - C0[0], z) < 60) & (y <= B.YO)))      # not judged: under the screw heads and the two rings
             fit, loads = ring_modes(self.P[self.top] - C0)
             self.run(ids, T, ids[(near(5.5) | (np.hypot(x, z) < 58)) & (y < 60.01)], tmp, loads)
         self.inv = {}
@@ -289,7 +289,7 @@ def stress(pl):
         return name, k, best, top
     bad = most = 0
     for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
-        sf, need = C.SY["al"] / best[0], CASES[name][2]
+        sf, need = C.SY["plate7075"] / best[0], CASES[name][2]
         bad, most = bad + (k > 0 and sf < need), max(most, top)
         print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} ({f'needs {need}' if k else 'judged in calc_drop.py'}){' LOW' if k and sf < need else ''}   {say(best[2])}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
     q = {n: [on_bearing(pl, F, at, k, p, g) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p, g in ((1e10, 0.0, 0.0), (1e10, 0.0, GAP), (K_TILT, PLAY, 0.0), (K_TILT, 0.0, 0.0))] for n in BEARING}
@@ -331,7 +331,7 @@ def pass_mark(pl, M=M_TEST):
     sub = np.flatnonzero(pl.ok)
     sub = sub[np.argsort((np.abs(pl.S[:, sub]).max(2) * lim).max(0))[-600:]]      # the worst places are among these
     L = [(CASES[n][2], F, at) for n in CASES for F, at, _, _ in states(n, np.arange(-90, 155.1, 15.0))]
-    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["al"]
+    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["plate7075"]
 
     def edge(f, a, b):                                              # f(a) < 1 holds; b: far beyond any bearing
         if f(b) < 1:

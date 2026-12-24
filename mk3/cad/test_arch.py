@@ -1,103 +1,106 @@
-"""Known answers for the simulated arch/plate joint. No physical tests."""
-import importlib.util
+"""Geometry and load paths for the one-piece side plates. No hardware evidence."""
+import math
 import unittest
 
 import numpy as np
-import scipy.sparse as sp
 
+import body as B
+import checks
 import probe_arch as P
 
 
-def pair():
-    """Two quadratic tets meeting on an xz triangle of area 1 mm²."""
-    X = [[0., -65., 0.], [2., -65., 0.], [0., -65., 1.], [0., -66., 0.], [0., -64., 0.]]
-    mid = {}
-    T = []
-    for vertices in ((0, 1, 2, 3), (0, 2, 1, 4)):
-        row = list(vertices)
-        for i, j in ((0, 1), (1, 2), (2, 0), (0, 3), (2, 3), (1, 3)):
-            a, b = sorted((vertices[i], vertices[j]))
-            if (a, b) not in mid:
-                mid[a, b] = len(X)
-                X.append(np.mean((X[a], X[b]), axis=0))
-            row.append(mid[a, b])
-        T.append(row)
-    return np.array(X), {"plate_R": np.array(T)}
+def check_assembly(parts, joints, links):
+    """Check a complete build after all three modules have drilled their holes."""
+    pieces = {p.name: p for p in parts}
+    by_name = {j.name: j for j in joints}
+    assert not any(n.startswith(("rim_arch_", "arch_screw_")) for n in pieces)
+    assert all(a in pieces and b in pieces for a, b, *_ in links)
+    assert not checks.joint_problems(joints)
+    for side, sign, panel in (("L", 1, "R"), ("R", -1, "F")):
+        name = f"plate_{side}"
+        plate = pieces[name]
+        assert plate.rho == "al7075" and plate.shape.isValid() and len(plate.shape.Solids()) == 1
+        assert not checks.mesher.slivers(plate.shape)
+        for i, angle in enumerate(B.RIM_AT_ARCH):
+            j = by_name[f"rim_screw_{side}{i}"]
+            sector = sum(angle > cut for cut in B.RIM_CUTS)
+            assert j.members == [name, f"plate_rim_{side}{sector}", f"rim_nut{i}_{side}"]
+            assert (j.head, j.d, j.info["L"], j.T) == ("BHCS", 3, 6, .3)
+            assert j.info["engagement"] == B.H_NUT and j.info["grip"] == 4.2
+            x, z = B.pxz(B.R_RIM_NUT, angle)
+            np.testing.assert_allclose(j.seat, (sign*x, sign*66, z))
+            np.testing.assert_allclose(j.n, (0, -sign, 0))
+            # Sweep a 6 mm diameter head along the full straight tool path.
+            sweep = B.at_polar(angle, B.R_RIM_NUT, 3., 66., 130.)
+            assert plate.shape.intersect(sweep if sign > 0 else B.c2(sweep)).Volume() < 1.e-6, j.name
+        for i in (1, 2):
+            j = by_name[f"panel_screw_{panel}{i}"]
+            assert j.members == [name, f"panel_bush{i}_{panel}", f"belt_panel_{panel}"]
+            assert (j.info["L"], j.info["grip"], j.info["engagement"]) == (25, 20.1, 4.9)
+            assert j.seat[1] == sign * 80
+        for i in range(4):
+            j = by_name[f"pack_m4_{side}{i}"]
+            assert (j.end, j.info["tapped_in"], j.info["through_tapped"]) == ("tap", name, True)
+            assert (j.info["L"], j.info["grip"], j.info["engagement"]) == (16, 8.2, 7.)
+            assert j.washer and j.name + "_pem" not in pieces
+            assert (j.grade, j.T) == ("10.9", 1.1)
 
 
 class TestArch(unittest.TestCase):
-    def setUp(self):
-        X, el = pair()
-        self.j = P.Bond(1200., 500.)
-        self.X = self.j.split(X, el)
-        self.assertEqual(len(np.intersect1d(*el["plate_R"])), 0)
-        np.testing.assert_allclose(self.j.area, [1.])
-        U = self.j.stiffness(np.arange(self.X.size))
-        self.K = U + U.T - sp.diags(U.diagonal())
+    def test_pack_washer(self):
+        self.assertTrue(B.PACK_M4["washer"])
+        pre = B.PACK_M4["T"] * 1e3 / (.2 * 4)
+        area = math.pi / 4 * (B.kernel.WASHER[4][1]**2 - B.kernel.CLEAR[4]**2)
+        self.assertLessEqual(pre / area, B.P_PRINT)
 
-    def test_constant_jump(self):
-        j = self.j
-        u = np.zeros_like(self.X)
-        u[j.left] = [.003, .005, -.004]
-        F = (self.K @ u.ravel()).reshape(u.shape)
-        np.testing.assert_allclose(F[j.left].sum(0), [1.5, 6., -2.])
-        np.testing.assert_allclose(F.sum(0), 0., atol=1e-12)
-        np.testing.assert_allclose(np.cross(self.X, F).sum(0), 0., atol=1e-12)
-        np.testing.assert_allclose(j.bounds(u), [[6., 0., 2.5]]*2)
-        np.testing.assert_allclose(j.bounds(-u), [[0., 6., 2.5]]*2)
+    def test_section(self):
+        q = B._arch()
+        self.assertTrue(q.isValid())
+        self.assertEqual(len(q.Solids()), 1)
+        self.assertFalse(checks.mesher.slivers(q))
+        # Open at every M3 head. Solid webs over all three spokes and
+        # under both M4 lands. No hidden cavity crosses a screw axis.
+        for r, angles, thickness in ((B.R_RIM_NUT, B.RIM_AT_ARCH, 1.),
+                                     (B.R_ARCH, (48.52, 90., 131.48), 15.),
+                                     (235., (150., 165.), 15.)):
+            for a in angles:
+                x, z = B.pxz(r, a)
+                spans = B.kernel.ray_intervals(q, (x, B.YO, z), (0, 1, 0))
+                np.testing.assert_allclose(spans, [(0., thickness)], atol=1e-6)
+        self.assertGreaterEqual(B.R_RIM_NUT - (B.R_ARCH - B.W_ARCH/2 + B.T_ARCH)
+                                - B.kernel.BHCS[3][0]/2 - .4, .24)
 
-    def test_quadratic_work(self):
-        # x=2*b where b is barycentric. Mean of b^4 on a triangle is 1/15.
-        u = np.zeros_like(self.X)
-        u[self.j.left, 1] = self.X[self.j.left, 0]**2
-        self.assertAlmostEqual(u.ravel() @ self.K @ u.ravel(), 1200.*16/15)
-        u[:, :] = [1., 2., 3.] + np.cross([.5, .2, -.1], self.X)
-        np.testing.assert_allclose(self.K @ u.ravel(), 0., atol=1e-11)
+    def test_machined_crown(self):
+        shape = B.with_pack_lands(B.with_arch(B.side_plate()))
+        self.assertTrue(shape.isValid())
+        self.assertEqual(len(shape.Solids()), 1)
+        self.assertEqual(checks.mesher.slivers(shape), [])
 
-    def test_bound_covers_interior_peak(self):
-        u = np.zeros_like(self.X)
-        # Exact maximum at x=.6, between nodes.
-        u[self.j.left, 1] = (1 - (self.X[self.j.left, 0] - .6)**2)/1200.
-        low, high = self.j.bounds(u)
-        self.assertLess(low[0], 1.)
-        self.assertGreaterEqual(high[0], 1.)
+    def test_cases(self):
+        for name in ("LC7", "LC7b"):
+            cases = list(P.cases(name))
+            self.assertEqual(len(cases), 2)
+            for _, loads in cases:
+                self.assertEqual(set(loads), {f"arm {i}" for i in range(6)})
+                self.assertTrue(all(map(math.isfinite, loads.values())))
+        for side in "LR":
+            material = P.D.metal(f"plate_{side}")
+            self.assertEqual(P.D.C.SY[material], 430.)
+            self.assertIn(material, P.D.LIFE_AL)
 
-    def test_free_dofs(self):
-        free = np.arange(self.X.size)[::-2]
-        new = np.full(self.X.size, -1)
-        new[free] = np.arange(len(free))
-        K = self.j.stiffness(new)
-        np.testing.assert_allclose(K.toarray(), np.triu(self.K[free][:, free].toarray()))
-
-    @unittest.skipUnless(importlib.util.find_spec("pypardiso"), "optional frame solver")
-    def test_rigid_jump_solution(self):
-        # Clamp the entire plate tetrahedron. A constant traction on the
-        # other side produces a uniform jump and no strain in either metal.
-        fr = P.D.Frame.__new__(P.D.Frame)
-        X, fr.el = pair()
-        j = fr.interface = P.Bond(1200., 500.)
-        fr.X = j.split(X, fr.el)
-        arch = fr.el["plate_R"][0]
-        fr.free = np.sort((arch[:, None]*3 + np.arange(3)).ravel())
-        fr.R = []
-        for axis in np.eye(3):
-            q = np.zeros_like(fr.X)
-            q[j.right[j.faces[0, 3:]]] = axis/3
-            fr.R.append(q)
-        fr.U = fr.solved()
-        for k, axis in enumerate(np.eye(3)):
-            np.testing.assert_allclose(fr.U[arch, :, k], np.broadcast_to(axis/j.k, (10, 3)), atol=1e-10)
-        np.testing.assert_allclose(fr.stress(fr.el["plate_R"], np.eye(3)), 0., atol=1e-8)
-
-    def test_fails_closed(self):
-        X, el = pair()
-        X[0, 1] -= .1
-        with self.assertRaises(ValueError):
-            self.j.split(X, el)
-        for value in (0., -1., np.nan, np.inf):
-            with self.assertRaises(ValueError):
-                P.Bond(value, 1.)
+    def test_arch_above_actuator_is_judged(self):
+        for sign in (-1, 1):
+            t = np.array([sign, sign, 1])
+            x = sign * P.D.CP.C0[0]
+            c = np.array([[x+40, sign*y, 0.] for y in (60.1, 64.999, 65.001, 75.)])
+            np.testing.assert_array_equal(P.D.arm_mask(c, t), [False, False, True, True])
 
 
 if __name__ == "__main__":
-    unittest.main()
+    import sys
+    if "--assembly" in sys.argv:
+        from assemble import build
+        check_assembly(*build())
+        print("Integral plates and fasteners passed the assembly checks")
+    else:
+        unittest.main()

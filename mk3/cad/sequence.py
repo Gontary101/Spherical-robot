@@ -348,7 +348,7 @@ AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 
 # Three units are built on the bench: the axle (both drives with the ring between them, on it the mast box with mast and bays) and two halves, each a side plate with the arm that is bolted to it.
 # The axle and the frame go on the right half, then the left one closes it. A unit may hold other units.
-_half = lambda s, t, n: re.compile(rf"plate_{s}|rim_arch_{s}|panel_bush\d_{t}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
+_half = lambda s, t, n: re.compile(rf"plate_{s}|panel_bush\d_{t}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
 
 
 def _spine(n):

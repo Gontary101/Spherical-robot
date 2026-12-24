@@ -2,7 +2,8 @@
 Interfaces between the Mk3 CAD modules. Only these numbers cross a module boundary; everything else is a module's own
 business. Frame: x forward, y left, z up, origin on the wheel axle. mm. Pose of the CAD: arms STOWED, LiDAR mast DOWN.
 
-Plates (module body): plate_L at y = +60 ... +65, plate_R at y = -65 ... -60, 6061-T6.
+Plates (module body): plate_L at y = +60 ... +65, plate_R at y = -65 ... -60. 7075-T651 with integral arches to |y| = 80
+and M4 battery lands to |y| = 58. The actuator mounting faces remain at |y| = 60.
 Any module may bolt to a plate by naming it in a Joint (the joint drills it) and may open it through cutouts().
 """
 from base import *
