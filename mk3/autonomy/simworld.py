@@ -563,8 +563,30 @@ class KinSim(Sim):
         self.turn = 1.0                                            # share of the turning it lets through on the slope here
         self.ll.mode = "drive"
 
+    report_ride_limits = False
+
+    def _reported_limits(self, limits):
+        """KinSim skips Ride.feel, which normally folds these limits into
+        Ride.lim. A reading holds for just the motion interval preceding this
+        sensor packet and only for the direction the low level examined.
+        """
+        bound = getattr(self, "_ride_feedback", None)
+        if not self.report_ride_limits or bound is None:
+            return limits
+        direction, speed = bound
+        lo, hi, turn = limits
+        if direction > 0:
+            hi = min(hi, speed)
+        else:
+            lo = max(lo, -speed)
+        return lo, hi, turn
+
     def sense(self):
         p = super().sense()
+        if self.report_ride_limits:
+            self._raw_limits = p["limits"]
+            p["limits"] = self._reported_limits(p["limits"])
+            p["ride_feedback"] = getattr(self, "_ride_feedback", None)
         if self.turn < 1:
             p["limits"] = (*p["limits"][:2], p["limits"][2] * self.turn if self.turn > 0.3 else 0.0)
         return p
@@ -574,6 +596,8 @@ class KinSim(Sim):
         d = r.d
         v = 0.0 if hold else v
         ride = self.ll.ride
+        if self.report_ride_limits:
+            self._ride_feedback = None
         left = int(round(T / DT))
         while left > 0:                                            # steps of 20 ms; the last one is what is left
             n = min(left, 10)
@@ -583,7 +607,11 @@ class KinSim(Sim):
             if self.height is not None:                            # the low level's own speed limit for bumps, from the map it gets
                 e = self.est_state()
                 if hasattr(self.ll, "allowed"):                    # from c6 on: all its laws of speed in one
-                    v = float(self.ll.allowed(e, v, dt, self.height)) if abs(v) > 0.01 or abs(self.v) > 0.01 else v
+                    if abs(v) > 0.01 or abs(self.v) > 0.01:
+                        before = v
+                        v = float(self.ll.allowed(e, v, dt, self.height))
+                        if self.report_ride_limits and abs(before) > 0.01:
+                            self._ride_feedback = (1 if before > 0 else -1, min(ride.v_near, ride.v_far))
                 else:
                     ride.k = 0
                     ride.look(e, self.height, v if abs(v) > 0.01 else self.v)

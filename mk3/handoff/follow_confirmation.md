@@ -5,7 +5,7 @@ Use these experimental switches independently on fresh runs. All are off by defa
 ```sh
 python mk3/autonomy/play.py follow_me --seed 0 --follow-policy confirmed --continuous-follow --cooperative-guide --actor-clearance --out /tmp/confirmed.json
 python mk3/autonomy/play.py follow_me --seed 0 --follow-policy confirmed --continuous-follow --cooperative-guide --actor-clearance --full --out /tmp/confirmed-full.json
-python -m pytest -q mk3/autonomy/test_follow_confirmation.py mk3/autonomy/test_cooperative_guide.py mk3/autonomy/test_continuous_follow.py
+python -m pytest -q mk3/autonomy/test_follow_confirmation.py mk3/autonomy/test_ride_feedback.py mk3/autonomy/test_cooperative_guide.py mk3/autonomy/test_continuous_follow.py
 ```
 
 ## Controller
@@ -19,6 +19,14 @@ During the gap, the controller retains compact vertical clusters from calibrated
 ## Scene
 
 `--cooperative-guide` includes the guide's separate furniture survey. The guide starts 1.8 m from the axle on the side of the first destination. When walking away at range d, it limits speed to max(0, (3.32 − d) / 0.8) m/s. Beyond 2.6 m it waits if the next step would leave a clear line around a corner. These are existing actor rules from the development trials below. The robot sees no guide identifier, actor route, pause flag or private furniture map. The scene log reports the starting position, waiting time and pacing time. These last two can overlap. `--actor-clearance` separately selects [the alternative traffic](actor_clearance.md). A cooperative run cannot establish performance behind an arbitrary walker.
+
+## Optional KinSim feedback
+
+`--kin-ride-limits` reports the latest same-direction low-level ride speed bound in the following sensor packet. KinSim bypasses the full physics ride estimator. Without this correction, a command near 0.49 m/s and actual motion near 0.13 m/s on a rough ramp can be mistaken for an obstruction even though the low level limited speed. The experimental report only tightens a declared limit and expires with the next motion interval. No full-physics run uses this switch.
+
+The existing stalled-wheel detector counts only requests above 0.15 m/s after limits. A true stall when the cap is lower still falls outside that detector. The tests include this limitation. The independent proximity gates and timeout remain in effect. Use paired trials and monitor real contacts.
+
+In one paired 32 s development window from a common state at 40 s, the corrected reporting removed the apparent stall at 53.4 s and gave 320 fresh observations instead of 269. A separate complete feedback trial with the original association before same-ID delay failed after the third stop. The last fresh guide measurement came at 121.0 s and the mission lost the guide at 146.1 s. Minimum projected air to a passer was 10.95 cm at the rear arm. The reporting change alone does not solve the campus task.
 
 ## Development evidence
 

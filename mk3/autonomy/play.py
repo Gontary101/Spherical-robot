@@ -1005,16 +1005,22 @@ def main():
     ap.add_argument("--continuous-follow", action="store_true", help="keep the same follow order between adjacent guide waypoints")
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
     ap.add_argument("--cooperative-guide", action="store_true", help="separate scene with the guide starting towards the destination and waiting around corners")
+    ap.add_argument("--kin-ride-limits", action="store_true", help="report the directional ride speed bound in fresh KinSim trials")
     ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
     a = ap.parse_args()
+    if a.kin_ride_limits and (a.full or a.go_on):
+        ap.error("--kin-ride-limits requires a fresh KinSim trial")
     if a.cooperative_guide and a.go_on:
         ap.error("--cooperative-guide requires a fresh trial")
     for mid in a.mission:
         print(mid, flush=True)
         r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(","), cooperative_guide=a.cooperative_guide) if not a.go_on else Play.load(a.go_on)
+        if a.kin_ride_limits:
+            r.sim.report_ride_limits = True
+            r.stage.log.append(dict(event="kinematic ride limit reporting", t=0.))
         if a.inspect_drops:
             r.enable_drop_inspection()
         if a.follow_policy:
