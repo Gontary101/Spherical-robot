@@ -36,6 +36,20 @@ class SideRelease(unittest.TestCase):
 
 
 class RefinedLoadTest(unittest.TestCase):
+    def test_contact_onsets_and_impulses(self):
+        r = takes.Recorder.__new__(takes.Recorder)
+        r.out = {"onsets": {}}
+        r._active_contacts = {}
+        for j in range(41):
+            dt = .001 if j < 39 else .002
+            r._onsets(j * .001, dt, {"tyre": 500. if j == 40 else 100.})
+        r._onsets(.051, .001, {})
+        r._onsets(.052, .00025, {"tyre": 400.})
+        a, b = r.out["onsets"]["tyre"]
+        self.assertEqual(a[:3], [0., .04, 100.])
+        self.assertAlmostEqual(a[3], 4.)
+        self.assertEqual(b, [.052, .052, 400., .1])
+
     def test_only_accepted_substeps_count(self):
         # Force two retries of the same interval. Inject known forces in the observer
         # only. The first retry is discarded, the second has six accepted substeps.

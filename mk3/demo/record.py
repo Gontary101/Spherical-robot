@@ -147,6 +147,10 @@ class Recorder:
         # everything the robot touches, itself as well, at every physics step, not only at the moments that are kept: {"armF / kerb": [first time, last time (s), deepest (m)]}.
         # Tyres, pads and rollers give way, there it is how far; what is hard may not be deeper than what the film allows (film/filmspec.py, fit)
         self.out["touch"] = {}; self._name = [m.geom(i).name or m.body(m.geom_bodyid[i]).name or f"geom{i}" for i in range(m.ngeom)]
+        # A long run can cross the same kerb twice. Keep its actual onsets
+        # alongside the conservative whole-run envelopes used by verify.py.
+        self.out["onsets"] = {}
+        self._active_contacts = {}
         # how hard each main wheel is pressed onto whatever it stands on: {"wheelL": [time (s) and N of the largest load below 100 Hz, N of the largest at any physics step]}
         self.out["press"] = {"wheelL": [0.0, 0.0, 0.0], "wheelR": [0.0, 0.0, 0.0]}; self._load = np.zeros(2); self._at = self.t0; self._tyre = np.full(m.ngeom, -1)
         for i, (w, c) in enumerate((("wheelL", "capL"), ("wheelR", "capR"))):
@@ -189,12 +193,13 @@ class Recorder:
         """Copy values from one integration step. The solver may still reject this trial."""
         import mujoco
         m, e = self.r.m, self.r.d
-        touches = []
+        touches, load = [], np.zeros(6)
         if e.ncon:
             G = e.contact.geom
             for j in np.flatnonzero(self._mine[m.geom_bodyid[G]].any(1) & (e.contact.dist < 0)):
                 x, y = G[j] if self._mine[m.geom_bodyid[G[j, 0]]] else G[j][::-1]
-                touches.append((x, y, -float(e.contact.dist[j])))
+                mujoco.mj_contactForce(m, e, j, load)
+                touches.append((x, y, -float(e.contact.dist[j]), float(load[0])))
         now, f = np.zeros(2), np.zeros(6)
         for j in np.flatnonzero((self._tyre[e.contact.geom] >= 0).any(1)) if e.ncon else ():
             x, y = e.contact.geom[j] if self._tyre[e.contact.geom[j, 0]] >= 0 else e.contact.geom[j][::-1]
@@ -214,17 +219,39 @@ class Recorder:
     def _accept_contacts(self, t, touches, now, forces, torque, edge):
         dt, self._at = t - self._at, t
         stamp = round(t - self.t0, 6)
-        for x, y, depth in touches:
+        normal = {}
+        for x, y, depth, force in touches:
             name = f"{self._name[x]} / {self._name[y]}"
+            if not self._mine[self.r.m.geom_bodyid[y]]:
+                normal[name] = normal.get(name, 0.) + max(0., force)
             scrape = x in self._hull and not self._mine[self.r.m.geom_bodyid[y]]
             for key in (("touch", "scrapes") if scrape else ("touch",)):
                 q = self.out[key].setdefault(name, [stamp, stamp, 0.])
                 q[1], q[2] = stamp, max(q[2], depth)
+        self._onsets(stamp, dt, normal)
         self._load += (1 - np.exp(-2 * np.pi * 100 * dt)) * (now - self._load)
         for q, x, y in zip(self.out["press"].values(), self._load, now):
             if x > q[1]: q[:2] = stamp, float(x)
             q[2] = max(q[2], float(y))
         self._forces.step(dt, forces, torque, edge, self._load)
+
+    def _onsets(self, stamp, dt, normal):
+        """Only accepted substeps. Each row gives the start and last sample
+        in seconds, peak normal force (N) and normal impulse (N s) over the
+        first 40 ms. A second manifold point does not start a second event.
+        """
+        for name, force in normal.items():
+            rows = self.out["onsets"].setdefault(name, [])
+            if name not in self._active_contacts:
+                rows.append([stamp, stamp, 0., 0.])
+            row = rows[-1]
+            row[1] = stamp
+            width = min(dt, self._active_contacts.get(name, .040))
+            if width > 1e-10:
+                row[2] = max(force, row[2])
+                row[3] += width * force
+        self._active_contacts = {name: max(0., self._active_contacts.get(name, .040) - dt)
+                                 for name in normal}
 
     def _walk(self):
         """Adds up the speeds of every body, at every call: call tick() after every physics step. Places and speeds are worked out anew for this very moment:
