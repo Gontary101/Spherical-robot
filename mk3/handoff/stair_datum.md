@@ -1,5 +1,7 @@
 # First-notch pitch calibration and retreat control
 
+See the [front support follow-up](stair_support.md) for the three failed draws and the limits of the correction.
+
 **Bench experiments only. Stair use and film release remain blocked.** These tests use seven 128.6 × 320 mm steps with ±5 mm edge and height jitter. They reuse previously examined simulations. All control variants retain the [rear release trial](stair_transfer.md) and its tightened 250/500 N lateral counters. The C6 plant geometry and the archived evidence remain frozen.
 
 ## Guided mass, paired trials
