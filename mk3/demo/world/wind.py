@@ -829,6 +829,9 @@ def check(film=None, fall=None):
     with np.load(fall or os.path.join(here, FILE), allow_pickle=False) as z:
         d = {k: z[k] for k in z.files}
     n, hz = len(d["t0"]), float(d["hz"])
+    names = d["names"].tolist() if "names" in d else [f"fly_{i:03d}" for i in range(n)]
+    if not n or len(names) != n or len(set(names)) != n:
+        raise ValueError("missing or duplicate loose leaf paths")
     film_ = FS.film(film)
     out, shots = {}, 0
     for s in film_["shots"]:
@@ -860,7 +863,7 @@ def check(film=None, fall=None):
             for x, y, R, z0, z1, who in solid:
                 near = (np.hypot(X[:, 0] - x, X[:, 1] - y) < R + d["c"] / 2) & (X[:, 2] > z0) & (X[:, 2] < z1)
                 for q in np.flatnonzero(near):
-                    out.setdefault(f"fly_{q:03d}", f"{who} in {s['id']} at {t:.2f} s")
+                    out.setdefault(names[q], f"{who} in {s['id']} at {t:.2f} s")
     json.dump(dict(key=str(d["key"]), names=sorted(out), why=out, shots=shots, missing=film_["missing"]), open(os.path.join(here, OUT), "w"), indent=0)
     print(f"{n} loose leaves, {shots} shots checked, {len(film_['missing'])} shots without a recording {list(film_['missing'])}; left out: {len(out)}")
     for k, w in out.items():

@@ -23,11 +23,13 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(ids[:7], ["r_parts", "r_assembly", "r_drive", "r_arm", "r_pack", "r_clear", "r_section"])
         self.assertEqual(ids[7:11], ["home", "wide", "zebra", "kerb_low"])
         self.assertNotIn("kerb", ids)
+        i = ids.index("rolling")
+        self.assertEqual(ids[i-1:i+2], ["sense", "rolling", "ramp"])
         self.assertEqual(ids[-2:], ["lane", "end"])
-        self.assertEqual(len(shots), 21)
-        self.assertEqual(P.duration(shots, plan["fps"])["frames"], 2659)
-        self.assertEqual(P.duration(shots, 24, {"getup", "stairs"}), dict(frames=2256, seconds=94., in_range=True))
-        self.assertEqual(P.duration(shots, 24, {"getup", "stairs", "lane"})["seconds"], 88.)
+        self.assertEqual(len(shots), 22)
+        self.assertEqual(P.duration(shots, plan["fps"])["frames"], 3043)
+        self.assertEqual(P.duration(shots, 24, {"getup", "stairs"}), dict(frames=2640, seconds=110., in_range=True))
+        self.assertEqual(P.duration(shots, 24, {"getup", "stairs", "lane"})["seconds"], 104.)
         self.assertTrue(all(s["source"] == "missing" for s in shots))
 
     def test_specific_live_then_generic_then_archive(self):

@@ -1,0 +1,42 @@
+{
+  "audit_sources": {
+    "bench/getup/audit.py": "013216367f33880a510df663dd5f736e4c01d44cdc99a5d8826fc0afc4580772",
+    "bench/getup/snapshot.py": "e2ece4dbf256cfd2dfd9b8f824cde2c268adbad43527691fefb6151599aa3522",
+    "demo/film/filmspec.py": "afc5246ddf6b106aae66df1408d172d762d780cfb485210caee55b0858cc6144",
+    "demo/film/steps.py": "1eb1d1d66b52daeee3d7dafdc4fe52c9aa20e8e4355bf068da7d2655ad2fc6b8",
+    "demo/film/tools/guided.py": "e050a9e68d4045e8049aa1c6b2e520ec01ac21d7d122483e0dbbc66f35758fb6",
+    "demo/film/unseen.py": "36f665cf1bf6ebcb2dcdbc1e385317e970f525f5549bd45468c06a8b17aa9a4c",
+    "demo/world/setts.npz": "19e27c9e816a65405a937607c019f2468b4aa2a5289f5d5bca2c7e558213564a"
+  },
+  "controller": "getup",
+  "proof": {
+    "proof/actual.npy": "69c5a9bc0c01d0621f58246b449c784b3beaf75876ca33cc07820a2d50295b84",
+    "proof/audit.json": "13b4a7f7a940090b510fd2c68327501073e8ecaf1d8026fdc52a9e199ebd1035",
+    "proof/evidence.json": "f2973cd7666f79998373c3a3772cb7b2ed6c6da4bf5aae7ff53d58a48e5b5023",
+    "proof/recovery.npz": "82ae709773cc3231a20e1a0f31c2648eda3d6eae9817b26a801b55d2f7a42b65",
+    "proof/survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd"
+  },
+  "recording": "51890fa1e1a9a764218556c5f4574f6e84175ce67cfcd1f063b55cfa0ef526eb",
+  "snapshot": {
+    "control/aloft.py": "ead98cab8e500b3078a5ae8e410f8537ca9f09f6034660bd406e8a4ed6dc6d67",
+    "control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+    "control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+    "control/capture_filter.py": "d7aa8aa9c6ea4369b4aa2ea068bacfca158bb3146ed9eadde6c1e5ad7664a7e9",
+    "control/climb.py": "128eecb215e72b1cfa8bb891594ef19498895047cf0ba4f652212b34bdfb55e7",
+    "control/estimator.py": "969f71dda056933938f7b2e1b49e6ef9d3fd8ab3910e4ad838da73d2cae63a94",
+    "control/gait.py": "1f2e458bb4f3cb8fa0cfffeda9ec9c70c42b779960f18726e6a8a2e22a797aa0",
+    "control/getup_match.py": "def86ff33286756bc7800d23e0b2ea4d74e9bff0fa46bdb4b7c9b98eba418d5e",
+    "control/jam.py": "feaade55ce5fa7f2d3302d34a840ab53c6debdf59d41ca764c6da7978bc71b3b",
+    "control/lowlevel.py": "ee3870737bc0d75318b9bd5d11ec059f8f06a73c1447e137be46b68a68e83f9b",
+    "control/recover.py": "828a810a59ecf91dc0fcdf00d5015597f98ccdd79afd94d23470d492304a4995",
+    "control/recovery_sensor.py": "fdaa08f2676849309fe4b32c7236d5190c79eab47ed98f914c730d7e42abaebb",
+    "control/ride.py": "2fd2d13af60c6fcfe6875eb5edd1ceeb78dad7ae70103d2968dd322dcbe8d973",
+    "control/wbc.py": "f978c560d480cdd1961cf54ace845da5a5e3ff5203d146360e3666da5e58cfc1",
+    "control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
+    "manifest.json": "fe78135ac5cc42d3188ca729ef2decbfc9fd3cfeef325f12438ba23434e102b6",
+    "sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+    "sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
+    "sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+    "spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3"
+  }
+}

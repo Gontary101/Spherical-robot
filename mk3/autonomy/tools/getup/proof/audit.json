@@ -1,0 +1,128 @@
+{
+  "manifest": "fe78135ac5cc42d3188ca729ef2decbfc9fd3cfeef325f12438ba23434e102b6",
+  "measurement_hashes": {
+    "getup.json": "51890fa1e1a9a764218556c5f4574f6e84175ce67cfcd1f063b55cfa0ef526eb",
+    "actual.npy": "69c5a9bc0c01d0621f58246b449c784b3beaf75876ca33cc07820a2d50295b84",
+    "survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd",
+    "recovery.npz": "82ae709773cc3231a20e1a0f31c2648eda3d6eae9817b26a801b55d2f7a42b65"
+  },
+  "motion": {
+    "modes": [
+      [
+        0.0,
+        "getup"
+      ],
+      [
+        4.66,
+        "ball"
+      ],
+      [
+        4.66,
+        "unfold"
+      ],
+      [
+        6.81,
+        "drive"
+      ]
+    ],
+    "pressure": {
+      "wheelL": [
+        1.77,
+        1378.3402143566525,
+        1387.1089634234877
+      ],
+      "wheelR": [
+        2.24,
+        1060.4144711726922,
+        1073.923855187204
+      ]
+    },
+    "peaks": {
+      "front15": 40.05687066806815,
+      "rear15": 63.05036804088013,
+      "sideF15": 5.124842092962025,
+      "sideR15": 0.2851809446075454,
+      "across15": 49.8238322506019,
+      "alongF100": 81.3191806180161,
+      "alongR100": 136.43947306954283,
+      "side100": 17.005700021476876,
+      "edge100": 0.0,
+      "hard100": 0.0,
+      "soft100": 177.4877502272012
+    },
+    "over": {
+      "blow": 0,
+      "tip": 0,
+      "edge": 0,
+      "wheel": 0
+    },
+    "frames": 163,
+    "time_s": [
+      0.6099999999999994,
+      7.359999999999999
+    ],
+    "lean_deg": [
+      82.26878157502041,
+      0.01198520210249746
+    ],
+    "pitch_deg": [
+      -75.73155419222901,
+      52.709856850715745
+    ],
+    "fit": "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)",
+    "storyboard_controller": "c7"
+  },
+  "clearance": {
+    "margin_m": {
+      "folded": 0.10100393844470652,
+      "extended": 0.1131624069212993
+    },
+    "max_error_m": 0.04982311041808566,
+    "max_yaw_error_deg": 5.131108240638926
+  },
+  "survey": {
+    "command_count": 1500,
+    "max_command_error": 0.0,
+    "min_bus_V": 47.98680074210281,
+    "max_drop_V": 0.013199257897191785,
+    "peak_current_A": 0.203065506110609,
+    "cpu_ms_p50_p95_map": [
+      123.1672945,
+      797.9710575499998
+    ],
+    "cpu_ms_p50_p95_control": [
+      0.6335845,
+      4.781575949999998
+    ]
+  },
+  "recovery": {
+    "command_count": 4000,
+    "max_command_error": 0.0,
+    "min_bus_V": 45.28897512596156,
+    "max_drop_V": 2.7110248740384435,
+    "peak_current_A": 41.70807498520682,
+    "cpu_ms_p50_p95_map": [
+      110.307267,
+      274.63440929999996
+    ],
+    "cpu_ms_p50_p95_control": [
+      0.44637099999999996,
+      2.798898
+    ]
+  },
+  "preflight": {
+    "prior": 6370,
+    "scan": 225,
+    "accept": true,
+    "pose": [
+      -0.02194633416456793,
+      -0.0033287456614499657,
+      -0.6703205328453101
+    ],
+    "inliers": 1.0,
+    "rmse": 0.027640075937255863,
+    "runner": 0.11880824324353116,
+    "around": 0.58,
+    "direction": -1
+  }
+}
