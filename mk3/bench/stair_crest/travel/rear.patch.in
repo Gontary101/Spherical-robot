@@ -1,0 +1,16 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -214,6 +214,13 @@
+     offset,stiff,damp,when=(0.015, 950.0, 18.0, 0.0)
+     if stiff<=0.:
+         return
++    if 1.<mem[1]<=n and mem[0]==0. and mem[3]==1. and s[13]>=QMAX-.45:
++        # On the tread a falling nose lifts the rear pivot. The servo
++        # can keep extending the unloaded rear arm even when the lower
++        # tread is beyond its reach. Retain the same damped end margin.
++        gr=-G*ARM_G*math.cos(STOW-s[13]-s[6])
++        cap=gr+stiff*(QMAX-offset-s[13])-damp*s[15]
++        tau[3]=min(tau[3],max(cap,-80.))
+     if mem[1]<n or mem[1]==n and mem[0]==0.:
+         # Keep the native push until the joint needs the remaining travel
+         # to stop. After rear release, or waiting to raise the front roller,

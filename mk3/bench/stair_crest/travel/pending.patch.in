@@ -1,0 +1,69 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -208,6 +208,40 @@
+         tau[3]=.5*(previous+tau[3])
+@SPACE@
+ @njit(cache=True)
++def _pending(s,mem,n,dt,last,tau):
++    # During intermediate crossings the same memory can hold the
++    # two prior front requests, plus 'last' from the preceding tick.
++    if mem[1]>n or (mem[1]==n and mem[0]==1.):
++        return
++    oldest=mem[112]
++    older=mem[113]
++    mem[112]=older
++    mem[113]=last
++    crossing=mem[0]==1. and mem[1]<n and mem[3]==0.
++    settling=mem[0]==0. and mem[30]>0.
++    if mem[1]<2 or not (crossing or settling) or s[14]<=0.:
++        return
++    # Coast and accelerate under any commands still in flight at
++    # the 4 ms and 6 ms delays. Model a free joint, J=.14 kg m^2.
++    g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
++    for lag in (2,3):
++        q=s[12]
++        w=s[14]
++        for j in range(3-lag,3):
++            u=oldest if j==0 else older if j==1 else last
++            a=(u-g)/.14
++            q+=dt*(w+.5*dt*a)
++            w+=dt*a
++        if w>0.:
++            # At the end of this new tick keep enough angle to stop
++            # with 40 Nm, half the 80 Nm ceiling. Solve for w_next:
++            # dt*(w+w_next)/2 + w_next^2/(2*a_stop) <= q_max-q-2mrad.
++            decel=40./.14
++            gap=QMAX-.002-q-.5*dt*w
++            speed=math.sqrt(max(0.,2.*decel*gap+(.5*dt*decel)**2))-.5*dt*decel
++            tau[2]=min(tau[2],max(-80.,g+.14*(speed-w)/dt))
++
++@njit(cache=True)
+ def _limit_joint(s,P,mem,n,tau):
+     # After rear release the wheels can accelerate pitch faster than contact is feasible.
+     # Limit positive front motor demand with an overdamped impedance at the upper stop.
+@@ -530,6 +564,7 @@
+         if mem[72]!=0.:
+             s=s.copy()
+             s[6]-=mem[72]
++        last=tau[2]
+         previous=tau[3]
+         idx=mem[1]
+         planted=mem[0]==1. and mem[3]==2.
+@@ -548,8 +583,7 @@
+         _reach(s,mem,H,n,dt,tau)
+         _retreat_tip(s,mem,tau)
+         if mem[3]==2. or mem[1]!=n or mem[0]!=1. or mem[12]>0.:
+-            mem[111]=mem[112]=0.
+-            mem[113]=tau[2]
++            mem[111]=0.
+         _post(s,mem,n,tau)
+         if mem[3]==0. and mem[1]==n and mem[0]==1. and mem[12]==0.:
+             if mem[111]==0.:
+@@ -578,6 +612,7 @@
+         _nose(s,mem,tau,X,H,n)
+         if 1.0>0.:_share_pitch_brake(s,mem,n,X,H,tau)
+         _cushion(s,mem,n,X,H,M,tau)
++        _pending(s,mem,n,dt,last,tau)
+         if mem[0]==1 and mem[12]>0 and mem[14]<BACKA:         # the climber has just given this step up; low over the notch it settles back by its own rules
+             mem[32]=1.; mem[33:65]=0.; mem[33]=1.; mem[34]=mem[1]; mem[33+17]=1.; mem[33+29]=s[6]
+     if mem[32]>0.:

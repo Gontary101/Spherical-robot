@@ -1,0 +1,27 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -257,13 +257,22 @@
+     # Project both survey errors onto the same vertical gap. The
+     # original 10 mm low rise and 5 mm high axle add in that gap.
+     rise=H[k]-(s[2]+mem[16]-(R-SINK))
+-    if rise>=2.*.1286-(.010+.005):
+-        return
+     aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
+     J=L*math.cos(aF)
+     # Reference the target flat to the main wheels over two nominal rises.
+     gap=R-SINK+tz-TR-2.*.1286
+     room=s[0]+mem[15]+tx-X[k]
++    if rise>=2.*.1286-(.010+.005):
++        # Waiting for the rear, vd=6*(g-.03) can offset only .18 m/s at
++        # the floor. Brake on the flat if pitch alone defeats that margin.
++        if mem[2]!=1. or room<=TR or PX*math.cos(s[6])*s[7]>=-(.2+6.*.03):
++            return
++        # Allow two 5 mm survey errors, 12 ms of delay and the stopping
++        # distance from 80 rad/s^2 of angular deceleration through J.
++        closing=max(0.,-vF)
++        stop=.010+.012*closing+max(0.,closing*closing-.2*.2)/(160.*max(J,.1))
++        if max(gap,gap+2.*.1286-rise)>=stop:
++            return
+     # The pitch rate alone can drive the roller into the next flat.
+     if J>.1 and -.025<gap<.025 and room>-.05 and PX*math.cos(s[6])*s[7]<-.2 and vF<-.2:
+         tau[2]=min(tau[2],max(gF+16.*(vF+.2)/J,-40.))

@@ -1,0 +1,29 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -212,7 +212,25 @@
+     # After rear release the wheels can accelerate pitch faster than contact is feasible.
+     # Limit positive front motor demand with an overdamped impedance at the upper stop.
+     offset,stiff,damp,when=(0.015, 950.0, 18.0, 0.0)
+-    if stiff<=0. or mem[1]<n or mem[1]==n and mem[0]==0.:
++    if stiff<=0.:
++        return
++    if mem[1]<n or mem[1]==n and mem[0]==0.:
++        # Keep the native push until the joint needs the remaining travel
++        # to stop. After rear release, or waiting to raise the front roller,
++        # allow 6 ms for the delayed torque and one 2 ms controller tick.
++        crossing=mem[0]==1. and mem[1]<n and mem[3]==0.
++        settling=mem[30]>0. and mem[0]==0.
++        if mem[1]<2 or not (crossing or settling):
++            return
++        w=s[14]
++        room=QMAX-s[12]-.008*max(0.,w)-.002
++        if w<=0. or 2.*80.*room>w*w:
++            return
++        # Dissipate projected kinetic energy (J = .14 kg m^2) over
++        # available angle. Retain the existing braking torque bound.
++        g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
++        decel=w*w/max(2.*room,.0001)
++        tau[2]=min(tau[2],max(-80.,g-.14*decel))
+         return
+     if when==1. and mem[3]==2. and mem[1]==n:
+         return
