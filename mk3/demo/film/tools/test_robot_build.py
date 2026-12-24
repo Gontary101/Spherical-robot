@@ -102,6 +102,29 @@ class UnitFloor(unittest.TestCase):
         self.assertEqual(rb.release_wait(shim, drive | {"dir": [0, -1, 0]}, 14.77), 0)
         self.assertEqual(rb.release_wait(shim, None, 14.77), 0)
 
+    def test_prior_hit_needs_both_original_paths(self):
+        plan = {
+            "z0": 0.3,
+            "units": {"carrier": {"in": "robot", "t": 2.0}},
+            "pieces": {
+                "shim": {"in": "carrier", "t": 4.0},
+                "plate": {"in": "robot", "t": 5.0},
+            },
+        }
+        original = rb.ways(plan)
+        faults = [(2.6, "plate", "shim")]
+        self.assertEqual(rb.prior_hit(plan, "shim", faults, original), (2.6, "plate"))
+        plan["units"]["carrier"]["by"] = [0, 0, 0.4]
+        self.assertIsNone(rb.prior_hit(plan, "shim", faults, original))
+        del plan["units"]["carrier"]["by"]
+        plan["pieces"]["plate"]["t"] = 2.0
+        self.assertIsNone(rb.prior_hit(plan, "shim", faults, original))
+        plan["pieces"]["plate"]["lock"] = {"of": "drawer"}
+        self.assertIsNone(rb.prior_hit(plan, "shim", faults, rb.ways(plan)))
+        self.assertIsNone(
+            rb.prior_hit(plan, "shim", [(3.9, "shim", "floor~")], rb.ways(plan))
+        )
+
     @unittest.skipUnless(
         importlib.util.find_spec("fcl"), "python-fcl is needed for path planning"
     )

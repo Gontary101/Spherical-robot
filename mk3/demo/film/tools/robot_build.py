@@ -473,6 +473,32 @@ def release_wait(x, obstacle, r):
     return 0
 
 
+def prior_hit(plan, n, faults, original):
+    """A proved hit on the unchanged carrier path cannot be repaired by
+    delaying a piece or bending its individual extraction. Reuse it only
+    when both paths still have the same proof identity. A lock may follow
+    a separate drawer's clock, so leave those cases to the normal search.
+    """
+    P = plan["pieces"]
+    before = P[n]["t"] - TURNED - DT
+    current = None
+
+    def follows_lock(q):
+        while q:
+            if "lock" in P[q]: return True
+            q = P[q].get("on")
+        return False
+
+    for r, a, b in faults:
+        if r >= before or n not in (a, b): continue
+        other = b if n == a else a
+        pair = [n] if other == "floor~" else [n, other.rstrip("~")]
+        if any(follows_lock(q) for q in pair): continue
+        if current is None: current = ways(plan)
+        if all(current[q] == original[q] for q in pair): return r, other
+    return None
+
+
 def unit_floor(path, ks, bottom):
     """A unit translates without turning. Its lowest assembled vertex follows its frame."""
     return float(path[ks, 2].min()) + bottom < -2e-4
@@ -484,6 +510,7 @@ def schedule(B, free=False, faults=None):
     faults: what check() has found in B.plan: the pieces that are on their way then get another moment or another way, which is held against everything as finely as check() does. -> pieces that found none"""
     import time
     plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; now = time.time(); inside, stuckon, lines, seat, flat, stuck, late = {}, {}, {}, {}, {}, [], {}; talk = os.environ.get("TALK")
+    original = ways(plan) if faults is not None else None
     for q, (h, _) in B.riders.items(): stuckon.setdefault(h, []).append(q); P[q]["on"] = h; B.soft.add(frozenset((q, h)))
 
     def members(u):
@@ -700,19 +727,23 @@ def schedule(B, free=False, faults=None):
                 if not U[u].get("stay") and U[u]["t"] - .01 <= r <= U[u]["t"] + U[u]["T"] + .01: o = u if o is None or U[u]["t"] > U[o]["t"] else o
                 u = U[u]["in"]
             return o
-        new, units = [], []
+        new, units, blocked = [], [], set()
         for r, a, b in sorted(faults):
             # The floor is a fixed obstacle. Only the real piece or its carrier can move.
             pieces = [q.rstrip("~") for q in (a, b) if q != "floor~"]
             moving = (q for q in pieces if "t" in P[q] and P[q]["t"] - .01 <= r <= P[q]["t"] + P[q]["T"] + .01)
             n = max(moving, key=lambda q: (q not in B.wire, "on" not in P[q], P[q]["t"]), default=None)
-            if n in new: continue
+            if n in new or n in blocked: continue
             if n is None and (V := sorted({v for q in pieces if (v := riding(q, r))}, key=lambda v: -U[v]["t"])):      # two units, or a unit and what stands in its way
                 if not set(V) & set(units):
                     v = next((v for v in V if around(v)), None); units.extend(V); print(f"  {a} / {b} at {r:.3f} s: " + (f"{v} goes round" if v else f"no other way for {', '.join(V)}"), flush=True)
                     if not v: stuck.append((V[0], (r, b), None))
                 continue
             if n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
+            if earlier := prior_hit(plan, n, faults, original):
+                blocked.add(n); stuck.append((n, earlier, None))
+                print(f"  {n} already hits {earlier[1]} at {earlier[0]:.3f} s before extraction at {P[n]['t']:.3f} s", flush=True)
+                continue
             obstacle = next((P[q] for q in pieces if q != n), None)
             wait = release_wait(P[n], obstacle, r)
             u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear()
