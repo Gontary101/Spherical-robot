@@ -21,13 +21,14 @@ from scipy.spatial import cKDTree
 
 import iface as I
 from base import *
+from body import R_PLATE
 
 G = 9.81
 E_PA, E_COLD, E_CFK, NU = 1700.0, 2400.0, 130e3, .35               # MPa; at -10 C: more than the 130 % at -50 C
 E_HOT = 900.0                                                       # at 54 C (40 C outside, light line on): estimate, PA12 softens around 50 C
 RHO_PA, RHO_CFK = 1.01e-9, 1.6e-9                                   # t/mm3
 ALLOW, RUB = 2.5, 1.0                                               # %, half of what the bars of the data sheet are bent to; friction of rubber on the ring (assumed, high)
-R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
+R_ROOT, GAP = 238.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
 Y_PLATE, Y_ARCH, A_PLATE = 61.6, 65.0, 20.0                         # |y| of the metal over the flange: end of the plate; between A_PLATE and its mirror image (deg) the arch
 R_LIP, Y_LIP, T_WEB, TREAD_IN = 287.0, 65.0, 1.5, 68.0               # TREAD_IN: |y| of the tread's edge above r 289; the wheel's face opposite the lip, under that edge, lies deeper: beside()
 FIT = 0.5                                                           # mm that the ring stands further out than drawn: print, plate, clamp (assumed)

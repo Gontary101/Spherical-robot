@@ -75,11 +75,11 @@ def cases(matrix):
 
 def profile(variant):
     if variant == "stock":
-        return {}
+        return dict(blank_radius=246.)
     if variant == "relief":
-        return dict(trim=Trim(B.R_PLATE))
+        return dict(trim=Trim(246.))
     if variant == "broad":
-        return dict(trim=Trim(B.R_PLATE, start=18., end=26.))
+        return dict(trim=Trim(246., start=18., end=26.))
     if variant == "uniform":
         return dict(blank_radius=244.5)
     raise ValueError(variant)
@@ -88,7 +88,9 @@ def profile(variant):
 def main(variant, matrix=False):
     draw, options = B.side_plate, profile(variant)
     print("diagnostic", variant, "left plate", flush=True)
-    with patch.object(B, "side_plate", lambda: draw(**options)):
+    radius = options.get("blank_radius", 246.)
+    with patch.object(B, "side_plate", lambda: draw(**options)), \
+            patch.object(C.calc_ring, "R_PLATE", radius), patch.object(B, "R_PLATE", radius):
         pl = Capture().flex(C.STN, capture_edge=True)
     print("frame nodes", len(pl.X), "stations", len(pl.st), flush=True)
     wheels = C.wheels(nominal_only=not matrix)
