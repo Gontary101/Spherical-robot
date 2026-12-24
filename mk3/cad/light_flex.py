@@ -77,7 +77,10 @@ def local(side, slide=0.):
         raise ValueError("outside mechanical travel")
     q = {}
     cut = []
-    race = _strip(side,225.,282.7,-.30,0.,2.)
+    # Bond the 70 micron closure film to the two 0.20 mm lands
+    # only after seating the lead in the open channel.
+    race = _strip(side,225.,282.7,-.23,0.,2.)
+    q["flex_guide_cap"] = _strip(side,225.,282.7,-.30,-.23,2.)
     void = _strip(side,224.9,282.8,-.23,-.07,1.60)
     q["flex_guide"] = solid(race.cut(void).clean())
     if side == "R":
@@ -128,7 +131,8 @@ def place(side,shape):
 
 # (material, process, finish, kg/mm³ estimate, render)
 BUILD = {
-    "flex_guide": ("PI/FEP laminate", "form and laminate over removable mandrel", "low friction bore", 1.65e-6, "nylon"),
+    "flex_guide_cap": ("PI/FEP", "preform, bond to channel lands", "low friction liner", 1.65e-6, "nylon"),
+    "flex_guide": ("PI/FEP laminate", "form open channel", "low friction bore", 1.65e-6, "nylon"),
     "flex_saddle": ("soft PU", "cast to rear rim", "primer", 1.2e-6, "rubber"),
     "flex_clamp": ("LCP", "insert mould around leadframes", "as moulded", 1.45e-6, "nylon"),
     "flex_cover": ("PI and fluoropolymer", "laminate cap and wear pad", "bonding film", 1.6e-6, "nylon"),
@@ -140,21 +144,47 @@ BUILD = {
 }
 
 
+def moulded(parts):
+    """External envelope of the cartridge after moulding around both buses.
+
+    Retain the three internal material regions in local() for tooling and
+    electrical tests. Only the single insert moulding is handled by assembly.
+    """
+    poly = parts["flex_clamp"]
+    metal = [parts["flex_contact"+i] for i in ("0","1")]
+    outer = solid(poly.fuse(*metal).clean())
+    if not outer.isValid() or len(outer.Solids()) != 1:
+        raise ValueError("invalid insert moulding")
+    copper = sum(p.Volume() for p in metal)
+    if abs(outer.Volume() - poly.Volume() - copper) > 1e-5:
+        raise ValueError("moulding changed occupied volume")
+    mass = poly.Volume()*BUILD["flex_clamp"][3] + copper*BUILD["flex_contact"][3]
+    return outer, mass
+
+
 def harness(k):
     for side in OUTLETS:
         suffix = "_" + side
         rim = "plate_rim" + suffix + ("0" if side=="L" else "4")
         q, cutters = local(side)
         k.cut.setdefault("plate"+suffix, []).extend(place(side,c) for c in cutters)
+        q["flex_clamp"], moulded_mass = moulded(q)
         for key,p in q.items():
+            if key.startswith("flex_contact"):
+                continue
             material, process, finish, density, render = BUILD[key.rstrip("01")]
-            k.add(key+suffix, place(side,p), render=render, mass=p.Volume()*density,
+            mass = moulded_mass if key == "flex_clamp" else p.Volume()*density
+            if key == "flex_clamp":
+                material = "LCP with two insulated spring copper leadframes"
+            k.add(key+suffix, place(side,p), render=render, mass=mass,
                   material=material, process=process, finish=finish, price=None,
                   note="experimental feed, mass estimated, quotation required, see LED_FLEX.md")
 
         def join(a,b,how):
             k.link(a+suffix,b+suffix,how)
 
+        join("flex_guide_cap","flex_guide","bonded to lands after placing the ribbon")
+        join("flex_clamp","led_plug","two pins in sockets")
         join("led_lead","led_line","bonded to dedicated inward-facing pads")
         join("led_lead","flex_clamp","two captive pins and slots")
         join("flex_cover","flex_clamp","sealed over slider and staked to pins")
@@ -167,5 +197,3 @@ def harness(k):
             join("flex_return"+i,"flex_clamp","bonded to anchor")
             join("flex_return"+i,"led_lead","bonded to reinforced wing")
             join("flex_ferrule"+i,"plate","insulating sleeve bonded in bore")
-            join("flex_contact"+i,"flex_clamp","insert moulded")
-            join("flex_contact"+i,"led_plug","pin in socket")

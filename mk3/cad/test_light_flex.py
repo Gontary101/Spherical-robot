@@ -44,6 +44,27 @@ class FlexTest(unittest.TestCase):
         self.assertAlmostEqual(H.PEG - H.SLOT[1] - H.PLAY,H.STOP[0])
         self.assertAlmostEqual(H.PEG - H.SLOT[0] + H.PLAY,H.STOP[1])
 
+    def test_manufactured_parts(self):
+        from clearance_copy import volume
+        for side in H.OUTLETS:
+            q, _ = H.local(side)
+            outer, mass = H.moulded(q)
+            contacts = [q["flex_contact"+i] for i in ("0", "1")]
+            self.assertGreater(contacts[0].distance(contacts[1]), 0.)
+            metal = sum(volume(c) for c in contacts)
+            poly = volume(q["flex_clamp"])
+            self.assertAlmostEqual(volume(outer), poly+metal, places=5)
+            self.assertAlmostEqual(mass, poly*H.BUILD["flex_clamp"][3]+
+                                   metal*H.BUILD["flex_contact"][3], places=9)
+            # Check both directions. Equal volumes alone would miss a shift.
+            tube = H._strip(side,225.,282.7,-.30,0.,2.).cut(
+                H._strip(side,224.9,282.8,-.23,-.07,1.60))
+            closed = q["flex_guide"].fuse(q["flex_guide_cap"]).clean()
+            self.assertTrue(closed.isValid())
+            self.assertEqual(len(closed.Solids()), 1)
+            for a,b in ((tube,closed), (closed,tube)):
+                self.assertLess(abs(volume(a.cut(b))), 1e-6, side)
+
     def test_feeds(self):
         kit = B.Kit()
         B.seams(kit)
@@ -57,10 +78,12 @@ class FlexTest(unittest.TestCase):
             drilled = p.cut(*cuts)
             self.assertTrue(drilled.isValid())
             for part in kit.P:
-                if part.name.endswith("_"+side) and part.name.startswith(("led_plug","flex_contact","flex_ferrule")):
+                if part.name.endswith("_"+side) and part.name.startswith(("led_plug","flex_clamp","flex_ferrule")):
                     self.assertLess(abs(drilled.intersect(part.shape).Volume()),1e-6,part.name)
 
     def test_estimates(self):
+        import ribbon
+        self.assertEqual(ribbon.LIMITS, H.STOP)
         rad, eps, force, stress, ret, drop, watts = estimates()
         self.assertGreater(rad,10)
         self.assertLess(eps,.0015)
