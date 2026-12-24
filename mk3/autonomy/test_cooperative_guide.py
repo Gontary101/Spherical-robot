@@ -1,0 +1,61 @@
+"""Actor rules are confined to the explicitly cooperative scenario."""
+
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+from play import Actors, Play, person
+
+
+class CooperativeGuide(unittest.TestCase):
+    def act(self, start, end, cooperative=True, clear=True):
+        guide = person("guide", [[start, 0.0], [end, 0.0]], 0.9, 0.0, False)
+        actors = Actors([guide])
+        plan = actors.guide_plan = SimpleNamespace(
+            segment=lambda a, b: clear,
+            allow=lambda a, b: True,
+            cooperative=cooperative,
+            pauses=0,
+            pause_seconds=0.0,
+            paced_seconds=0.0,
+        )
+        actors.step(0.02, np.zeros(2))
+        return actors.find("guide"), plan
+
+    def test_baseline(self):
+        o, p = self.act(3.4, 5.0, False, False)
+        self.assertAlmostEqual(o["v"][0], 0.9)
+        self.assertEqual(p.pauses, 0)
+        self.assertEqual(p.paced_seconds, 0.0)
+
+    def test_only_when_leaving(self):
+        o, p = self.act(3.4, 5.0)
+        self.assertAlmostEqual(o["v"][0], 0.0)
+        self.assertEqual(p.paced_seconds, 0.02)
+        o, p = self.act(3.4, 1.0)
+        self.assertAlmostEqual(o["v"][0], -0.9)
+        self.assertEqual(p.paced_seconds, 0.0)
+
+    def test_pace(self):
+        o, p = self.act(3.0, 5.0)
+        self.assertAlmostEqual(o["v"][0], 0.40)
+        self.assertEqual(p.paced_seconds, 0.02)
+
+    def test_wait(self):
+        o, p = self.act(2.8, 5.0, clear=False)
+        self.assertAlmostEqual(o["v"][0], 0.0)
+        self.assertEqual(p.pause_seconds, 0.02)
+        self.assertEqual(p.pauses, 1)
+
+    def test_start_requires_clearance(self):
+        p = Play.__new__(Play)
+        p.i = 0
+        p.cooperative_guide = True
+        p.sim = SimpleNamespace(plane_xy=lambda: np.zeros(2))
+        p.stage = SimpleNamespace(actors=Actors([person("guide", [[1.8, 0.0]] * 2)]))
+        p.stage.actors.guide_plan = SimpleNamespace(segment=lambda a, b: False)
+        self.assertEqual(p._guide([1.0, 0.0]), "blocked start")
+
+
+if __name__ == "__main__":
+    unittest.main()

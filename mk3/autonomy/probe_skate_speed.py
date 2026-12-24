@@ -43,6 +43,7 @@ def main():
     parser.add_argument("--until", type=float, required=True)
     parser.add_argument("--mission", default="daily_round")
     parser.add_argument("--limit", type=float, help="m/s, omit for the control")
+    parser.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
     parser.add_argument("--actor-clearance", action="store_true", help="enable experimental café traffic")
     parser.add_argument("--recording", type=Path, help="retain the raw recording for clearance checks")
     parser.add_argument("--out", type=Path, required=True)
@@ -56,9 +57,12 @@ def main():
             parser.error("checkpoint is from a different mission")
     else:
         job = play.Play(args.mission, full=True, seed=0)
+    if args.inspect_drops:
+        job.enable_drop_inspection()
     with tempfile.TemporaryDirectory() as d:
         result = drive(job, args.limit, args.until, args.recording or Path(d)/"diagnostic.json",
                        actor_clearance=args.actor_clearance)
+    result["inspect_drops"] = getattr(job.nav, "inspect_drops", False)
     args.out.write_text(json.dumps(result, indent=2))
     print("Window load check", result["error"] or "passed")
     return int(bool(result["error"]))
