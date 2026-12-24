@@ -109,12 +109,20 @@ class Actors:
             return
         d = a["path"][o["i"]] - o["p"]
         r = np.linalg.norm(d)
-        if r < 0.1:
+        guided = a["name"] == "guide" and hasattr(self, "guide_plan")
+        # A waypoint may be skipped from 10 cm away only if the resulting
+        # shortcut is clear, especially at a corner beside a chair.
+        reached = r < .1
+        if guided and reached and o["i"] + 1 < len(a["path"]):
+            reached = self.guide_plan.segment(o["p"], a["path"][o["i"] + 1])
+        if reached:
             if o["i"] + 1 < len(a["path"]):
                 o["i"] += 1
             elif a["loop"]:                                 # back the way they came
                 a["path"] = a["path"][::-1]
                 o["i"], o["wait"] = 1, 3.0
+            return
+        if r < 1.e-9:
             return
         u = d / r
         q = robot - o["p"]
@@ -145,7 +153,13 @@ class Actors:
             near = self._off(o["p"] + 0.05 * u, robot)
             if near < 0 and near < self._off(o["p"], robot):
                 return
-        o["v"] = u * a["v"]
+        v = u * a["v"]
+        if guided:
+            if r < a["v"] * dt:
+                v = u * (r / dt)
+            if not self.guide_plan.allow(o["p"], o["p"] + v * dt):
+                return
+        o["v"] = v
         o["p"] += o["v"] * dt
 
     def _off(self, p, robot):
@@ -553,6 +567,14 @@ class Play:
         else:
             self.mis.go_to((x, y), heading=math.radians(h) if o["do"] in ("dock", "look") else None)
 
+    def enable_guide_clearance(self):
+        """Use a separate furniture map to stage the guide from the start."""
+        if self.m["kind"] != "follow" or self.i != -1:
+            raise ValueError("guide clearance requires a fresh follow mission")
+        from guide_clearance import GuidePlan
+        self.stage.actors.guide_plan = GuidePlan(self.w, PERSON[0])
+        self.stage.log.append(dict(event="guide clearance", t=0.))
+
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""
         A = self.stage.actors
@@ -561,7 +583,8 @@ class Play:
         p = self.sim.plane_xy()
         if not o["here"] or self.i == 0:
             o["p"][:] = p + 1.8 * np.array([math.cos(self.sim.s["yaw"]), math.sin(self.sim.s["yaw"])])
-        a["path"], o["i"] = [o["p"].copy(), *self.way(o["p"], goal)], 1
+        way = A.guide_plan.route(o["p"], goal, p) if hasattr(A, "guide_plan") else self.way(o["p"], goal)
+        a["path"], o["i"] = [o["p"].copy(), *way], 1
         o.update(here=True, wait=2.0)
 
     def way(self, a, b):
@@ -819,6 +842,10 @@ class Play:
         km = max(sim.path_len, 1e-3) / 1000
         ok = self.i >= len(self.steps) and all(e["ok"] for e in self.done)
         loads = sim.loads.result() if self.full else None           # passed: everything done, and no part has carried more than it can
+        if hasattr(self.stage.actors, "guide_plan"):
+            for event in self.stage.log:
+                if event["event"] == "guide clearance":
+                    event["holds"] = self.stage.actors.guide_plan.holds
         return dict(mission=self.m["id"], physics="full" if self.full else "kinematic", camera="final" if CAM_FINAL else "provisional", finished=ok,
                     passed=ok and not loads["beyond"] and not sim.falls if self.full else None, loads=loads, kerb_mm=Caps.kerb_mm,
                     score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
@@ -878,6 +905,7 @@ def main():
     ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
     ap.add_argument("--keep", help="folder for the whole state every 10 s")
     ap.add_argument("--go-on", help="state file from which to go on (mission, seed and world are in it)")
+    ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
@@ -885,6 +913,8 @@ def main():
     for mid in a.mission:
         print(mid, flush=True)
         r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")) if not a.go_on else Play.load(a.go_on)
+        if a.guide_clearance:
+            r.enable_guide_clearance()
         if a.actor_clearance:
             print(r.stage.enable_actor_clearance(r.sim.t), flush=True)
         r = r.run(a.until, a.rec, a.keep)
