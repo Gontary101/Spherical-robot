@@ -1,0 +1,20 @@
+{
+  "fps": 24, "width": 1920, "height": 1080,
+  "shots": [{
+    "id": "rolling", "rec": "rolling", "scene": "campus", "controller": "rolling",
+    "note": "Level closed course, no payload. The arms shift the centre of mass while both tyres stay loaded.",
+    "from": 33.5, "dur": 16, "speed": 1.0,
+    "title": "Balance on two wheels",
+    "text": "2 m/s on a closed course",
+    "claim": {"speed": {"first": [1.95, 2.05], "end": [0, 0.02]}, "pitch": [-3, 3], "lean": [0, 0.5]},
+    "telemetry": [{"v": "speed", "unit": "m/s", "label": "Speed", "digits": 1}],
+    "camera": {
+      "orbit": {
+        "az": {"k": [[0, 19], [0.2, 14], [0.55, -4], [1, -24]]},
+        "el": {"k": [[0, 6], [0.3, 10], [0.7, 16], [1, 12]]},
+        "dist": 1.8
+      },
+      "off": [0, 0, 0.074], "lag": 0.19, "lens": 31, "fstop": 6.3, "hand": 0, "shutter": 0.5
+    }
+  }]
+}
