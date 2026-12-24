@@ -136,7 +136,9 @@ class ActiveStage(unittest.TestCase):
         np.testing.assert_allclose(a.dyn[2]['v'],v,atol=.03)
         np.testing.assert_allclose(a.dyn[3]['p'],before[3])
         for _ in range(400):
+            self.assertLessEqual(np.linalg.norm(a.dyn[2]['v']),a.specs[2]['v']+1e-10)
             a.step(.02,robot)
+        self.assertIsNone(a.aisle_routes['person2'].join)
         np.testing.assert_allclose(a.dyn[8]['p'],before[8])
         np.testing.assert_allclose(a.dyn[3]['v'],0.,atol=1.e-6)
         self.assertGreater(a.dyn[3]['p'][1],0.)
