@@ -560,15 +560,43 @@ class Play:
         self.nav.max_step = 0.06 if o.get("stairs") is False or any(c.get("careful") for c in self.cargo.values()) else None
         x, y, h = self.places[o["place"]]
         if o["do"] == "follow":
+            continuing = (getattr(self, "continuous_follow", False)
+                          and self.i > 0 and self.done[-1]["ok"]
+                          and self.steps[self.i - 1]["do"] == "follow"
+                          and self.mis.task is not None and self.mis.task["kind"] == "follow")
             blocked = self._guide((x, y))
             if blocked:
+                if continuing:
+                    self.mis.cancel()
+                    self.mis.results.clear()
                 self.stage.log.append(dict(event="guide route blocked", t=round(t, 3), step=self.i, why=blocked))
                 return self._end(False, blocked)
-            self.mis.follow(near=None)
+            if not continuing:
+                self.mis.follow(near=None)
         elif p_near(self.sim, (x, y), 0.4) and o["do"] in ("take", "give", "wait"):
             self.phase, self.t1 = "there", t
         else:
             self.mis.go_to((x, y), heading=math.radians(h) if o["do"] in ("dock", "look") else None)
+
+    def enable_follow_policy(self, policy):
+        """Experiment on a fresh campus run. Actors and scoring are unchanged."""
+        from follow_association import MeasuredFollow, RegisteredFollow
+        from follow_visibility import VisibleFollow
+        policies = dict(measured=MeasuredFollow, registered=RegisteredFollow, visible=VisibleFollow)
+        if policy not in policies:
+            raise ValueError(f"unknown follow policy {policy!r}")
+        if (self.m["kind"] != "follow" or self.i != -1 or self.mis.task is not None
+                or self.mis.tasks or any(o["do"] != "follow" for o in self.steps)):
+            raise ValueError("follow policy requires a fresh follow mission")
+        self.mis = policies[policy](self.nav, home=self.mis.home)
+        self.stage.log.append(dict(event="follow policy", policy=policy, t=0.))
+
+    def enable_continuous_follow(self):
+        """One guide, one follow order across consecutive successful waypoints."""
+        if self.m["kind"] != "follow" or self.i != -1:
+            raise ValueError("continuous follow requires a fresh follow mission")
+        self.continuous_follow = True
+        self.stage.log.append(dict(event="continuous follow", t=0.))
 
     def enable_guide_clearance(self):
         """Use a separate furniture map to stage the guide from the start."""
@@ -685,7 +713,13 @@ class Play:
             if o["do"] == "follow":
                 g = self.stage.actors.find("guide")
                 if math.dist(g["p"], self.places[o["place"]][:2]) < 0.6 and math.dist(g["p"], sim.plane_xy()) < 2.6:
-                    self.mis.cancel()
+                    # A waypoint in the same order does not identify a new
+                    # person. Leave the tracker, observation age and safety
+                    # state untouched. The usual score still applies per leg.
+                    if not (getattr(self, "continuous_follow", False)
+                            and self.i + 1 < len(self.steps)
+                            and self.steps[self.i + 1]["do"] == "follow"):
+                        self.mis.cancel()
                     self.mis.results.clear()
                     return self._end(True)
             r = self.mis.results
@@ -915,6 +949,9 @@ def main():
     ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
     ap.add_argument("--keep", help="folder for the whole state every 10 s")
     ap.add_argument("--go-on", help="state file from which to go on (mission, seed and world are in it)")
+    ap.add_argument("--follow-policy", choices=("measured", "registered", "visible"),
+                    help="experimental guide association on a fresh follow mission")
+    ap.add_argument("--continuous-follow", action="store_true", help="keep the same follow order between adjacent guide waypoints")
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
@@ -923,6 +960,10 @@ def main():
     for mid in a.mission:
         print(mid, flush=True)
         r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")) if not a.go_on else Play.load(a.go_on)
+        if a.follow_policy:
+            r.enable_follow_policy(a.follow_policy)
+        if a.continuous_follow:
+            r.enable_continuous_follow()
         if a.guide_clearance:
             r.enable_guide_clearance()
         if a.actor_clearance:
