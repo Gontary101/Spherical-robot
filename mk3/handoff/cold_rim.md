@@ -35,3 +35,20 @@ python mk3/cad/paired_frame.py cold.json
 ```
 
 The independent frame replay preserves each simultaneous load vector. It compares the historical radius used for the rim moment to the actual radial strip centres, applying the corresponding moment correction at the hub. This is a sensitivity test on load transfer. It does not certify the contact distribution or durability of the physical print. Individual component passes alone cannot approve the assembly.
+
+
+## Simultaneous frame replay
+
+On the guided 664,107-node frame the 173 basis solutions give a comparison for 480 distinct load fields. Each field includes the matching hub wrench and all 87 unilateral station forces. The largest moment correction from relocating the roller forces to their actual strip centres was 4.830 N m. No limit in this replay failed in either model.
+
+| Part | Historical arm | Station centres | Minimum |
+| --- | ---: | ---: | ---: |
+| Left plate | 3.229 | 3.229 | 1.15 |
+| Right plate | 2.373 | 2.374 | 1.15 |
+| Belly pan | 1.72261 | 1.72214 | 1.15 |
+| Deck | 4.667 | 4.666 | 1.15 |
+| Mast box | 2.828 | 2.834 | 1.15 |
+| Drive ring | 1.828 | 1.828 | 1.15 |
+| Drive housing | 1.836 | 1.836 | 1.15 |
+
+The minimum belongs to the pan. The maximum hub rotation was 8.5 mrad and the maximum projected mast displacement along the forward axis was 1.14 mm. The 480 fields here are the small-strain rim solutions. The peak nonlinear rim reaction is also checked with the separate 240 N design load. These margins describe the model and inputs above, pending the complete assembly freeze and physical tests.
