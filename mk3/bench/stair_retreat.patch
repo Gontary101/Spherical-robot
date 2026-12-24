@@ -1,0 +1,25 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -95,2 +95,18 @@
+ NB=4*NK+len(GB)                                               # length of this controller's table
++@njit(cache=True)
++def _retreat_tip(s,mem,tau):
++    # During retreat a front joint near its lower stop can look planted
++    # while the nose is falling. A descending tip cannot support the load.
++    if mem[12]<=0. or mem[0]!=1. or mem[2]<=0. or s[12]<QMAX-.25:
++        return
++    aF,tx,tz,vF,gF,aR,rx,rz,vR,gR=arms(s)
++    J=L*math.cos(aF)
++    if J>.08 and vF<-.12:
++        # Invert vF = vz + PX*cos(phi)*om + J*(om-dF) for -0.8 m/s.
++        # Limit the request to a gravity-compensated velocity servo until
++        # contact arrests descent. Keep any stronger upward braking.
++        phi,om,dF=s[6],s[7],s[14]
++        want=om+(s[5]+PX*math.cos(phi)*om+.8)/J
++        tau[2]=min(tau[2],clamp(gF+8.*(want-dF),-50.,40.))
++
+ @njit(cache=False)
+@@ -101,2 +117,3 @@
+         control(s,P,mem,X,H,n,M,dt,tau)
++        _retreat_tip(s,mem,tau)
+         if mem[0]==1 and mem[12]>0 and mem[14]<BACKA:         # the climber has just given this step up; low over the notch it settles back by its own rules
