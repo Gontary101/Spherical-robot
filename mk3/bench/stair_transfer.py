@@ -1,4 +1,4 @@
-"""Reproduce stair transfer, retreat and pitch experiments in separate C6 simulations.
+"""Reproduce stair transfer, retreat, pitch and front support experiments in separate C6 simulations.
 
 Use an empty target directory. Frozen source, tables and proof outputs are read
 only. No physical commands, mission switches or modification of archived claims.
@@ -16,12 +16,13 @@ BASE = "512e6f1e7fb71d41da87fe76139a260cae925739df4c55de8c848d55c759f690"
 TRIAL = "719366968ead527bf1742ede4739d9c3982e9cb7811eacfa80d17d997b4085a3"
 RETREAT = "a19c4fc6340faa570269cb155a778587862c469195b3e7bad2f47b2b7f8872b6"
 PITCH = "1045ace35eb863dedf29950e32c92d7b3964238fed7d64a88f4194dfca122aad"
+SUPPORT = "70732278f58b4222fc0950400a91dddc1189411b097bcf72b49fb7c526f2fcc6"
 DATUM = "b67cc2ccba69e45f0014b9bc327cd5dfba7bce7f36c771df2abb6c4042329c67"
 
 
-def build(dest, reference=False, retreat=False, datum=False, pitch=False):
+def build(dest, reference=False, retreat=False, datum=False, pitch=False, support=False):
     """Materialize an isolated experiment with the same diagnostic limits on both arms."""
-    if sum((reference, retreat, datum, pitch)) > 1:
+    if sum((reference, retreat, datum, pitch, support)) > 1:
         raise ValueError("select one isolated variant, use datum for pitch plus retreat")
     if sha256((FROZEN / "ctl.py").read_bytes()).hexdigest() != BASE:
         raise ValueError("unexpected controller revision")
@@ -39,8 +40,9 @@ def build(dest, reference=False, retreat=False, datum=False, pitch=False):
         subprocess.run(["patch", "--batch", "--fuzz=0", "-p4", "-i", str(PATCH)], cwd=dest, check=True)
     if sha256((dest / "ctl.py").read_bytes()).hexdigest() != (BASE if reference else TRIAL):
         raise RuntimeError("controller differs from the evaluated variant")
-    for enabled, name, digest in ((retreat or datum, "retreat", RETREAT),
-                                  (pitch, "pitch", PITCH), (datum, "datum", DATUM)):
+    for enabled, name, digest in ((retreat or datum or support, "retreat", RETREAT),
+                                  (pitch, "pitch", PITCH), (datum or support, "datum", DATUM),
+                                  (support, "support", SUPPORT)):
         if enabled:
             patch = PATCH.with_name(f"stair_{name}.patch")
             subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(patch)], cwd=dest, check=True)
@@ -63,5 +65,6 @@ if __name__ == "__main__":
     mode.add_argument("--retreat", action="store_true", help="also test front descent control in retreat")
     mode.add_argument("--pitch", action="store_true", help="first-notch pitch calibration alone")
     mode.add_argument("--datum", action="store_true", help="retreat guard plus first-notch pitch calibration")
+    mode.add_argument("--support", action="store_true", help="datum plus reach control and surveyed approach")
     args = parser.parse_args()
-    print(build(args.dest, args.reference, args.retreat, args.datum, args.pitch))
+    print(build(args.dest, args.reference, args.retreat, args.datum, args.pitch, args.support))
