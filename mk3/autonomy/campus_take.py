@@ -157,6 +157,10 @@ def execute(args):
     trial = prepare(args.mission, args.seed)
     if args.guide_pass:
         trial.enable_guide_pass()
+    if args.slide_round:
+        trial.set_landing_slide(.4)
+    if args.yield_ball:
+        trial.enable_ball_clearance()
     sim = trial.sim
     if any(not 1 <= i <= len(trial.steps) for i in args.scan_step):
         raise ValueError("scan step outside this mission")
@@ -214,6 +218,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
     parser.add_argument("--guide-pass", action="store_true", help="cooperative guide detour at occupied route points")
+    parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
+    parser.add_argument("--yield-ball", action="store_true", help="pedestrians avoid the football on the ground")
     parser.add_argument("--keep", action="store_true", help="diagnostic checkpoints, not film continuations")
     parser.add_argument("--record", action="store_true", help="save full 60 Hz recording for further checks")
     parser.add_argument("--scans", action="store_true", help="include LiDAR and grid overlays in recording")
@@ -222,6 +228,8 @@ def main():
     args = parser.parse_args()
     if args.guide_pass and args.mission != "follow_me":
         parser.error("--guide-pass requires follow_me")
+    if (args.slide_round or args.yield_ball) and args.mission != "daily_round":
+        parser.error("--slide-round and --yield-ball require daily_round")
     if args.until is None:
         args.until = 230. if args.mission == "follow_me" else 1700.
     if not math.isfinite(args.until) or args.until <= 0 or args.seed < 0 or (args.scans or args.scan_step) and not args.record:
