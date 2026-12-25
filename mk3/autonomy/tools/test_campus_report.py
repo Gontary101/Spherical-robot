@@ -1,0 +1,63 @@
+"""Known-answer mission audit data. No mission is run here."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import campus_extract
+import campus_report
+from test_cutrec import recording
+
+
+def synthetic():
+    r = recording()
+    score = dict(mission="daily_round", physics="full", seconds=.2, passed=True, finished=True,
+                 steps=[dict(step=i, ok=True) for i in range(20)], touches=[], ways_mm={}, falls=0,
+                 loads=dict(beyond=[]), recorded_load_error=None, follow=None)
+    info = dict(mission=score["mission"], seed=0, manifest_sha256="hash", until=1700.,
+                recording=False, identity=None, cpu="test", model="test", geometry="test",
+                mass_sha256="test", loads=score["loads"],
+                substep_air=dict(chord_bound_m=.5, per_person={"actor": .5}, samples=101))
+    r["forces"]["samples"] = 100
+    return dict(info=info, score=score, concerns=[], forces=r["forces"], press=r["press"], touch={}, scrapes={})
+
+
+class Report(unittest.TestCase):
+    def test_missing_result_and_duplicate(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            entry = folder / "daily_round-0"
+            entry.mkdir()
+            (entry / "metrics.json").write_text(json.dumps(synthetic()))
+            report = campus_report.panel(folder, "daily_round", [0, 1], "hash")
+            self.assertEqual(report["screened"], 1)
+            self.assertEqual(report["expected"], 2)
+            self.assertIn("missing", report["rows"][1]["concerns"][0])
+            with self.assertRaises(ValueError):
+                campus_report.panel(folder, "daily_round", [0, 0], "hash")
+
+    def test_force_and_coverage(self):
+        result = synthetic()
+        result["forces"]["over"]["blow"] = 2
+        result["info"]["substep_air"]["samples"] -= 1
+        found = campus_report.row(result, "wrong", "daily_round", 0)
+        self.assertIn("protocol", found["concerns"])
+        self.assertIn("load history", found["concerns"])
+        self.assertIn("pedestrian separation or coverage", found["concerns"])
+
+    def test_legacy_rejection(self):
+        r = recording()
+        metrics = synthetic()
+        metrics.pop("info")
+        metrics.update(start=0., end=.2)
+        r["t"][-1] = .2
+        r["forces"] = metrics["forces"]
+        r["scrapes"] = {}
+        self.assertIn("legacy recording without package manifest", campus_extract.parent(r, metrics))
+        r["press"] = {}
+        with self.assertRaisesRegex(ValueError, "loads"):
+            campus_extract.parent(r, metrics)
+
+
+if __name__ == "__main__":
+    unittest.main()

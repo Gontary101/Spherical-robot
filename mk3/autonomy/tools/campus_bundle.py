@@ -14,7 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 NAV = ("mk3/autonomy/*.py", "mk3/autonomy/tools/cutrec.py",
-       "mk3/autonomy/tools/campus_*.py", "mk3/control/*.py", "mk3/control/*.npz")
+       "mk3/autonomy/tools/campus_*.py", "mk3/autonomy/tools/campus_panel.sh", "mk3/control/*.py", "mk3/control/*.npz")
 WORLD = ("mk3/sim/*.py", "mk3/sim/*.json", "mk3/spec.py", "mk3/demo/campus.py",
          "mk3/demo/world/*.py", "mk3/demo/world/*.json", "mk3/demo/world/*.npz",
          "mk3/demo/record.py", "mk3/demo/film/filmspec.py", "mk3/demo/film/film.json",

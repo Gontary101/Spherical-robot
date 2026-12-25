@@ -1,0 +1,97 @@
+"""Recheck a complete panel of campus result files against one frozen package.
+
+A green result here is a navigation screen. It is not a frame, mechanical
+or pedestrian safety release. Simulated poses and loads only.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+
+BASE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BASE / "demo" / "film"))
+from filmspec import load_limits  # noqa: E402
+
+
+def row(result, manifest, mission, seed):
+    info, score, air = result["info"], result["score"], result["info"]["substep_air"]
+    seconds = score["seconds"]
+    guide = mission == "follow_me"
+    n = 4 if guide else 20
+    issues = list(result["concerns"])
+    if (info["mission"] != mission or score["mission"] != mission or info["seed"] != seed
+            or info.get("manifest_sha256") != manifest or score["physics"] != "full"
+            or info["until"] != (230. if guide else 1700.)):
+        issues.append("protocol")
+    if not (math.isfinite(seconds) and 0 < seconds <= info["until"]):
+        raise ValueError("invalid duration")
+    ok = [s["step"] for s in score["steps"] if s["ok"]]
+    if ok != list(range(n)) or len(score["steps"]) != n or not score["finished"] or not score["passed"]:
+        issues.append("mission or loads")
+    if score["touches"] or score["ways_mm"] or score["falls"]:
+        issues.append("contact, actor overlap or fall")
+    if (not math.isfinite(air["chord_bound_m"]) or not air["per_person"] or air["chord_bound_m"] <= 0
+            or air["samples"] != round(seconds * 500) + 1):
+        issues.append("pedestrian separation or coverage")
+    if info["recording"] and (not result["recording_saved"] or abs(result["frames"]-seconds*60) > 1.01):
+        issues.append("recording")
+    error = load_limits(dict(info={"loads": score["loads"]}, forces=result["forces"],
+                             press=result["press"], t=[seconds]))
+    if error or score["recorded_load_error"] or info["loads"] != score["loads"]:
+        issues.append("load history")
+    if result["scrapes"]:
+        issues.append("body scrape")
+    deep = [k for k, (_, _, d) in result["touch"].items()
+            if not k.startswith(("wheel", "cap")) and d > (.0025 if k.startswith("tip") else .001)]
+    if deep:
+        issues.append("deep contact")
+    identity = info["identity"]
+    if guide:
+        if (identity["scans"] != round(seconds * 10) or not 0 < identity["fresh"] <= identity["scans"]
+                or identity["stale"] or identity["wrong"] or identity["ambiguous"]
+                or identity["smooth_scans"] or identity["arrival_age_s"] != [0.] * n):
+            issues.append("identity, coverage or speed permission")
+    return dict(seed=seed, mission=mission, cpu=info["cpu"], model=info["model"], geometry=info["geometry"],
+                mass_sha256=info["mass_sha256"], seconds=seconds, achieved=len(ok), expected=n,
+                official=score["passed"], follow=score["follow"], identity=identity, air_m=air["chord_bound_m"],
+                contacts=len(score["touches"]), overlaps=score["ways_mm"], falls=score["falls"], deep=deep,
+                loads=error, over=result["forces"]["over"], concerns=sorted(set(issues)))
+
+
+def panel(folder, mission, seeds, manifest):
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise ValueError("supply each expected seed once")
+    rows = []
+    for seed in seeds:
+        path = folder / f"{mission}-{seed}" / "metrics.json"
+        try:
+            raw = path.read_bytes()
+            entry = row(json.loads(raw), manifest, mission, seed)
+            entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
+        except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
+            entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
+        rows.append(entry)
+    same = {tuple(r[k] for k in ("geometry", "model", "mass_sha256")) for r in rows if "geometry" in r}
+    if len(same) > 1:
+        for entry in rows:
+            entry["concerns"].append("different simulation models")
+    return dict(mission=mission, manifest_sha256=manifest, expected=len(seeds),
+                screened=sum(not r["concerns"] for r in rows), rows=rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("mission", choices=("daily_round", "follow_me"))
+    parser.add_argument("--manifest-sha256", required=True, help="frozen SHA-256 of SHA256SUMS")
+    parser.add_argument("--seeds", nargs="+", type=int, required=True)
+    opt = parser.parse_args()
+    result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256)
+    print(json.dumps(result, indent=2, allow_nan=False))
+    return int(result["screened"] != result["expected"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
