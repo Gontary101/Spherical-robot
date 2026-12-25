@@ -71,6 +71,126 @@ and previous projection still apply. The model omits coupling, impact,
 motor slew, and changes of gravity over at most 8 ms. This is a causal
 predictor, not a proof of stopping margin.
 
+## Constant transport delay and the two-history prediction
+
+The delay is fixed within a bench flight. On guided draw 33601 in the
+SkylakeX run, the dual prediction of crest27 reduced a 14.1 Nm push to
+−2.6 Nm on the third riser under a hypothetical 6 ms lag. The simulated
+lag was 4 ms. The later seventh crossing stalled twice despite early
+tyre support. This led to the estimator in crest28.
+
+During the first free retraction after riser one, the wrapper observes
+the last front shaft velocity w, body pitch rate Ω and pitch-corrected
+gravity term g. A difference of successive momentum samples estimates
+the effort that drove the preceding 2 ms interval, in Nm,
+
+    effort = Δ(0.14 w − 0.11 Ω) / h + g + 0.15 w − 0.8.
+
+Only the link follows absolute pitch. The rotor adds 0.03 kg m² of
+relative inertia. The friction sign applies to retraction. The previous
+interval used request k−3 or k−4. The estimator votes only on a command
+step of at least 10 Nm and accepts an effort within a quarter of that
+step from one request. Two votes for k−3 select the shorter history.
+A single k−4 vote vetoes this shortcut. Ambiguous cases retain both
+histories. This assumes a constant delay and uses idealized rate
+measurements. A switching delay or a loaded arm can defeat the model.
+
+Slots 79 and 80 hold the previous momentum and command only in that
+initial free swing. The wrapper clears the votes in slot 111 on entry
+to dual support at the final crossing. The seventh crossing uses 112
+and 113 for radial speed and wheel momentum. At rear release the slip
+latch replaces 112 before reading it and 111 becomes elapsed time.
+The tests in `_transfer.py` exercise these transitions and the veto.
+
+## Transferring vertical load before rear lift
+
+In the crest28C log, 14 of 841 starts lacked any upward force at a
+sample in the last crossing. These intervals lasted 2–10 ms. For a
+40 ms horizon T, the controller seeks to close at most one nominal
+tyre deflection (2.5 mm). Radial axle speed vN is positive outward,
+calculated from the noisy velocity and estimated edge angle α and
+filtered with coefficient h/(12 ms + h). Set
+
+    d = clamp(0.0025 + T vN, 0, 0.0025)
+    F = 2 M d / (T² max(0.5, cos α)) × time_gain × traction_gain.
+
+M is the controller's assumed 35.3 kg, independent of the sampled
+payload. The time gain rises from 0 to 1 as predicted rear release
+approaches from 80 to 40 ms, stays at 1 for 20 ms, then tapers to zero.
+The prediction uses the rear tip Jacobian, estimated clearance, stopping
+distance and 8 ms transport allowance. It can miss early link release.
+Removing F from the two arm requests in the following proportions
+preserves the nominal vertical pitch moment. The horizontal pivot
+offset is p and the vertical tip Jacobian magnitudes are jf and jr.
+
+    Ff = F (p + jr) / (2 p + jf + jr)
+    Fr = F − Ff
+    ΔuF = −jf Ff,   ΔuR = −jr Fr
+    (p + jf) Ff = (p + jr) Fr.
+
+The wheel commands stay unchanged. Saturation, pitching and link
+acceleration can alter the actual reactions.
+### Traction from wheel momentum
+
+With two rolling wheels, define the angular momentum pW, assumed
+bearing loss B and reaction estimate Ftan by
+
+    pW = (0.24215 + 0.030) (wL + wR) − 2 × 0.24215 Ω
+    B = 2 + 0.02 (wL + wR)
+    e = pHat + h (last_requested_drive − B) − pW
+    pHat = pW + (1 − h/τ) e
+    Ftan = e / (τ × loaded_radius),    τ = 12 ms.
+
+Initialize pHat from measured momentum upon entry or if either wheel
+stops or reverses. For constant reaction F and an exact drive model,
+e[k] = (1−h/τ) e[k−1] + h × loaded_radius × F. This converges to
+τ × loaded_radius × F. The drive request can lead delivered torque
+by 2–4 ms. A 20 Nm step with 4 ms of mismatch can perturb the estimate
+by about 23 N. A free wheel and an unloaded rolling wheel can both
+indicate negligible traction.
+
+Crest29 used traction reference A = 0.60 × 0.10 × M g and gain
+
+    clamp(2 − Ftan max(0.5, cos α) / A, 0, 1).
+
+This closed short gaps but three failures appeared in 1,430 starts
+in the partial Haswell log. Paired 37307 fell sideways and crossed
+the rear stop by 19.03 mrad. Paired 37395 exceeded the roller
+compression allowance. Historical 33607 reached 1,499 N on a tread.
+The sustained wheel loads on their earlier crest26 trajectories
+already began 100, 160 and 136 ms before rear release, respectively.
+The first two failures also appear in the 835-start SkylakeX log.
+They must remain in any comparison. The logs have different coverage.
+
+### Preserving front effort on a sliding tyre
+
+Crest30 uses the existing 12 ms filtered maximum absolute tangential
+slip speed of either wheel, including the yaw-rate correction.
+It reduces the traction reference toward one quarter when slip is
+substantial. Even a modest positive traction signal suggests contact
+when a sliding tyre is close to its friction limit.
+
+    stick = clamp((0.20 − filtered_slip) / 0.07, 0, 1)
+    A = 0.60 × 0.10 × M g × (0.25 + 0.75 stick)
+
+The 0.13 and 0.20 m/s endpoints reuse the existing steering cutoffs.
+The quarter reference is an experimental choice. To avoid requesting
+upward motion during the transfer itself, scale both deductions by
+the same fraction if needed, so that jf Ff cannot exceed the positive
+part of native front torque minus gravity compensation. Preserve any
+stronger native braking. Limiting only this effort had still left
+paired 37307 and 37395 outside the force or compression limits.
+
+All three regressions cleared in a local Haswell-kernel screen of
+37 selected draws with the combined law. At the final crossing, no
+sample lacked all three upward reactions. The longest interval without
+an upward front reaction under dual support commands was 24 ms.
+The smallest front and rear upper-stop margins were 3.48 and
+15.01 mrad. Selection targeted earlier failures, so these numbers
+cannot estimate reliability. Only sampled reactions are available.
+The campaign contact statistics cover the seventh crossing while
+climbing, excluding retreat. The joint margins cover the entire run.
+
 ## Reproduction
 
 From the repository root with GNU patch and the benchmark environment,
@@ -81,12 +201,20 @@ telemetry from 52 to 78 fields. It samples every 2 ms.
 
 ```sh
 D="$PWD/mk3/bench/stair_crest/travel"
+python "$D/test_travel.py"
 python "$D/build_travel.py" /tmp/travel
 python "$D/build_travel.py" --verify /tmp/travel
 cd /tmp/travel
 NUMBA_DISABLE_JIT=1 TREAD=best N=7 python -I -B "$D/_travel.py"
-python worker.py >study.log 2>&1
+NUMBA_DISABLE_JIT=1 TREAD=best N=7 python -I -B "$D/_transfer.py"
+OPENBLAS_NUM_THREADS=1 python worker.py >study.log 2>&1
+python "$D/report.py" results.out >summary.json
 ```
+
+The default build is crest30. Use the same `--revision 27`, `28` or
+`29` on both build and verify commands to recover intermediate
+controllers. The additional transfer tests exercise revision 30.
+The builder checks each intermediate digest before the next change.
 
 The worker checks the versions of MuJoCo, Numba and NumPy. It uses three
 processes and 1,861 tests taken from development runs with archived and
@@ -94,8 +222,65 @@ guided mass properties. Keep every refusal and failure in results.out.
 The first printed job is a compilation warm-up and is repeated in the
 saved file. Store the CPU model and OpenBLAS choice with the result.
 
+The reports validate the complete list of label/seed pairs and recompute
+all thirteen flags against the pinned judge. Use `--partial` only for
+an interrupted or ongoing experiment. A seed with historical inertia
+and the same seed with guided inertia are separate jobs. Do not combine
+two CPU runs as independent samples. The panel named `fresh` contains
+previously inspected draws and belongs to development.
+
 The controller implements a conservative estimate for a detached joint
 in free motion. The hard stops, tip forces and complete support intervals
 in the telemetry require independent review. This run is neither a fresh
 blind test nor a hardware qualification. The new frame's mass table must
 be tested separately before making a claim about that drawing.
+
+## Campus replay for 33001
+
+The unloaded [campus take](../../stair_take/README.md) is a separate
+experiment with the same controller. Its steps have no jitter and
+its nominal rise is exactly 0.9/7 m. The plant uses the active campus
+model. It starts again on the simulated paving. A benchmark result
+for the same seed cannot qualify this trajectory.
+
+From the repository root, after building crest30 in /tmp/travel above,
+use fresh work and take directories. BPY and CAMPUS have the meanings
+in the campus bench instructions.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+p=mk3/bench/stair_take
+python "$p/prepare.py" work 33001 --ctl /tmp/travel/ctl.py --ctlb /tmp/travel/ctlb.py --mem 114
+python "$p/capture.py" work 33001 take
+python "$p/audit.py" work take
+python mk3/bench/stair_crest/travel/take_support.py work take >support.json
+"$BPY" "$p/mesh.py" "$CAMPUS" take mesh.json
+```
+
+The independent replay reproduced the same 16,607 commands and all
+147,460 active contacts in the 33.214 s simulation. The observed 6 ms
+actuator delay was retained. The complete trajectory had minimum upper
+stop margins of 16.39 and 266.48 mrad. The final rear release command
+at 26.848 s followed the start of uninterrupted wheel support by 88 ms.
+The front and rear reactions ended 6 and 8 ms after that command. While
+both arms were commanded down on this final crossing, the highest
+measured gap to the nearer front roller was 0.189 mm and the longest
+interval without upward front force was 6 ms.
+
+The only absence of upward reaction from all six contact elements was
+the initial 20 ms of settling before the grip test. A single sample at
+17.662 s on riser four had only 5.27 N of total upward force at the rear
+roller. The first riser had 36 ms without front reaction during dual
+support. Continuous front support remains unproved. The support script
+uses the signed vertical components including friction, while the
+original campus audit measures compressive normal force.
+
+The proposed 19–29 s excerpt at 24 frames/s shows the last three
+crossings. Its minimum sampled total upward reaction was 89.43 N. On its
+last frame the axle was 0.894 m above its initial height. This excerpt
+has a separate driver, load and telemetry check because the default
+campus audit uses a later window. The maximum measured distance from
+a loaded point to the visible mesh was 4.745 mm on approach paving
+and 2.614 mm on the staircase. No distance exceeded the declared 5 mm
+survey range. The visual mesh check does not measure stress or certify
+clearance of the assembled robot. No physical robot was tested.

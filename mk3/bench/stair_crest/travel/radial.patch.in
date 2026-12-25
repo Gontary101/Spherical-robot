@@ -1,0 +1,80 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -532,6 +532,61 @@
+         tau[2]=clamp(g+4.*(retract-s[14]),-25.,25.)
+@SPACE@
+ @njit(cache=True)
++def _load_wheels(s,mem,n,X,P,M,tau,dt,previous,planted):
++    if mem[1]!=n or mem[0]!=1. or mem[3]!=2. or mem[12]>0.:
++        return
++    # Momentum of both wheels about their bearings. Each wheel has
++    # .24215 kg m^2 about the axle and .030 kg m^2 in motor armature.
++    spin=s[16]+s[17]
++    p=(.24215+.030)*spin-2.*.24215*s[7]
++    loss=2.+.02*spin
++    # Slot 112 tracks radial velocity only until the first release,
++    # where the slip latch overwrites it before any read.
++    vn=math.cos(mem[14])*s[5]-math.sin(mem[14])*s[3]
++    if not planted or s[16]<=0. or s[17]<=0.:
++        mem[112]=vn
++        mem[113]=p
++        return
++    # Filter the reaction impulse over 12 ms. Previous wheel torque
++    # approximates the input with a 2-4 ms phase lead.
++    mem[112]+=dt/(.012+dt)*(vn-mem[112])
++    delta=mem[113]+dt*(previous-loss)-p
++    mem[113]=p+(1.-dt/.012)*delta
++    traction=delta/(.012*(R-SINK))
++    # Ask for enough traction to carry one tenth of weight
++    # vertically at the lowest tested friction coefficient.
++    ca=max(.5,math.cos(mem[14]))
++    gain=clamp(2.-traction*ca/(.60*.1*M*G),0.,1.)
++    if gain<=0. or mem[2]!=2. or mem[32]!=0.:
++        return
++    phi=s[6]
++    om=s[7]
++    jf=L*math.cos(STOW-s[12]+phi)
++    ar=STOW-s[13]-phi
++    sn=math.sin(ar)
++    jr=L*math.cos(ar)
++    if jf<=.1 or jr<=.1:
++        return
++    # Predict rear roller release using the same clearance and
++    # transport budget as the main controller.
++    px=PX*math.cos(phi)
++    closing=max(.05,s[3]+PX*math.sin(phi)*om-L*sn*(s[15]+om))
++    distance=X[n-1]-mem[19]-s[0]+px+jr-TR-P[4*NK+41]
++    stop=.008*closing+.5*closing*closing/max(1.,-L*sn*60/.14*.63)
++    time=(distance-stop)/closing
++    # Shift enough vertical load to close the nominal tyre deflection
++    # in 40 ms. Build for 40 ms, ease off in the last half horizon.
++    T=.040
++    ramp=clamp(2.-time/T,0.,1.)*clamp(2.*time/T,0.,1.)
++    # Only the normal component closes the radial gap.
++    # Credit the radial travel the axle is already closing.
++    distance=clamp(SINK+T*mem[112],0.,SINK)
++    load=2.*M*distance/(ca*T*T)*gain*ramp
++    ff=load*(px+jr)/(2.*px+jf+jr)
++    tau[2]-=jf*ff
++    tau[3]-=jr*(load-ff)
++
++@njit(cache=True)
+ def _cushion(s,mem,n,X,H,M,tau):
+     # A retreat after front retraction can suspend the axle above both
+     # the edge and the lower flat. Once both tips have settled, damp
+@@ -570,6 +625,7 @@
+         # (79, 80). Use them only during the first free retraction.
+         momentum=mem[79]
+         prior=mem[80]
++        last_drive=tau[0]+tau[1]
+         last=tau[2]
+         previous=tau[3]
+         idx=mem[1]
+@@ -618,6 +674,7 @@
+         _nose(s,mem,tau,X,H,n)
+         if 1.0>0.:_share_pitch_brake(s,mem,n,X,H,tau)
+         _cushion(s,mem,n,X,H,M,tau)
++        _load_wheels(s,mem,n,X,P,M,tau,dt,last_drive,planted and idx==n)
+         if n>2 and mem[1]==2. and mem[0]==0. and mem[2]==0. and mem[30]==0.:
+             # During free retraction a step in motor torque gives a
+             # timing marker. Only the arm/link inertia follows pitch,

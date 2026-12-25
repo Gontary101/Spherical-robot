@@ -1,0 +1,31 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -556,7 +556,12 @@
+     # Ask for enough traction to carry one tenth of weight
+     # vertically at the lowest tested friction coefficient.
+     ca=max(.5,math.cos(mem[14]))
+-    gain=clamp(2.-traction*ca/(.60*.1*M*G),0.,1.)
++    # For substantial slip the wheels operate closer to the friction
++    # limit. Even a modest traction signal then suggests active tread
++    # contact. At low slip, retain the more conservative load target.
++    stick=clamp((.20-mem[75])/.07,0.,1.)
++    target=.60*.1*M*G*(.25+.75*stick)
++    gain=clamp(2.-traction*ca/target,0.,1.)
+     if gain<=0. or mem[2]!=2. or mem[32]!=0.:
+         return
+     phi=s[6]
+@@ -583,6 +588,14 @@
+     distance=clamp(SINK+T*mem[112],0.,SINK)
+     load=2.*M*distance/(ca*T*T)*gain*ramp
+     ff=load*(px+jr)/(2.*px+jf+jr)
++    # Only transfer positive front effort. A negative request after
++    # gravity compensation can lift the skate before the tyre loads.
++    # Preserve native braking and the vertical moment split.
++    gF=-G*ARM_G*math.cos(STOW-s[12]+phi)
++    room=max(0.,tau[2]-gF)
++    if jf*ff>room:
++        load*=room/(jf*ff)
++        ff=room/jf
+     tau[2]-=jf*ff
+     tau[3]-=jr*(load-ff)
+@SPACE@
