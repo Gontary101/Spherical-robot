@@ -254,7 +254,8 @@ class Stage:
 
     def enable_actor_clearance(self, t=0.):
         """Opt into causal café traffic, including on an existing checkpoint."""
-        from actor_clearance import Walker
+        sys_path_record()
+        from world.actor_clearance import Walker
         actors = self.actors
         if hasattr(actors, "aisle_routes"):
             return actors.aisle_event
@@ -608,6 +609,23 @@ class Play:
             self.phase, self.t1 = "there", t
         else:
             self.mis.go_to((x, y), heading=math.radians(h) if o["do"] in ("dock", "look") else None)
+
+    def enable_split_guard(self):
+        """Veto matching a neighbouring missed pedestrian to a split return."""
+        if not self.nav.guard_split_clusters:
+            self.nav.guard_split_clusters = True
+            if self.nav.tracker is not None:
+                self.nav.tracker.guard_split_clusters = True
+            self.stage.log.append(dict(event="split guard enabled", t=round(float(self.sim.t), 3)))
+
+    def set_landing_slide(self, speed):
+        """Experimental lateral speed target in m/s, full WBC only."""
+        if not self.full or not math.isfinite(speed) or not 0. < speed <= 1.:
+            raise ValueError("use full physics and a landing slide target in (0, 1] m/s")
+        if not hasattr(self.sim.ll.wbc.p, "landing_slide"):
+            raise ValueError("selected controller lacks landing slide support")
+        self.sim.ll.wbc.p.landing_slide = speed
+        self.stage.log.append(dict(event="landing slide target", t=round(float(self.sim.t), 3), m_s=speed))
 
     def enable_drop_inspection(self):
         """Enable the experimental bounded viewpoint request on this run only."""
@@ -1012,6 +1030,8 @@ def main():
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
     ap.add_argument("--cooperative-guide", action="store_true", help="separate scene with the guide starting towards the destination and waiting around corners")
     ap.add_argument("--kin-ride-limits", action="store_true", help="report the directional ride speed bound in fresh KinSim trials")
+    ap.add_argument("--guard-split", action="store_true", help="veto assigning split returns to a second, missed track")
+    ap.add_argument("--landing-slide", type=float, help="front tip lateral speed target in m/s, full physics only")
     ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
     ap.add_argument("--inspect-recovery-sweep", action="store_true", help="check the motion of each arm against local returns during rim recovery")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
@@ -1028,6 +1048,10 @@ def main():
         if a.kin_ride_limits:
             r.sim.report_ride_limits = True
             r.stage.log.append(dict(event="kinematic ride limit reporting", t=0.))
+        if a.guard_split:
+            r.enable_split_guard()
+        if a.landing_slide is not None:
+            r.set_landing_slide(a.landing_slide)
         if a.inspect_drops:
             r.enable_drop_inspection()
         if a.inspect_recovery_sweep:
