@@ -77,6 +77,15 @@ class GuidePlan:
         self.holds += 1
         return False
 
+    def corridor(self, start, end):
+        """Apply the original route mask and static clearances to a shortcut."""
+        n = max(2, math.ceil(math.dist(start, end) / .025))
+        xy = np.linspace(start, end, n+1)
+        j, i = np.floor((xy-self.origin)/self.c).astype(int).T
+        ny, nx = self.route_mask.shape
+        inside = (i >= 0) & (i < ny) & (j >= 0) & (j < nx)
+        return bool(inside.all() and self.route_mask[i, j].all() and self.segment(start, end))
+
     def route(self, a, b, robot):
         """Keep the original Atlas disallowances and the same destination.
 
@@ -91,6 +100,8 @@ class GuidePlan:
                 + (self.origin[1] + (i + .5) * self.c - robot[1])**2 < .70**2)
         atlas = Atlas(dict(p, occ=occ))
         atlas.field(b, 0.)
+        if hasattr(self, "passes"):
+            self.route_mask = atlas.free.copy()
         g = atlas.G
         i, j, k = atlas.cells(np.array([a[0]]), np.array([a[1]]))
         i, j = int(i[0]), int(j[0])

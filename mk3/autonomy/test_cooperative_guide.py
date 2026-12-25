@@ -59,3 +59,24 @@ class CooperativeGuide(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_occupied_corner():
+    guide = person("guide", [[2., 0.], [2.4, 0.], [3.2, 0.]])
+    other = person("walker", [[2.7, 0.], [5., 0.]])
+    a = Actors([guide, other])
+    p = a.guide_plan = SimpleNamespace(passes=[], corridor=lambda u, v: True)
+    g = a.find("guide")
+    for _ in range(49):
+        assert not a._occupied_corner(guide, g, .02, .4)
+    assert a._occupied_corner(guide, g, .02, .4)
+    assert len(p.passes) == 1
+    assert p.passes[0]["after_s"] == 1.
+    p.corridor = lambda u, v: False
+    assert not a._occupied_corner(guide, g, 1., .4)
+    a.find("walker")["here"] = False
+    p.corridor = lambda u, v: True
+    assert not a._occupied_corner(guide, g, 1., .4)
+    a.find("walker")["here"] = True
+    g["i"] = 2
+    assert not a._occupied_corner(guide, g, 1., .4)
