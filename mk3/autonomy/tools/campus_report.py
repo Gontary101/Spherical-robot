@@ -15,7 +15,7 @@ sys.path.insert(0, str(BASE / "demo" / "film"))
 from filmspec import load_limits  # noqa: E402
 
 
-def row(result, manifest, mission, seed, guide_pass=False):
+def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yield_ball=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
@@ -25,6 +25,16 @@ def row(result, manifest, mission, seed, guide_pass=False):
     ended = [item["event"] for item in score.get("events", [])].count("guide passing")
     if running != int(guide_pass) or ended != running or (guide_pass and not guide):
         issues.append("cooperative guide scenario")
+    if guide and (slide_round or yield_ball):
+        issues.append("round options used in a guide trial")
+    if not guide:
+        for log in (info.get("options", []), score.get("events", [])):
+            targets = [(item["t"], item["m_s"]) for item in log if item["event"] == "landing slide target"]
+            clear = [(item["t"], item["margin_m"]) for item in log if item["event"] == "ground ball clearance"]
+            if targets != ([(0., .4)] if slide_round else []):
+                issues.append("round landing target")
+            if clear != ([(0., .10)] if yield_ball else []):
+                issues.append("ground ball scenario")
     if (info["mission"] != mission or score["mission"] != mission or info["seed"] != seed
             or info.get("manifest_sha256") != manifest or score["physics"] != "full"
             or info["until"] != (230. if guide else 1700.)):
@@ -66,7 +76,7 @@ def row(result, manifest, mission, seed, guide_pass=False):
                 loads=error, over=result["forces"]["over"], concerns=sorted(set(issues)))
 
 
-def panel(folder, mission, seeds, manifest, guide_pass=False):
+def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False, yield_ball=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -74,7 +84,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False):
         path = folder / f"{mission}-{seed}" / "metrics.json"
         try:
             raw = path.read_bytes()
-            entry = row(json.loads(raw), manifest, mission, seed, guide_pass)
+            entry = row(json.loads(raw), manifest, mission, seed, guide_pass, slide_round, yield_ball)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -83,7 +93,8 @@ def panel(folder, mission, seeds, manifest, guide_pass=False):
     if len(same) > 1:
         for entry in rows:
             entry["concerns"].append("different simulation models")
-    return dict(mission=mission, guide_pass=guide_pass, manifest_sha256=manifest, expected=len(seeds),
+    return dict(mission=mission, guide_pass=guide_pass, slide_round=slide_round, yield_ball=yield_ball,
+                manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
 
 
@@ -94,8 +105,11 @@ def main():
     parser.add_argument("--manifest-sha256", required=True, help="frozen SHA-256 of SHA256SUMS")
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--guide-pass", action="store_true")
+    parser.add_argument("--slide-round", action="store_true")
+    parser.add_argument("--yield-ball", action="store_true")
     opt = parser.parse_args()
-    result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass)
+    result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass,
+                   opt.slide_round, opt.yield_ball)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 

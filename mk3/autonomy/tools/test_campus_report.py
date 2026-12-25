@@ -23,6 +23,20 @@ def synthetic():
 
 
 class Report(unittest.TestCase):
+    def test_round_scenario_options(self):
+        r = synthetic()
+        r["info"]["options"] = [dict(event="landing slide target", t=0., m_s=.4),
+                                dict(event="ground ball clearance", t=0., margin_m=.10)]
+        r["score"]["events"] = [dict(d) for d in r["info"]["options"]]
+        opts = dict(slide_round=True, yield_ball=True)
+        self.assertFalse(campus_report.row(r, "hash", "daily_round", 0, **opts)["concerns"])
+        self.assertEqual(len(campus_report.row(r, "hash", "daily_round", 0)["concerns"]), 2)
+        r["score"]["events"][0]["m_s"] = .6
+        r["score"]["touches"] = [dict(thing="ball0_0")]
+        issues = campus_report.row(r, "hash", "daily_round", 0, **opts)["concerns"]
+        self.assertIn("round landing target", issues)
+        self.assertIn("contact, actor overlap or fall", issues)
+
     def test_missing_result_and_duplicate(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
