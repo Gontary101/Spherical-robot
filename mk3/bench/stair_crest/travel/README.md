@@ -284,3 +284,11 @@ a loaded point to the visible mesh was 4.745 mm on approach paving
 and 2.614 mm on the staircase. No distance exceeded the declared 5 mm
 survey range. The visual mesh check does not measure stress or certify
 clearance of the assembled robot. No physical robot was tested.
+
+## Development campaign and all-riser audit
+
+The [paired results](CAMPAIGN.md) cover all 1,861 draws on each host,
+including refusals and retries. The [support replay](SUPPORT.md) uses
+the same controller and an additional pass over the recorded forces.
+It distinguishes signed reaction, geometric clearance and controller
+phase, including intervals that extend beyond a phase boundary.
