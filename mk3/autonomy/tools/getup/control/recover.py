@@ -61,9 +61,15 @@ class GetUp:
         rolls the other way along its heading, 0.6 to 1.9 m; gentle: there is room for that. Without, the raised wheel lands with up to 2,500 N."""
         self.t += dt
         f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
-        f, b = AM.order(max(f - FOLD * dt, 0.0), max(b - FOLD * dt, 0.0), s["qF"], s["qR"], s.get("mast", 0.0))
+        # Keep the arms inside the safe folded corridor and off the stops
+        # while the axle goes through vertical during surveyed recovery.
+        folded = 0.22 if getattr(self, "lift_sign", 0) or hasattr(self, "rotation") else 0.
+        f, b = AM.order(max(f - FOLD * dt, folded), max(b - FOLD * dt, folded), s["qF"], s["qR"], s.get("mast", 0.0))
         self.q = f, b
-        T = [0.0, 0.0, *(W.clamp(90.0 * (r - s[q]) - 6.0 * s[dq], -40, 40) for r, q, dq in ((f, "qF", "dF"), (b, "qR", "dR")))]
+        # At engagement the two plungers take about 20 N m to break free.
+        # Keep the original torque and speed limits on the way out.
+        kp, kd = (140., 8.5) if folded else (90., 6.)
+        T = [0.0, 0.0, *(W.clamp(kp * (r - s[q]) - kd * s[dq], -40, 40) for r, q, dq in ((f, "qF", "dF"), (b, "qR", "dR")))]
         w = (s["wl"], s["wr"])
         lean, swing, rate = s["lean"], s["swing"], s["pitch_rate"]
         self.dlean += min(dt / 0.02, 1.0) * ((lean - (lean if self.lean is None else self.lean)) / dt - self.dlean)
