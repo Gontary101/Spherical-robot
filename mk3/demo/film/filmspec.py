@@ -449,7 +449,15 @@ def load(path):
     with open(path) as source:
         r = json.load(source)
     r["name"] = os.path.basename(path)[:-5]
-    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); r["fine"] = {b: np.array(v, float) for b, v in r.get("fine", {}).items()}; return stage(even(r))
+    avatars = None
+    if "actor_clock" in r["info"]:
+        from actor_clock import actors
+        avatars = actors(r, r["info"].get("who") or WHO.get(r["info"].get("mission")))
+        r["cylinders"] = r["people"]
+    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); r["fine"] = {b: np.array(v, float) for b, v in r.get("fine", {}).items()}
+    stage(even(r))
+    if avatars is not None: r["people"] = avatars
+    return r
 
 
 def rec(name):
@@ -645,6 +653,8 @@ def inputs(s):
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", *(k for k in ("led", "lamps", "show", "turn", "leave_out") if k in s))} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
+    if s.get("scene") == "campus" and recorded(s) and "actor_clock" in rec(s["rec"])["info"]:
+        o["shot"] = hashlib.sha1((o["shot"] + sha(j("actor_clock.py"))).encode()).hexdigest()[:16]
     return o
 
 
