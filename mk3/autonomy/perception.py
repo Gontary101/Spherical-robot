@@ -665,6 +665,7 @@ class Track:
 
 
 class Tracker:
+    guard_split_clusters = False
     COAST, STAND = 1.2, 20.0       # s a track lives without being seen; if it stood and the place has not been seen empty
     FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map, unless it has been seen to walk
 
@@ -714,9 +715,13 @@ class Tracker:
         if Z and T:
             C = np.array([[np.linalg.norm(z - k.x[:2]) for z in Z] for k in T])
             gate = np.array([0.35 + 2.0 * min(math.sqrt(k.P[0, 0]), 0.3) for k in T])
-            a, b = linear_sum_assignment(np.where(C < gate[:, None], C, 1e3))
+            admissible = C < gate[:, None]
+            if self.guard_split_clusters:
+                from cluster_gates import observed_pair_gate
+                admissible = observed_pair_gate(C, gate, T, Z, t, dt)
+            a, b = linear_sum_assignment(np.where(admissible, C, 1e3))
             for i, j in zip(a, b):
-                if C[i, j] < gate[i]:
+                if admissible[i, j]:
                     T[i].correct(Z[j], t, dt, new[j])
                     used.add(j)
         for j, z in enumerate(Z):
