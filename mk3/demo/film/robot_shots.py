@@ -152,10 +152,20 @@ class Actors(BF.Actors):
         from mathutils.bvhtree import BVHTree
         R = FS.shot_rec(self.s); home = {k: np.array(v, float) for k, v in FS.rec(self.s["rec"])["home"].items()}; J = json.load(open(os.path.join(BF.ROBOT, "parts.json")))["parts"]; plates = [BVHTree.FromObject(self.parts[f"plate_{t}"], bpy.context.evaluated_depsgraph_get()) for t in "LR"]; ys = [np.linspace(J[f"plate_{t}"][5][1], J[f"plate_{t}"][5][4], 9)[1:-1] for t in "LR"]
         edge = lambda x: [min(h[0].z if (h := b.ray_cast(Vector((x, y, -1)), Vector((0, 0, 1))))[0] else 9 for y in Y) for b, Y in zip(plates, ys)]; low = min(min(edge(x)) for x in np.linspace(-.25, .25, 101)); w = .015
-        X = next((x for x in np.arange(.200, .230, .002) if all(abs(z - low) < 1e-4 for sg in (1, -1) for a in np.linspace(-w, w, 7) for z in edge(sg * x + a))), None)
+        # Walk inwards from the rounded ends. A foot needs the full 30 mm
+        # of horizontal edge on both sides, sampled every millimetre.
+        X = next((x for x in np.arange(230, 99, -2) / 1000
+                  if all(abs(z - low) < 1e-4 for sg in (1, -1)
+                         for a in np.linspace(-w, w, 31) for z in edge(sg * x + a))), None)
         if X is None: raise SystemExit(f"{self.s['id']}: no place for the forks of the stand under the plates")
-        z0 = -float(R["B"]["base"][0][2]); top = low - 2e-5; outer = max(max(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") + 4e-4; inner = min(min(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") - .001; B = [(-X + .025, X - .025, -.02, .02, z0, z0 + .010)]
-        for x in (-X, X): B += [(x - .025, x + .025, -.21, .21, z0, z0 + .010), (x - w, x + w, -w, w, z0 + .010, top - .010), (x - w, x + w, -outer, outer, top - .010, top), (x - w, x + w, -inner, inner, top, top + .0035)]
+        z0 = -float(R["B"]["base"][0][2]); top = low - 2e-5
+        # The pack floors extend below the outer faces of the plates.
+        # Leave 0.6 mm at each outer face, and keep the locating tongue
+        # below the belly pan (3 mm above the foot) with 1 mm clearance.
+        outer = min(max(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") - .0006
+        inner = min(min(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") - .001
+        B = [(-X + .025, X - .025, -.02, .02, z0, z0 + .010)]
+        for x in (-X, X): B += [(x - .025, x + .025, -.21, .21, z0, z0 + .010), (x - w, x + w, -w, w, z0 + .010, top - .010), (x - w, x + w, -outer, outer, top - .010, top), (x - w, x + w, -inner, inner, top, top + .002)]
         b = bmesh.new()
         for a in B:
             v = bmesh.ops.create_cube(b, size=1)["verts"]
