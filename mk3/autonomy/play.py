@@ -90,7 +90,7 @@ class Actors:
         # A late arrival outside the scheduled priorities can still force
         # an emergency halt. Never move deeper into the robot or other actors.
         near = self._off(p, robot)
-        if (near < 0 and near < self._off(o["p"], robot)) or any(
+        if self._ball_obstructs(o["p"], p) or (near < 0 and near < self._off(o["p"], robot)) or any(
                 math.dist(p, q) < min(.70, math.dist(o["p"], q))
                 for name, q in present.items() if name != walker.name):
             walker.__dict__.update(previous)
@@ -101,6 +101,45 @@ class Actors:
         o["v"][:] = (p - o["p"]) / dt
         o["p"][:] = p
         o["wait"] = walker.pause
+
+    def _ball_obstructs(self, p, q):
+        """Aisle walkers stay on their route, even when a ball rolls onto it."""
+        ball = getattr(self, "ground_ball", None)
+        if ball is None or math.dist(q, ball) >= min(self.ball_off, math.dist(p, ball)):
+            return False
+        self.ball_event["holds"] += 1
+        return True
+
+    def _past_ball(self, o, u, robot, speed):
+        """Choose the nearer walking tangent around a football now on the ground."""
+        ball = getattr(self, "ground_ball", None)
+        if ball is None:
+            return u
+        p = o["p"]
+        d = math.dist(p, ball)
+        if d > self.ball_off + .7 * speed or d == 0.:
+            return u
+        e = (ball - p) / d
+        side = np.array([-e[1], e[0]])
+        s = min(1., self.ball_off / d)
+        c = math.sqrt(1. - s*s)
+        mag = np.linalg.norm(u)
+        if u @ e <= c * mag:
+            return u
+        if u @ side < 0.:
+            side = -side
+        for w in (c * e + s * side, c * e - s * side):
+            # Keep the robot and other walkers clear while stepping aside.
+            if any(self._off(p + ahead * w, robot) < min(0., self._off(p, robot))
+                   for ahead in (.05, .15, .30)):
+                continue
+            if any(math.dist(p + .30 * w, other["p"]) < min(.70, math.dist(p, other["p"]))
+                   for other in self.dyn if other is not o and other["here"]):
+                continue
+            self.ball_event["steers"] += 1
+            return w * min(1., mag)
+        self.ball_event["holds"] += 1
+        return np.zeros(2)
 
     def _occupied_corner(self, a, o, dt, r):
         """Guide only. A passing person may occupy an intermediate route point.
@@ -179,6 +218,7 @@ class Actors:
             m = np.linalg.norm(e)
             if b is not o and b["here"] and 0 < m < 0.7 and u @ e > 0:
                 u = u - 1.2 * e / m * (u @ e / m) + 0.4 * np.array([e[1], -e[0]]) / m
+        u = self._past_ball(o, u, robot, a["v"])
         if a["name"] not in self.phones:                    # nor, out of somebody's way, into the robot
             near = self._off(o["p"] + 0.05 * u, robot)
             if near < 0 and near < self._off(o["p"], robot):
@@ -487,6 +527,13 @@ class Loads:
 
 
 class PlaySim(Touching, Sim):
+    def _peds(self, dt):
+        actors = self.w.peds
+        if dt and hasattr(actors, "ball_geom"):
+            p = self.w.to_plane(self.r.d.geom_xpos[actors.ball_geom])
+            actors.ground_ball = p[:2].copy() if p[2] <= self.w.ground(*p[:2]) + .25 else None
+        super()._peds(dt)
+
     def __init__(self, world, seed=0):
         super().__init__(world, seed)
         self.start()
@@ -665,6 +712,19 @@ class Play:
         if not getattr(self.nav, "inspect_drops", False):
             self.nav.inspect_drops = True
             self.stage.log.append(dict(event="drop inspection enabled", t=round(float(self.sim.t), 3)))
+
+    def enable_ball_clearance(self):
+        """Stage a pedestrian response, with no ball observation passed to autonomy."""
+        if not self.full or not any(e["event"] == "ball_hits" for e in self.m.get("on", [])):
+            raise ValueError("ground ball clearance requires a full football scenario")
+        actors = self.stage.actors
+        if not hasattr(actors, "ball_geom"):
+            ball = self.sim.r.m.geom("ball0_0")
+            actors.ball_geom = ball.id
+            actors.ball_off = float(PERSON[0] + ball.size[0] + .10)
+            actors.ball_event = dict(event="ground ball clearance", t=round(float(self.sim.t), 3),
+                                     margin_m=.10, holds=0, steers=0)
+            self.stage.log.append(actors.ball_event)
 
     def enable_recovery_sweep(self):
         """Add a local range-return veto to prolonged rim recovery."""
