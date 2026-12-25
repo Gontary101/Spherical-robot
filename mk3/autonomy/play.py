@@ -879,8 +879,17 @@ class Play:
     @staticmethod
     def load(path):
         import cloudpickle
-        with gzip.open(path, "rb") as f:
-            P, Track.n_id = cloudpickle.load(f)
+        import sys
+        # A fresh process has not loaded the alternate traffic yet. Old
+        # checkpoints refer to actor_clearance, newer ones to world.actor_clearance.
+        # Keep Mk2 terrain ahead of the unrelated Blender terrain module.
+        old = sys.path[:]
+        try:
+            sys.path.extend((Q.DEMO, os.path.join(Q.DEMO, "world")))
+            with gzip.open(path, "rb") as f:
+                P, Track.n_id = cloudpickle.load(f)
+        finally:
+            sys.path[:] = old
         # Older checkpoints detached only tick. A resumed take samples from
         # its own origin, with a new Recorder and fresh load filters.
         if hasattr(P.sim.r, "sample_contacts"):
