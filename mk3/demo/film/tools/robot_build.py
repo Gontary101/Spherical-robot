@@ -504,6 +504,50 @@ def unit_floor(path, ks, bottom):
     return float(path[ks, 2].min()) + bottom < -2e-4
 
 
+def release_duration(first):
+    """Seconds for the initial slide, at a mean speed near 150 mm/s."""
+    return max(.001, round(first[1] / 150., 3)) if first else 0.
+
+
+def release_unit(plan, name, first):
+    """Apply the CAD's preliminary slide to the whole rigid group.
+
+    The deck and IMU must move sideways before descending. Use a parent
+    translation so pose(), the floor check, the camera and the proof all
+    follow the same path. A zero stroke with an offset destination follows
+    frame()'s easing curve and stops exactly at the prescribed offset.
+    """
+    units = plan["units"]
+    move = units[name]
+    if not first or move.get("stay"):
+        return
+    direction, mm = first
+    lead = name + " (initial slide)"
+    parent = move["in"]
+    if parent == lead:
+        parent = units[lead]["in"]
+    elif lead in units and units[lead].get("initial_for") != name:
+        raise ValueError(f"{lead} is already in the plan")
+    duration = release_duration(first)
+    start = round(move["t"] - duration, 4)
+    if start < 0:
+        raise ValueError(f"{name} would start before the plan")
+    # This operation requires a stationary parent. Do not lose any of a
+    # moving parent's translation by replacing it with a fixed destination.
+    q = parent
+    while q != "robot":
+        carrier = units[q]
+        if not carrier.get("stay") and carrier["t"] + carrier["T"] > start:
+            raise ValueError(f"{name} needs {q} at rest before its initial slide")
+        q = carrier["in"]
+    if start < RISE[1]:
+        raise ValueError(f"{name} needs the robot at rest before its initial slide")
+    at = frame(plan, parent, np.array([start]))[0] + np.asarray(direction) * (mm / 1000.)
+    units[lead] = {"in": parent, "t": start, "T": duration, "dir": direction,
+                   "L": 0., "at": at.tolist(), "initial_for": name}
+    move["in"] = lead
+
+
 def schedule(B, free=False, faults=None):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions.
     First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other.
@@ -562,6 +606,10 @@ def schedule(B, free=False, faults=None):
 
     def way(n, x, s):
         """Steps of this way, and who has his proof already: what leaves the same unit later stands still beside the line that sequence.py has proven."""
+        prefix = U.get(x["in"], {})
+        if prefix.get("initial_for") == n:
+            ks = np.arange(int(prefix["t"] / DT), min(int((x["t"] + x["T"]) / DT) + 2, len(W.r)))
+            return ks, np.zeros((1, len(ks)), bool)
         if n not in seat: u = x["in"]; k = at_[u].get(n, None) if n in P else min(at_[u][q] for q in members(n)); seat.clear(); seat[n] = np.array([at_[u].get(m, -1) > k and m in trust and (n in trust or n in B.Q) for m in W.N])
         h = P[x["on"]] if "on" in x else None; ks = np.arange(int((min(x["t"], h["t"] + RIDE * h["T"]) if h else x["t"]) / DT), min(int((x["t"] + x["T"]) / DT) + 2, len(W.r))); return ks, seat[n][:, None] & (W.r[ks] <= x["t"] + s * x["T"])[None]
 
@@ -611,7 +659,9 @@ def schedule(B, free=False, faults=None):
 
         def put(t, c):
             if u != "robot" and B.items(u)[-1][0] == n: U[n] = {"in": u, "t": round(t, 4), "T": .001, "dir": d.round(5).tolist(), "L": 0.0, "stay": 1}; return      # the last one stays where the unit hovers
-            g = at + [*ASIDE[c // 3 % len(ASIDE)], .15 * (c % 3)]; f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
+            g = at + [*ASIDE[c // 3 % len(ASIDE)], .15 * (c % 3)]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
+            release_unit(plan, n, m.get("first"))
+            f = frame(plan, U[n]["in"], np.array([t]))[0]
             U[n]["L"] = unit_stroke(U[n], f[2] + box[0][2])
             if c: a = f + mid + d * U[n]["L"]; w = g + mid - a; U[n]["by"] = round_(c, d, a, f, w, float(np.linalg.norm(w)))
 
@@ -626,6 +676,7 @@ def schedule(B, free=False, faults=None):
             if u != "robot" and (rest := [q for q in members(u) if q not in M and "t" not in P[q] and P[q]["in"] == u]):      # and between it and what is left of its own whole: the wheel's ring still has to come out past the star
                 w_ = frame(plan, u, W.r[-1:])[0]; T_ = np.concatenate([corners(q) for q in rest]) + w_; far_ = float(np.clip(.9 * max(B.rad[q] for q in rest), ROOM, .28))
                 if (np.maximum(T_.min(0) - box[1] - p[-1], box[0] + p[-1] - T_.max(0)) < far_).all(): return W.r[-1], "near what is left of " + u
+        t += release_duration(m.get("first"))
         w = try_(n, put, test, t)
         if W: [W.put(q) for q in M]
         return w
@@ -724,7 +775,7 @@ def schedule(B, free=False, faults=None):
             """The unit that carries this piece at this moment."""
             u = P[q]["in"]; o = None
             while u != "robot":
-                if not U[u].get("stay") and U[u]["t"] - .01 <= r <= U[u]["t"] + U[u]["T"] + .01: o = u if o is None or U[u]["t"] > U[o]["t"] else o
+                if not U[u].get("stay") and not U[u].get("initial_for") and U[u]["t"] - .01 <= r <= U[u]["t"] + U[u]["T"] + .01: o = u if o is None or U[u]["t"] > U[o]["t"] else o
                 u = U[u]["in"]
             return o
         new, units, blocked = [], [], set()
