@@ -81,3 +81,42 @@ python mk3/autonomy/tools/campus_report.py results follow_me \
 ```
 
 For separate workers partition the list before starting, then collect each mission-seed directory under one results folder and run the complete report. The runner writes individual logs, exit codes and a summary. Missing, invalid and mismatched records remain in the denominator. The report checks mission completion, contact history, forces, both identity scores on follow trials and sample coverage. Any wrong interval under the official score or any ambiguous, stale or wrong confirmation under the geometric score flags the trial. This is a conservative screening count, separate from the official score. Neither count is a release for filming.
+
+## Cooperative guide in the lane
+
+The optional `--guide-pass` on a fresh `campus_take.py follow_me` changes the staged guide. It also appears as a separate `guide passing` event in the scene log. Preserve the option in any panel, before the first seed in `campus_panel.sh` and as an option in `campus_report.py`. Do not mix the two scenarios.
+
+* The guide's private map adds projected fixed collision shapes up to pedestrian height. For each cell within the projected bounds of a box, the additional separating axes are perpendicular to the box's projected edges. Round obstacles use enclosing rectangles. Terrain at a cell uses the height of the survey grid. Moving objects still use the initial survey. Separately check all actor and furniture positions on the measured trajectory.
+* If another pedestrian stays within two person radii of an intermediate waypoint for a full second and the guide also comes that close, the guide can aim at the next waypoint. It must first check the original free route mask and the continuously swept disc against occupied cells. The pedestrian and robot avoidance code, walking speed, pacing, sight line and per-step checks still apply. The guided pedestrian always keeps the final destination. The log lists each skipped point and the time for which it was occupied. No scene waypoint or actor ID reaches navigation.
+
+The `--limit .25` option in the legacy daily-round driver and `trial.nav.local.skate_speed=.25` in the packaged round constrain the planner's candidate twists. For linear speed v and yaw rate ω, in SI units, the limiting speed is
+
+    hypot(max(0.046 |ω| − v, 0), 0.585 |ω|).
+
+The front rollers can spin forward and cannot spin backward. The model bounds the reverse and lateral components at offsets enclosing the front rollers over arm travel. A scalar contraction of v and ω keeps curvature unchanged. Forward motion with zero turn rate is unaffected. Actual contact velocity and normal force can differ. The guide driver uses no such candidate restriction. Both drivers keep the low-level 0.5 m/s command ceiling on unsurveyed ground. The measured speed can overshoot. No smooth-ground permission is available here.
+
+## Reviewing the 60 Hz recording
+
+Use the identical extracted run directory and its source archive. Keep the parent files alongside the results. The legacy archive lacks its own source manifest. Comparing all extracted source files with the original archive after the run is an additional check of the files present, and does not attest execution.
+
+```sh
+# In the run directory. TOOLS points to mk3/autonomy/tools in the review code.
+export PYTHONPATH=$PWD/mk3/demo/film:$PWD/mk3/autonomy
+python "$TOOLS/campus_round.py" daily_round.json metrics.json round --archive "$ZIP"
+python "$TOOLS/campus_contacts.py" round/round_*.json --out round_contacts.json
+python "$TOOLS/campus_focus.py" round --archive "$ZIP" --film "$FILM" --out round_screen.json
+```
+
+Set `FILM` to the film team's complete, pinned `mk3/demo/film` directory. Run each command even when a prior diagnostic returns 1 and leaves output for review. In the packaged version the mission names its output subdirectory. For the guide use `campus_round.py guide/follow_me.json guide/metrics.json clips --archive "$ZIP" --guide` and run the contacts tool on the full recording as memory allows. The guide clips show the final ten seconds of each completed or failed leg, preserving that status. The per-leg velocity percentiles are 0, 5, 50, 95 and 100. The axle-to-guide percentiles are 0, 50 and 100. Motion is counted at |v| ≥ 0.05 m/s.
+
+`campus_round.py` anchors each campus camera to a mission leg using the cue in the film plan or a nearby measured coordinate. It keeps whole 100 ms periods and marks the inspected 50 Hz actor clocks. The sensor view keeps the point cloud and elevation grid. Other views keep paths, speech and original actor samples while omitting the heavy scans. Every cut inherits the parent forces including failed verdicts. The archive includes mission metrics and source, recording and excerpt digests. Both a complete round with a missing camera and an incomplete round remain flagged.
+
+`campus_contacts.py` rebuilds the simulator's actual collision geometry, including the moving mast and furniture, on the raw 60 Hz camera samples. It checks actor pairs, all actors against the robot, and both against fixed objects and recorded furniture. It excludes the ground and objects explicitly parked at the simulator's offstage height. A broad-phase test discards pairs whose axis-aligned enclosures are separated by more than 30 cm. Signed MuJoCo distances below 30 cm are reported by category, with any penetration reported per pair. Actor coordinates are quantized to 1 mm, so allow for rounding when interpreting very small distances. This screen does not cover inter-frame motion or mesh-to-mesh interference. Retain the accepted physics-step contact history and film verification.
+
+`campus_focus.py` checks the archive and each excerpt digest, the mass and controller files under the release selected by the film, the published tyre law, recorded forces, robot and actor motion, shot coverage and timing, scene fingerprint, old-wall prohibitions, caption claims, speeds and camera projection. It also runs the normal film eligibility check with the CAD freeze requirement intact. A robot projecting inside the frame may still be occluded. Blender verification, all frame checks and a decision on the whole parent are separate.
+
+## Development evidence on 35.580 kg
+
+The measured-policy seed 0 attempt failed the last of four guide stops at 203.5 s after a 25.1 s measurement gap. The confirmed-policy attempt (archive `737fa065925b1f85bb77d9136360545c2bf9e6258c29975e2398999a9cccc872`) kept 2,090 fresh observations in 2,125 scans, with no incorrect or ambiguous fresh confirmations. It reached three stops. The fourth failed for lack of progress at 212.5 s. The nearest projected pedestrian gap at nominal substeps was 0.21790 m and the peak front lateral 15 Hz force was 74.90 N. There were no logged robot touches. At 29.184 s a 60 Hz post-run check found a separate 4.36 mm geometric overlap of the guide cylinder and the wall cap `rampwall3_t`. The top extends 15 mm beyond the wall. Testing only whether each cell centre lies inside a projection missed that corner.
+
+At 140 s the guide and lane0 were 0.690 m apart. Both repeatedly turned away from each other as they tried to occupy the same space. For a diagnostic seven-second restart the guide's initial route was reconstructed using the recorded departure track and all 18 waypoints checked against the saved path. Enabling only the intermediate waypoint rule moved the robot from (7.752, 24.447) to (8.731, 24.698) m. It kept the guide on all 70 scans. The minimum projected pedestrian gap in this window was 0.94453 m and no force counter crossed a repeated limit. The earlier overlap and the original failed run stand. The subsequent full-height private map has a separate nominal route check with furniture fixed. With samples every 20 mm or closer, the least sampled signed distance among the four nominal legs was 0.111 m. A fresh complete run and its own camera checks are still required.
