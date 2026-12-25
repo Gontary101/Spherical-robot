@@ -22,24 +22,53 @@ def bounds(g):
     raise ValueError(f"unhandled geometry {g['name']!r}")
 
 
-def actor_prior(world):
+def footprint(g, x, y, c):
+    """Intersection of planar cell squares and the projected collision box.
+
+    The caller already tested separation on world X and Y. The remaining
+    separating axes are perpendicular to the box's projected edges. Use the
+    enclosing XY box directly for round shapes.
+    """
+    inside = np.ones(x.shape, dtype=bool)
+    if g["type"] == "box":
+        R = Q._axes(g)[:2]
+        for dx, dy in R.T:
+            if abs(dx)+abs(dy) > 1e-8:
+                extent = np.abs(np.array([-dy, dx]) @ R) @ g["size"]
+                inside &= np.abs(dx*y - dy*x) <= extent + c*.5*(abs(dx)+abs(dy)) + 1.e-10
+    return inside
+
+
+def actor_prior(world, full_height=False):
     """Include the initial positions of furniture omitted by the robot survey."""
     p = world.prior
     c = p["cell"]
     occ = p["occ"].copy()
     ny, nx = occ.shape
     for g in world.G:
-        if not (g.get("dyn") or Q.MOVED.match(g["name"])):
+        fixed = not (g.get("dyn") or Q.MOVED.match(g["name"]))
+        if fixed and (not full_height or g["name"] in world.ground_names):
             continue
         x, y, z = g["pos"]
         dx, dy, dz = bounds(g)
         h = world.ground(x, y)
-        if z + dz < h or z - dz > h + 1.8:
+        if not fixed and (z + dz < h or z - dz > h + 1.8):
             continue
         a, b = p["origin"]
         j0, j1 = math.floor((x - dx - a) / c), math.ceil((x + dx - a) / c)
         i0, i1 = math.floor((y - dy - b) / c), math.ceil((y + dy - b) / c)
-        occ[max(0, i0):max(0, min(i1, ny)), max(0, j0):max(0, min(j1, nx))] = True
+        window = np.s_[max(0, i0):max(0, min(i1, ny)), max(0, j0):max(0, min(j1, nx))]
+        if not fixed:
+            occ[window] = True
+        elif occ[window].size:
+            # Thin slabs and wall caps can miss all the robot survey's
+            # cell centres and still intersect an adult at shoulder level.
+            i, j = np.indices(occ[window].shape)
+            X = a + c*(j+window[1].start+.5) - x
+            Y = b + c*(i+window[0].start+.5) - y
+            ground = p["h"][window]
+            occ[window] |= (footprint(g, X, Y, c)
+                            & (z + dz > ground) & (z - dz < ground + 1.8))
     return dict(p, occ=occ)
 
 
@@ -48,13 +77,16 @@ class BlockedGuide(ValueError):
 
 
 class GuidePlan:
-    def __init__(self, world, radius):
-        self.p = actor_prior(world)
+    def __init__(self, world, radius, *, full_height=False):
+        self.survey(world, full_height=full_height)
+        self.radius = radius + math.sqrt(.5) * self.c
+        self.holds = 0
+
+    def survey(self, world, *, full_height):
+        self.p = actor_prior(world, full_height)
         self.c, self.origin = self.p["cell"], np.asarray(self.p["origin"])
         i, j = np.nonzero(self.p["occ"])
         self.index = cKDTree(self.origin + self.c * (np.column_stack((j, i)) + .5))
-        self.radius = radius + math.sqrt(.5) * self.c
-        self.holds = 0
 
     def clear(self, points, extra=0.):
         """Disc against the occupied cells, enclosing each cell by a circle."""
