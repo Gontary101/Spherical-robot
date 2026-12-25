@@ -86,6 +86,66 @@ def beyond(act):
     return act.rubber.beyond if any(n.max() > 1.2499 * p.last for p, n in seen) else max([0.0] + [uncounted(p, n) for p, n in seen])
 
 
+def wheel_support(treads, env, ground):
+    """Find the smallest measured vertical gap per tyre on fixed terrain.
+
+    At a nosing the loaded patch can be well above the lowest point of
+    the wheel. Inspect all vertices that can reach the ground within the
+    usual clearance limit. Never use a robot or loose mesh as a support.
+    """
+    limit = LIMIT["float"]
+    best = {}
+    for m in treads:
+        if m.kind != "tread" or m.group not in ("wheelL", "wheelR"): continue
+        for e in env:
+            if e.kind != "world" or e.group != "world": continue
+            if (m.lo[:2] > e.hi[:2]).any() or (m.hi[:2] < e.lo[:2]).any(): continue
+            if m.lo[2] > e.hi[2] + limit or m.hi[2] < e.lo[2]: continue
+            xy = ((m.v[:, :2] >= e.lo[:2]) & (m.v[:, :2] <= e.hi[:2])).all(1)
+            for i in np.flatnonzero(xy & (m.v[:, 2] >= e.lo[2]) & (m.v[:, 2] <= e.hi[2] + limit)):
+                x, y, z = m.v[i]
+                hit, normal, face, _ = e.tree.ray_cast(Vector((x, y, z + .03)), Vector((0, 0, -1)), .28)
+                if hit is None or normal.z < .5: continue        # upward-facing, within 60 degrees of vertical
+                gap = float(z - hit.z)
+                if not 0 <= gap <= limit or (m.group in best and gap >= best[m.group]["gap"]): continue
+                # Require the visible top surface and agreement with the
+                # terrain used by physics, excluding shelves and overhangs.
+                if hit.z != top(env, x, y, z) or abs(hit.z - float(ground(x, y))) > limit: continue
+                best[m.group] = dict(gap=gap, part=m.name, vertex=int(i), at=m.v[i].tolist(),
+                                     surface=e.name, face=face, point=list(hit), normal=list(normal))
+    return best
+
+
+def test_support():
+    """A circular tyre on a step. Only the raised tread reaches the wheel."""
+    a = np.arange(256) * (2 * np.pi / 256)
+    x, z = .3 * np.sin(a), .02 + .3 * (1 - np.cos(a))
+    edge, height = x[12] - .0001, z[12] - .00005
+    vertices = np.array([(u, y, h) for u, h in zip(x, z) for y in (-.01, .01)])
+    tri = np.array([(i, i + 1, i + 2) for i in range(len(vertices) - 2)], np.int32)
+
+    def floor(lo, hi, h, kind="world", down=False):
+        v = np.array([(lo, -.1, h), (hi, -.1, h), (hi, .1, h), (lo, .1, h)])
+        t = np.array([(0, 1, 2), (0, 2, 3)], np.int32)
+        return Mesh("step", kind, v, t[:, ::-1] if down else t, kind)
+
+    wrong = 0
+    for name, lift, kind, down, level, expect in (
+            ("nosing", 0., "world", False, height, True),
+            ("floating tyre", .009, "world", False, height, False),
+            ("robot as support", 0., "robot", False, height, False),
+            ("underside", 0., "world", True, height, False),
+            ("above terrain", 0., "world", False, 0., False)):
+        tyre = Mesh("rubber", "wheelL", vertices + [0., 0., lift], tri, "tread")
+        env = [floor(-1., edge, 0.), floor(edge, 1., height, kind, down)]
+        ground = lambda x, y: level if x >= edge else 0.
+        found = wheel_support([tyre], env, ground)
+        ok = abs(found.get("wheelL", {}).get("gap", 1.) - .00005) < 1e-6 if expect else not found
+        wrong += not ok
+        print(f"{'ok   ' if ok else 'WRONG'} wheel support: {name}")
+    return wrong
+
+
 def test():
     """Known answers for sure(), after those for depth(): it finds what is there."""
     import pierce
@@ -104,7 +164,7 @@ def test():
         e, f = pad.edge[0][-1], pad.flat[0][-1]; plane = lambda d: pad.FREE - (pad.FREE - d) / np.cos(A); nose = lambda d: np.where(np.abs(A) < .01, d, -.03)
         for what, need, has in ((f"flat ground at {1e3 * f - .5:.2f} mm", plane(f - .0005), -.5), (f"flat ground at {1e3 * f + .5:.2f} mm", plane(f + .0005), .5), (f"an edge at {1e3 * e + .5:.2f} mm", nose(e + .0005), .5)):
             d = 1e3 * uncounted(pad, need); ok = abs(d - has) < .05; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} {name}, {what}: {d:.2f} mm beyond the calculation, has to be {has}")
-    return wrong
+    return wrong + test_support()
 
 
 def displaced():
@@ -200,7 +260,17 @@ def check(F, s, every, log):
                     if o.group != m.group: d, at = depth(m, o); note(f"{m.name} / {o.name}", d, LIMIT["default"], at, k) if d else None
                 if m.kind == "clutter": still[m.name] = m.v[::50].copy()
             low = [(m, m.v[i], float(m.v[i, 2] - h)) for m in R for i in np.argpartition(m.v[:, 2], min(6, len(m.v) - 1))[:6] for h in [top(env, *m.v[i])] if h is not None]
-            if low: m, at, h = min(low, key=lambda x: x[2]); note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k)
+            if low:
+                m, at, h = min(low, key=lambda x: x[2])
+                if h > LIMIT["float"] and act.rubber:
+                    rubber = {o.name for n, o in act.parts.items() if act.meta[n]["look"] in RUBBER}
+                    found = wheel_support((m for m in R if m.name in rubber), env, L.ground)
+                    sample = dict(frame=k, initial=h, part=m.name, at=at.tolist(), supports=found)
+                    log.setdefault("wheel_support", {}).setdefault(s["id"], []).append(sample)
+                    if found:
+                        closest = min(found.values(), key=lambda x: x["gap"])
+                        at, h = closest["at"], closest["gap"]
+                note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k)
             hull = min((x for x in low if x[0].group in ("base", "mast")), key=lambda x: x[2], default=None)
             if hull and hull[2] < gap[0]: gap = (hull[2], hull[0].name, k)
             for m, at, h in low: h < -5e-4 and note(f"{m.name} below the ground", -h, LIMIT["default"], tuple(np.round(at, 3)), k)
