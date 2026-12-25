@@ -1,0 +1,208 @@
+"""Fresh MuJoCo campus runs. The recording and the observer never drive.
+
+Use one process per trial and an unused output directory. Film checks on
+the actual recording remain necessary even when all screens here pass.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import sys
+
+import mujoco
+import numpy as np
+import scipy
+
+import play
+import model
+from follow_air import KinematicAir
+from quarterworld import fingerprint
+
+play.sys_path_record()
+import record  # noqa: E402
+
+
+def checked_table(path, expected):
+    """Check the CAD export against the fixed table of this simulator."""
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("mass table SHA-256 mismatch")
+    table = json.loads(data)
+    kg = table.pop("robot")["mass"]
+    if table != model.load_masses() or not math.isclose(sum(row["mass"] for row in table.values()), kg, abs_tol=1e-8):
+        raise ValueError("CAD and simulator mass tables disagree")
+    return dict(model=model.MASSES, cad_kg=kg, mass_sha256=expected)
+
+
+def guide_scan(trial, report):
+    """Score only after sending the command. No feedback to the controller."""
+    sim, nav, actors = trial.sim, trial.nav, trial.stage.actors
+    t, q = sim.t, trial.mis.person
+    report["scans"] += 1
+    report["max_gap_s"] = max(report["max_gap_s"], t - report["last_s"])
+    report["smooth_scans"] += int(bool(sim.ll.smooth))
+    if not q or q["t"] != t:
+        return
+    if not any(row[0] == q["id"] and row[8] == 0 for row in nav.people):
+        report["stale"] += 1
+        return
+    report["last_s"] = t
+    report["fresh"] += 1
+    angle = sim.s["yaw"] - nav.yaw
+    c, s = math.cos(angle), math.sin(angle)
+    centre = sim.plane_xy() + np.array([[c, -s], [s, c]]) @ (q["x"] - nav.pos[:2])
+    candidates = [a["name"] for a, o in zip(actors.specs, actors.dyn)
+                  if a["kind"] == "person" and o["here"] and math.dist(centre, o["p"]) < .5]
+    if candidates != ["guide"]:
+        report["ambiguous" if len(candidates) != 1 else "wrong"] += 1
+        report["exceptions"].append(dict(t=t, id=int(q["id"]), candidates=candidates))
+
+
+class Trial(play.Play):
+    def _judge_follow(self, dt):
+        super()._judge_follow(dt)
+        if self.identity is not None:
+            guide_scan(self, self.identity)
+
+    def _end(self, ok, why=""):
+        if self.identity is not None:
+            self.identity["arrival_age_s"].append(round(self.sim.t - self.identity["last_s"], 3)
+                                                   if self.identity["fresh"] else None)
+        super()._end(ok, why)
+
+
+def prepare(mission, seed):
+    guide = mission == "follow_me"
+    trial = Trial(mission, full=True, seed=seed, cooperative_guide=guide)
+    trial.stage.enable_actor_clearance(0.)
+    trial.identity = None
+    if guide:
+        trial.enable_follow_policy("confirmed")
+        trial.enable_continuous_follow()
+        trial.enable_split_guard()
+        trial.set_landing_slide(.4)
+        trial.identity = dict(scans=0, fresh=0, stale=0, ambiguous=0, wrong=0, last_s=0.,
+                              max_gap_s=0., smooth_scans=0, exceptions=[], arrival_age_s=[])
+    else:
+        trial.enable_drop_inspection()
+        trial.nav.local.skate_speed = .25
+    return trial
+
+
+def observe(trial, meter, air, scans):
+    """Meter every accepted integration step, keeping overlays at camera times."""
+    sim = trial.sim
+    actors = trial.stage.actors
+
+    def tick():
+        if sim.r.d.time + 1e-9 >= meter.next:
+            people = [(*o["p"], float(trial.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]),
+                       float(np.hypot(*o["v"]))) if o["here"] else (0, 0, play.AWAY, 0, 0)
+                      for o in actors.dyn]
+            overlays = trial._seen() if meter.hz == 60 else {}
+            if not scans:
+                overlays.pop("points", None)
+                overlays.pop("grid", None)
+            meter.tick(mast=sim.mast, say=trial.text, people=people, s=sim.s, **overlays)
+        else:
+            meter.tick(mast=sim.mast, s=sim.s)
+        if abs(sim.t - meter._forces.elapsed) > 1e-6 or "forces" not in meter.out:
+            raise RuntimeError("load observer missed an integration step")
+        air()
+        if sim.k % 10000 == 0:
+            print("audit", sim.t, "completed", len(trial.done), "loads", meter.out["forces"]["over"],
+                  "air", air.summary["endpoint_m"], "contacts", len(sim.touches),
+                  "identity", trial.identity, flush=True)
+
+    return tick
+
+
+def concerns(score, air, identity):
+    reasons = []
+    if not score["passed"]:
+        reasons.append("mission or loads")
+    if score["touches"]:
+        reasons.append("contact")
+    if score["ways_mm"]:
+        reasons.append("actor overlap")
+    if air["chord_bound_m"] <= 0. or not air["per_person"]:
+        reasons.append("pedestrian separation")
+    if identity is not None:
+        if not identity["fresh"] or any(identity[k] for k in ("stale", "wrong", "ambiguous")):
+            reasons.append("identity")
+        if any(t is None or t > 0. for t in identity["arrival_age_s"]):
+            reasons.append("no fresh detection at arrival")
+    return reasons
+
+
+def execute(args):
+    proof = checked_table(args.table, args.sha256)
+    args.output.mkdir(parents=True, exist_ok=False)
+    trial = prepare(args.mission, args.seed)
+    sim = trial.sim
+    if not (hasattr(sim.r, "sample_contacts") and hasattr(sim.r, "refined_samples")):
+        raise RuntimeError("missing refined contact samples")
+    cpu = Path("/proc/cpuinfo")
+    name = next((line.split(":", 1)[1].strip() for line in cpu.read_text().splitlines()
+                 if line.startswith("model name")), None) if cpu.exists() else platform.processor()
+    info = dict(proof, mission=args.mission, seed=args.seed, geometry=fingerprint(trial.w.G, trial.w.q),
+                until=args.until, cpu=name, python=platform.python_version(), mujoco=mujoco.__version__,
+                numpy=np.__version__, scipy=scipy.__version__, openblas=os.getenv("OPENBLAS_CORETYPE"),
+                controller=record.controller(), actors=[a["name"] for a in trial.stage.actors.specs],
+                skate_speed=trial.nav.local.skate_speed, recording=args.record, scans=args.scans,
+                options=list(trial.stage.log))
+    print(json.dumps(info), flush=True)
+    (args.output / "start.json").write_text(json.dumps(info, indent=2))
+    air = KinematicAir(trial)
+    air()
+    with trial._without_recorder():
+        meter = record.Recorder(sim.r, trial.w.G, hz=60 if args.record else 1, info=info)
+        sim.tick = observe(trial, meter, air, args.scans)
+        score = trial.run(until=args.until, keep=str(args.output / "states") if args.keep else None,
+                          every=20. if args.mission == "follow_me" else 100.)
+    info.update(loads=score["loads"], identity=trial.identity, substep_air=air.summary,
+                finished=score["finished"], events=score["events"])
+    out = meter.out
+    play.check_recorded_loads(score, out)
+    warnings = concerns(score, air.summary, trial.identity)
+    result = dict(info=info, score=score, concerns=warnings, frames=len(out["t"]),
+                  forces=out["forces"], press=out["press"], touch=out["touch"], scrapes=out["scrapes"],
+                  recording_saved=False)
+    path = args.output / "metrics.json"
+    path.write_text(json.dumps(result, indent=2))
+    if args.record:
+        temp = args.output / "take.partial"
+        meter.save(str(temp))
+        temp.replace(args.output / (args.mission + ".json"))
+        result["recording_saved"] = True
+        path.write_text(json.dumps(result, indent=2))
+    print("summary", score["seconds"], score["finished"], score["recorded_load_error"], warnings, flush=True)
+    return int(bool(warnings))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mission", choices=("follow_me", "daily_round"))
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--table", type=Path, required=True)
+    parser.add_argument("--sha256", required=True, help="trusted SHA-256 of the CAD mass export")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--until", type=float)
+    parser.add_argument("--keep", action="store_true", help="diagnostic checkpoints, not film continuations")
+    parser.add_argument("--record", action="store_true", help="save full 60 Hz recording for further checks")
+    parser.add_argument("--scans", action="store_true", help="include LiDAR and grid overlays in recording")
+    args = parser.parse_args()
+    if args.until is None:
+        args.until = 230. if args.mission == "follow_me" else 1700.
+    if not math.isfinite(args.until) or args.until <= 0 or args.seed < 0 or args.scans and not args.record:
+        parser.error("use positive duration, non-negative seed and --record with --scans")
+    return execute(args)
+
+
+if __name__ == "__main__":
+    # Use an importable class in every diagnostic checkpoint.
+    import campus_take
+    sys.exit(campus_take.main())
