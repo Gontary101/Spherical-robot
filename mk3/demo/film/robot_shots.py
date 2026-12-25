@@ -150,7 +150,13 @@ class Actors(BF.Actors):
         """Two forks on feet, black steel: the lower edges of the two side plates lie on them, a tongue between the plates keeps them from sliding off sideways. Its place follows from the CAD; it is
         checked that both plates lie flat on both forks and that the weight stays between them in every pose of the shot."""
         from mathutils.bvhtree import BVHTree
-        R = FS.shot_rec(self.s); home = {k: np.array(v, float) for k, v in FS.rec(self.s["rec"])["home"].items()}; J = json.load(open(os.path.join(BF.ROBOT, "parts.json")))["parts"]; plates = [BVHTree.FromObject(self.parts[f"plate_{t}"], bpy.context.evaluated_depsgraph_get()) for t in "LR"]; ys = [np.linspace(J[f"plate_{t}"][5][1], J[f"plate_{t}"][5][4], 9)[1:-1] for t in "LR"]
+        R = FS.shot_rec(self.s); home = {k: np.array(v, float) for k, v in FS.rec(self.s["rec"])["home"].items()}; J = json.load(open(os.path.join(BF.ROBOT, "parts.json")))["parts"]
+        sides = [self.parts[f"plate_{t}"] for t in "LR"]
+        plates = [BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get()) for o in sides]
+        # An integral upper arch is wider than the bearing web at the foot.
+        # Only the actual lower edge sets the widths of the fork and locator.
+        spans = [foot_span(corners(o.data)) for o in sides]
+        ys = [np.linspace(*h, 9)[1:-1] * (1 - 2 * i) for i, h in enumerate(spans)]
         edge = lambda x: [min(h[0].z if (h := b.ray_cast(Vector((x, y, -1)), Vector((0, 0, 1))))[0] else 9 for y in Y) for b, Y in zip(plates, ys)]; low = min(min(edge(x)) for x in np.linspace(-.25, .25, 101)); w = .015
         # Walk inwards from the rounded ends. A foot needs the full 30 mm
         # of horizontal edge on both sides, sampled every millimetre.
@@ -162,8 +168,8 @@ class Actors(BF.Actors):
         # The pack floors extend below the outer faces of the plates.
         # Leave 0.6 mm at each outer face, and keep the locating tongue
         # below the belly pan (3 mm above the foot) with 1 mm clearance.
-        outer = min(max(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") - .0006
-        inner = min(min(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") - .001
+        outer = min(h[1] for h in spans) - .0006
+        inner = min(h[0] for h in spans) - .001
         B = [(-X + .025, X - .025, -.02, .02, z0, z0 + .010)]
         for x in (-X, X): B += [(x - .025, x + .025, -.21, .21, z0, z0 + .010), (x - w, x + w, -w, w, z0 + .010, top - .010), (x - w, x + w, -outer, outer, top - .010, top), (x - w, x + w, -inner, inner, top, top + .002)]
         b = bmesh.new()
@@ -350,6 +356,13 @@ class Actors(BF.Actors):
             if not many: new.materials.append(face(self.meta[name]["look"], name))
             b.to_mesh(new); b.free(); new.set_sharp_from_angle(angle=math.radians(35)); o.data = new
             if old is not me: bpy.data.meshes.remove(old)
+
+
+def foot_span(vertices):
+    """Absolute y limits of the bottom 0.1 mm of a side plate, in the home axes."""
+    z = vertices[:, 2]
+    band = np.abs(vertices[z < z.min() + .0001, 1])
+    return float(band.min()), float(band.max())
 
 
 def corners(me): v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); return v.reshape(-1, 3)

@@ -232,7 +232,10 @@ def compose(I, J):
     for s in "RL":
         D.back = s == "L"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
         side = [D.row(shells[:5], w=SIDE), D.row(shells[5:], w=SIDE), D.row(pads[:5], w=SIDE), D.row(pads[5:], w=SIDE), D.row(a(r"crown_pad\d", r"stop_strip\d", k=1), w=SIDE)]
-        ring = D.round(*[x + "_" + s for x in ("edge_ring", "cap", "rim_arch")]); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
+        # On the one-piece side plates the arch is already in plate_L/R.
+        rings = [f"edge_ring_{s}", f"cap_{s}"]
+        if f"rim_arch_{s}" in I: rings.append(f"rim_arch_{s}")
+        ring = D.round(*rings); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
         t = SIDE - disc.w - GAP; side.append(D.row(disc, D.col(D.row(a("plug", "hub", "shaft"), w=t), D.flow(a(r"bearing\d", r"shim\d", "vring", "circlip"), t), D.screws(f"fasteners_wheel_(wheel{s}).*", t), h=.94 * disc.h))); C.append(D.col(side, h=HEIGHT))
     arm, bay, big, star, pack = [], [], [], [], []
     for e, s in (("F", "R"), ("R", "L")):
