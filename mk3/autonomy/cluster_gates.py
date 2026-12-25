@@ -12,8 +12,9 @@ def observed_pair_gate(cost, gate, tracks, centres, t, dt):
     The tracker already suppresses duplicate births within 45 cm. A pair
     must satisfy that criterion and both be within 45 cm of the same
     recently measured pedestrian. At least one centre must be within its
-    35 cm core. No other predicted track may be within 45 cm of either. In this case only, also prevent a distant coast
-    taking one member of the pair merely to maximize matching cardinality.
+    35 cm core. No other predicted track may be within 45 cm of either.
+    Only then can we prevent a distant coasting track from taking one
+    member of the pair merely to maximize matching cardinality.
     The unmatched hypotheses continue to coast with their normal lifetime.
     """
     ok = cost < gate[:, None]

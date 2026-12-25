@@ -4,6 +4,7 @@ Use one process per trial and an unused output directory. Film checks on
 the actual recording remain necessary even when all screens here pass.
 """
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -92,7 +93,13 @@ def prepare(mission, seed):
     return trial
 
 
-def observe(trial, meter, air, scans):
+def actor_types(specs):
+    """The guide follows the non-human actors in this recording's table."""
+    types = {"guide": "person", "car": "car", "dogball": "ball", "barrier": "barrier"}
+    return ["person" if a["kind"] == "person" else types[a["name"]] for a in specs]
+
+
+def observe(trial, meter, air, scans, scan_steps):
     """Meter every accepted integration step, keeping overlays at camera times."""
     sim = trial.sim
     actors = trial.stage.actors
@@ -103,7 +110,7 @@ def observe(trial, meter, air, scans):
                        float(np.hypot(*o["v"]))) if o["here"] else (0, 0, play.AWAY, 0, 0)
                       for o in actors.dyn]
             overlays = trial._seen() if meter.hz == 60 else {}
-            if not scans:
+            if not scans and trial.i + 1 not in scan_steps:
                 overlays.pop("points", None)
                 overlays.pop("grid", None)
             meter.tick(mast=sim.mast, say=trial.text, people=people, s=sim.s, **overlays)
@@ -122,13 +129,13 @@ def observe(trial, meter, air, scans):
 
 def concerns(score, air, identity):
     reasons = []
-    if not score["passed"]:
+    if not score["passed"] or score["recorded_load_error"] is not None:
         reasons.append("mission or loads")
     if score["touches"]:
         reasons.append("contact")
     if score["ways_mm"]:
         reasons.append("actor overlap")
-    if air["chord_bound_m"] <= 0. or not air["per_person"]:
+    if not math.isfinite(air["chord_bound_m"]) or air["chord_bound_m"] <= 0. or not air["per_person"]:
         reasons.append("pedestrian separation")
     if identity is not None:
         if not identity["fresh"] or any(identity[k] for k in ("stale", "wrong", "ambiguous")):
@@ -139,10 +146,15 @@ def concerns(score, air, identity):
 
 
 def execute(args):
+    for key in ("GYRA_OLD_WALKERS", "GYRA_KERB_MM", "GYRA_NORULES"):
+        if key in os.environ:
+            raise ValueError(f"{key} would change the fixed protocol")
     proof = checked_table(args.table, args.sha256)
     args.output.mkdir(parents=True, exist_ok=False)
     trial = prepare(args.mission, args.seed)
     sim = trial.sim
+    if any(not 1 <= i <= len(trial.steps) for i in args.scan_step):
+        raise ValueError("scan step outside this mission")
     if not (hasattr(sim.r, "sample_contacts") and hasattr(sim.r, "refined_samples")):
         raise RuntimeError("missing refined contact samples")
     cpu = Path("/proc/cpuinfo")
@@ -152,17 +164,23 @@ def execute(args):
                 until=args.until, cpu=name, python=platform.python_version(), mujoco=mujoco.__version__,
                 numpy=np.__version__, scipy=scipy.__version__, openblas=os.getenv("OPENBLAS_CORETYPE"),
                 controller=record.controller(), actors=[a["name"] for a in trial.stage.actors.specs],
+                who=actor_types(trial.stage.actors.specs), scan_steps=sorted(set(args.scan_step)),
                 skate_speed=trial.nav.local.skate_speed, recording=args.record, scans=args.scans,
-                options=list(trial.stage.log))
+                options=copy.deepcopy(trial.stage.log))
+    manifest = Path(__file__).resolve().parents[2] / "SHA256SUMS"
+    if manifest.is_file():
+        info["manifest_sha256"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
     print(json.dumps(info), flush=True)
     (args.output / "start.json").write_text(json.dumps(info, indent=2))
     air = KinematicAir(trial)
     air()
     with trial._without_recorder():
         meter = record.Recorder(sim.r, trial.w.G, hz=60 if args.record else 1, info=info)
-        sim.tick = observe(trial, meter, air, args.scans)
+        sim.tick = observe(trial, meter, air, args.scans, args.scan_step)
         score = trial.run(until=args.until, keep=str(args.output / "states") if args.keep else None,
                           every=20. if args.mission == "follow_me" else 100.)
+    if air.summary["samples"] != sim.k + 1 or abs(sim.t - meter._forces.elapsed) > 1e-6:
+        raise RuntimeError("incomplete integration history")
     info.update(loads=score["loads"], identity=trial.identity, substep_air=air.summary,
                 finished=score["finished"], events=score["events"])
     out = meter.out
@@ -194,10 +212,12 @@ def main():
     parser.add_argument("--keep", action="store_true", help="diagnostic checkpoints, not film continuations")
     parser.add_argument("--record", action="store_true", help="save full 60 Hz recording for further checks")
     parser.add_argument("--scans", action="store_true", help="include LiDAR and grid overlays in recording")
+    parser.add_argument("--scan-step", type=int, action="append", default=[],
+                        help="include scan overlays during this one-based mission step only, repeatable")
     args = parser.parse_args()
     if args.until is None:
         args.until = 230. if args.mission == "follow_me" else 1700.
-    if not math.isfinite(args.until) or args.until <= 0 or args.seed < 0 or args.scans and not args.record:
+    if not math.isfinite(args.until) or args.until <= 0 or args.seed < 0 or (args.scans or args.scan_step) and not args.record:
         parser.error("use positive duration, non-negative seed and --record with --scans")
     return execute(args)
 
