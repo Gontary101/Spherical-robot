@@ -711,8 +711,10 @@ class Play:
         """Allow the staged cooperative guide to pass an occupied corner."""
         if self.i != -1 or not getattr(self, "cooperative_guide", False):
             raise ValueError("guide passing requires a fresh cooperative guide")
-        self.stage.actors.guide_plan.passes = []
-        self.stage.log.append(dict(event="guide passing", t=0.))
+        plan = self.stage.actors.guide_plan
+        plan.survey(self.w, full_height=True)
+        plan.passes = []
+        self.stage.log.append(dict(event="guide passing", t=0., full_height=True))
 
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""

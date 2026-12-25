@@ -45,6 +45,12 @@ class Report(unittest.TestCase):
         report = campus_report.row(r, "hash", "follow_me", 0)
         self.assertIn("missing or incorrect official guide tracking", report["concerns"])
         r["score"]["follow"]["longest_wrong_s"] = 0.
+        r["info"]["options"] = [dict(event="guide passing")]
+        report = campus_report.row(r, "hash", "follow_me", 0)
+        self.assertIn("cooperative guide scenario", report["concerns"])
+        r["score"]["events"] = [dict(event="guide passing", passes=[])]
+        report = campus_report.row(r, "hash", "follow_me", 0, guide_pass=True)
+        self.assertFalse(report["concerns"])
         r["info"]["identity"]["wrong"] = 1
         report = campus_report.row(r, "hash", "follow_me", 0)
         self.assertIn("identity, coverage or speed permission", report["concerns"])

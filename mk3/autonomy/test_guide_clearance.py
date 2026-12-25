@@ -26,6 +26,30 @@ class GuideCase(unittest.TestCase):
         self.assertFalse(world.prior["occ"].any())
         self.assertFalse(np.shares_memory(world.prior["occ"], p.p["occ"]))
 
+    def test_projected_corner_and_height(self):
+        w = fixture()
+        w.prior["h"] = np.zeros_like(w.prior["occ"], float)
+        w.ground_names = {"ground"}
+        w.G += [dict(name="cap", type="box", pos=[1.95, 2.54, 1.44], size=[.454, .06, .03]),
+                dict(name="sky", type="box", pos=[3.5, 2.54, 2.5], size=[.1, .06, .03]),
+                dict(name="ground", type="box", pos=[6., 3., 0.], size=[1., 1., .5])]
+        p = GuidePlan(w, .24, full_height=True)
+        self.assertTrue(p.p["occ"][24, 24])  # only 4 mm of the corner in this cell
+        self.assertTrue(p.p["occ"][25, 24])
+        self.assertFalse(p.p["occ"][25, 35])
+        self.assertFalse(p.p["occ"][30, 60])
+        self.assertFalse(w.prior["occ"].any())
+        self.assertFalse(GuidePlan(w, .24).p["occ"][24, 24])
+
+    def test_diagonal_bounds(self):
+        w = fixture()
+        w.prior["h"] = np.zeros_like(w.prior["occ"], float)
+        w.ground_names = set()
+        w.G += [dict(name="rib", type="box", pos=[2., 2., 1.2], size=[1., .02, .03], yaw=math.pi/4)]
+        p = GuidePlan(w, .24, full_height=True)
+        self.assertTrue(p.p["occ"][26, 26])
+        self.assertFalse(p.p["occ"][13, 26])
+
     def test_guard(self):
         p = GuidePlan(fixture(), .24)
         self.assertTrue(p.allow(np.array([1., 1.]), np.array([1.02, 1.])))

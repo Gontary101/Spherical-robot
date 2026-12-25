@@ -15,12 +15,16 @@ sys.path.insert(0, str(BASE / "demo" / "film"))
 from filmspec import load_limits  # noqa: E402
 
 
-def row(result, manifest, mission, seed):
+def row(result, manifest, mission, seed, guide_pass=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
     n = 4 if guide else 20
     issues = list(result["concerns"])
+    running = [item["event"] for item in info.get("options", [])].count("guide passing")
+    ended = [item["event"] for item in score.get("events", [])].count("guide passing")
+    if running != int(guide_pass) or ended != running or (guide_pass and not guide):
+        issues.append("cooperative guide scenario")
     if (info["mission"] != mission or score["mission"] != mission or info["seed"] != seed
             or info.get("manifest_sha256") != manifest or score["physics"] != "full"
             or info["until"] != (230. if guide else 1700.)):
@@ -62,7 +66,7 @@ def row(result, manifest, mission, seed):
                 loads=error, over=result["forces"]["over"], concerns=sorted(set(issues)))
 
 
-def panel(folder, mission, seeds, manifest):
+def panel(folder, mission, seeds, manifest, guide_pass=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -70,7 +74,7 @@ def panel(folder, mission, seeds, manifest):
         path = folder / f"{mission}-{seed}" / "metrics.json"
         try:
             raw = path.read_bytes()
-            entry = row(json.loads(raw), manifest, mission, seed)
+            entry = row(json.loads(raw), manifest, mission, seed, guide_pass)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -79,7 +83,7 @@ def panel(folder, mission, seeds, manifest):
     if len(same) > 1:
         for entry in rows:
             entry["concerns"].append("different simulation models")
-    return dict(mission=mission, manifest_sha256=manifest, expected=len(seeds),
+    return dict(mission=mission, guide_pass=guide_pass, manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
 
 
@@ -89,8 +93,9 @@ def main():
     parser.add_argument("mission", choices=("daily_round", "follow_me"))
     parser.add_argument("--manifest-sha256", required=True, help="frozen SHA-256 of SHA256SUMS")
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
+    parser.add_argument("--guide-pass", action="store_true")
     opt = parser.parse_args()
-    result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256)
+    result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 
