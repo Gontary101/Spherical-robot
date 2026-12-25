@@ -155,6 +155,8 @@ def execute(args):
     proof = checked_table(args.table, args.sha256)
     args.output.mkdir(parents=True, exist_ok=False)
     trial = prepare(args.mission, args.seed)
+    if args.guide_pass:
+        trial.enable_guide_pass()
     sim = trial.sim
     if any(not 1 <= i <= len(trial.steps) for i in args.scan_step):
         raise ValueError("scan step outside this mission")
@@ -211,12 +213,15 @@ def main():
     parser.add_argument("--sha256", required=True, help="trusted SHA-256 of the CAD mass export")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
+    parser.add_argument("--guide-pass", action="store_true", help="cooperative guide detour at occupied route points")
     parser.add_argument("--keep", action="store_true", help="diagnostic checkpoints, not film continuations")
     parser.add_argument("--record", action="store_true", help="save full 60 Hz recording for further checks")
     parser.add_argument("--scans", action="store_true", help="include LiDAR and grid overlays in recording")
     parser.add_argument("--scan-step", type=int, action="append", default=[],
                         help="include scan overlays during this one-based mission step only, repeatable")
     args = parser.parse_args()
+    if args.guide_pass and args.mission != "follow_me":
+        parser.error("--guide-pass requires follow_me")
     if args.until is None:
         args.until = 230. if args.mission == "follow_me" else 1700.
     if not math.isfinite(args.until) or args.until <= 0 or args.seed < 0 or (args.scans or args.scan_step) and not args.record:

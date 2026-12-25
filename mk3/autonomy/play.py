@@ -102,6 +102,34 @@ class Actors:
         o["p"][:] = p
         o["wait"] = walker.pause
 
+    def _occupied_corner(self, a, o, dt, r):
+        """Guide only. A passing person may occupy an intermediate route point.
+
+        Keep yielding to people. If the point itself stays unwalkable, aim
+        toward the next one along a clear corridor. Never skip a destination.
+        """
+        i, way = o["i"], a["path"]
+        if i+1 == len(way) or r > 2*PERSON[0]:
+            o.pop("blocked_corner", None)
+            return False
+        for spec, other in zip(self.specs, self.dyn):
+            if (other is o or not other["here"] or spec["kind"] != "person"
+                    or math.dist(other["p"], way[i]) >= 2*PERSON[0]):
+                continue
+            who = (i, spec["name"])
+            last, wait = o.get("blocked_corner", (None, 0.))
+            wait = dt + (wait if last == who else 0.)
+            o["blocked_corner"] = (who, wait)
+            if wait >= 1. and self.guide_plan.corridor(o["p"], way[i+1]):
+                self.guide_plan.passes.append(dict(other=spec["name"], at=way[i].tolist(),
+                                                   after_s=round(wait, 3)))
+                o.pop("blocked_corner")
+                o["detour"] = i+1
+                return True
+            return False
+        o.pop("blocked_corner", None)
+        return False
+
     def _walk(self, a, o, dt, robot):
         o["v"][:] = 0
         if o["wait"] > 0:
@@ -115,6 +143,8 @@ class Actors:
         reached = r < .1
         if guided and reached and o["i"] + 1 < len(a["path"]):
             reached = self.guide_plan.segment(o["p"], a["path"][o["i"] + 1])
+        if guided and not reached and hasattr(self.guide_plan, "passes"):
+            reached = self._occupied_corner(a, o, dt, r)
         if reached:
             if o["i"] + 1 < len(a["path"]):
                 o["i"] += 1
@@ -155,6 +185,9 @@ class Actors:
                 return
         v = u * a["v"]
         if guided:
+            if o.get("detour") == o["i"]:
+                u = u / max(1., np.linalg.norm(u))
+                v = u * a["v"]
             if r < a["v"] * dt:
                 v = u * (r / dt)
             # A cooperative guide eases off when walking away. Limit pace by
@@ -674,6 +707,13 @@ class Play:
             event["cooperative"] = True
         self.stage.log.append(event)
 
+    def enable_guide_pass(self):
+        """Allow the staged cooperative guide to pass an occupied corner."""
+        if self.i != -1 or not getattr(self, "cooperative_guide", False):
+            raise ValueError("guide passing requires a fresh cooperative guide")
+        self.stage.actors.guide_plan.passes = []
+        self.stage.log.append(dict(event="guide passing", t=0.))
+
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""
         A = self.stage.actors
@@ -694,6 +734,8 @@ class Play:
         else:
             way = self.way(o["p"], goal)
         a["path"], o["i"] = [o["p"].copy(), *way], 1
+        o.pop("blocked_corner", None)
+        o.pop("detour", None)
         o.update(here=True, wait=2.0)
 
     def way(self, a, b):
@@ -968,6 +1010,8 @@ class Play:
         loads = sim.loads.result() if self.full else None           # passed: everything done, and no part has carried more than it can
         if hasattr(self.stage.actors, "guide_plan"):
             for event in self.stage.log:
+                if event["event"] == "guide passing":
+                    event["passes"] = self.stage.actors.guide_plan.passes
                 if event["event"] == "guide clearance":
                     event["holds"] = self.stage.actors.guide_plan.holds
                     if event.get("cooperative"):
