@@ -1,7 +1,7 @@
 {
-  "manifest": "fe78135ac5cc42d3188ca729ef2decbfc9fd3cfeef325f12438ba23434e102b6",
+  "manifest": "c048b2bf3786a68a7b654339c1d88705aebad65c148fe89cc6a9782e639ac958",
   "measurement_hashes": {
-    "getup.json": "51890fa1e1a9a764218556c5f4574f6e84175ce67cfcd1f063b55cfa0ef526eb",
+    "getup.json": "4eba71c9013b40e820233a2e32d3989a23495c0d0e8fc4f457ecba7af30d8ad0",
     "actual.npy": "69c5a9bc0c01d0621f58246b449c784b3beaf75876ca33cc07820a2d50295b84",
     "survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd",
     "recovery.npz": "82ae709773cc3231a20e1a0f31c2648eda3d6eae9817b26a801b55d2f7a42b65"
@@ -70,7 +70,7 @@
       52.709856850715745
     ],
     "fit": "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)",
-    "storyboard_controller": "c7"
+    "storyboard_controller": "getup"
   },
   "clearance": {
     "margin_m": {
@@ -87,12 +87,12 @@
     "max_drop_V": 0.013199257897191785,
     "peak_current_A": 0.203065506110609,
     "cpu_ms_p50_p95_map": [
-      123.1672945,
-      797.9710575499998
+      94.43211649999999,
+      592.5062010999991
     ],
     "cpu_ms_p50_p95_control": [
-      0.6335845,
-      4.781575949999998
+      0.5143519999999999,
+      3.1980718499999994
     ]
   },
   "recovery": {
@@ -102,12 +102,12 @@
     "max_drop_V": 2.7110248740384435,
     "peak_current_A": 41.70807498520682,
     "cpu_ms_p50_p95_map": [
-      110.307267,
-      274.63440929999996
+      80.297966,
+      168.48652759999973
     ],
     "cpu_ms_p50_p95_control": [
-      0.44637099999999996,
-      2.798898
+      0.424178,
+      1.108412
     ]
   },
   "preflight": {
