@@ -2,7 +2,7 @@
   "audit_sources": {
     "bench/getup/audit.py": "013216367f33880a510df663dd5f736e4c01d44cdc99a5d8826fc0afc4580772",
     "bench/getup/snapshot.py": "e2ece4dbf256cfd2dfd9b8f824cde2c268adbad43527691fefb6151599aa3522",
-    "demo/film/filmspec.py": "afc5246ddf6b106aae66df1408d172d762d780cfb485210caee55b0858cc6144",
+    "demo/film/filmspec.py": "59c1c845cf44aeb9cbaa970f163efa39ca27f7c3b88b0078c7b37ff248662d9d",
     "demo/film/steps.py": "1eb1d1d66b52daeee3d7dafdc4fe52c9aa20e8e4355bf068da7d2655ad2fc6b8",
     "demo/film/tools/guided.py": "e050a9e68d4045e8049aa1c6b2e520ec01ac21d7d122483e0dbbc66f35758fb6",
     "demo/film/unseen.py": "36f665cf1bf6ebcb2dcdbc1e385317e970f525f5549bd45468c06a8b17aa9a4c",
@@ -11,12 +11,12 @@
   "controller": "getup",
   "proof": {
     "proof/actual.npy": "69c5a9bc0c01d0621f58246b449c784b3beaf75876ca33cc07820a2d50295b84",
-    "proof/audit.json": "13b4a7f7a940090b510fd2c68327501073e8ecaf1d8026fdc52a9e199ebd1035",
-    "proof/evidence.json": "f2973cd7666f79998373c3a3772cb7b2ed6c6da4bf5aae7ff53d58a48e5b5023",
+    "proof/audit.json": "97543178ba5bb5c377a50281aa5c0a79cb109c8c6905e36ac34d7567443f224f",
+    "proof/evidence.json": "65f1c1f8852b6fe2436186ea396b719795bdba88d00b4d2be5bd4d96c1e63c17",
     "proof/recovery.npz": "82ae709773cc3231a20e1a0f31c2648eda3d6eae9817b26a801b55d2f7a42b65",
     "proof/survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd"
   },
-  "recording": "51890fa1e1a9a764218556c5f4574f6e84175ce67cfcd1f063b55cfa0ef526eb",
+  "recording": "4eba71c9013b40e820233a2e32d3989a23495c0d0e8fc4f457ecba7af30d8ad0",
   "snapshot": {
     "control/aloft.py": "ead98cab8e500b3078a5ae8e410f8537ca9f09f6034660bd406e8a4ed6dc6d67",
     "control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
@@ -33,7 +33,7 @@
     "control/ride.py": "2fd2d13af60c6fcfe6875eb5edd1ceeb78dad7ae70103d2968dd322dcbe8d973",
     "control/wbc.py": "f978c560d480cdd1961cf54ace845da5a5e3ff5203d146360e3666da5e58cfc1",
     "control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
-    "manifest.json": "fe78135ac5cc42d3188ca729ef2decbfc9fd3cfeef325f12438ba23434e102b6",
+    "manifest.json": "c048b2bf3786a68a7b654339c1d88705aebad65c148fe89cc6a9782e639ac958",
     "sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
     "sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
     "sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",

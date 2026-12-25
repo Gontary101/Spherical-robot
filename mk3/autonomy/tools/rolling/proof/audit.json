@@ -3,15 +3,15 @@
     "command_error": 0.0,
     "count": 26000,
     "cpu_ms_p50_p95_p99": [
-      0.115176,
-      0.2384000499999999,
-      1.400637439999974
+      0.129032,
+      0.22585254999999987,
+      0.414921209999999
     ],
     "sensor_age_ms": 6.000000006856965
   },
   "files": {
     "raw.npz": "235fdd16b0feeefff1410e0f937139a60cc932f7d5400e7d266e7d87af4e3cd9",
-    "rolling.json": "08393c1a72b5431c229d2152414f1cbc31f39db3b9b4eeac3997a3b6a0829401"
+    "rolling.json": "e04f3946edbe22ccd50a6d153f9009efdd51b787437ff236cbc095a95bd80b41"
   },
   "motion": {
     "arm_air_m": 0.32931609414778606,
