@@ -283,7 +283,10 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 13]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json")
+        # A changed mesh can alter the unobstructed extraction order even if
+        # all names and declared connections stay exactly the same.
+        key = hashlib.sha256(json.dumps([self.Q, key_for_extras(self.tri)]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]} | {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; return [tuple(x) for x in d["bad"]]
         bad = self.order(); self.soft |= {frozenset((q, h)) for q, (h, _) in self.riders.items()}; self.links -= self.soft; json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
@@ -859,6 +862,10 @@ def key(kind):
     return sha(*o)
 
 
+def key_for_extras(tri):
+    return [sorted(tri), key("layout"), FS.sha(__file__)]
+
+
 def ways(plan):
     """What the way of each piece follows from: its own entry, its host's, its units'."""
     def chain(n): x = plan["pieces"][n]; u = x["in"]; o = [json.dumps(x, sort_keys=True)] + (chain(x["on"]) if "on" in x else []); return o + [json.dumps(y, sort_keys=True) for y in up(u)]
@@ -894,6 +901,8 @@ def since(step):
 def prove(step, cores, part=0, parts=1):
     """The proof of the whole plan. Is there one of the same files with the same step already, only the pieces whose ways have changed since are held against all others again.
     parts > 1: only this part of the pairs, into a file of its own; total() puts them together. So it runs on as many processors as there are."""
+    if not (0 < step and cores >= 1 and 0 <= part < parts):
+        raise SystemExit("use a positive step and worker count and 0 <= part < parts")
     from multiprocessing import get_context
     global WORK
     import time
@@ -910,14 +919,30 @@ def prove(step, cores, part=0, parts=1):
     m = cores * parts; WORK = (B, plan, step, m, only); o, t0 = [], time.time(); mine = range(part, m, parts) if only is None or only else []
     with get_context("fork").Pool(cores) as pool:
         for x in pool.imap_unordered(job, mine, 1): o.append(x); print(f"  share {len(o)} of {len(mine)}, {time.time() - t0:.0f} s, {sum(len(y[0]) for y in o)} faults so far", flush=True)
-    r = dict(head, faults=[list(b) for x in o for b in x[0]] + list(under.values()), touches=[list(b) for x in o for b in x[3]], pairs=sum(x[1] for x in o), looks=sum(x[2] for x in o), low=min(low)[0] if low else 9.0)
+    r = dict(head, share=share_stamp(part, parts, only), faults=[list(b) for x in o for b in x[0]] + list(under.values()), touches=[list(b) for x in o for b in x[3]], pairs=sum(x[1] for x in o), looks=sum(x[2] for x in o), low=min(low)[0] if low else 9.0)
     if parts == 1: return total(step, [r])
     json.dump(r, open(os.path.join(FS.ROBOT, f"proof_{part}of{parts}.json"), "w")); print(f"part {part + 1} of {parts}: {len(r['faults'])} faults, {time.time() - t0:.0f} s"); return True
 
 
+def share_stamp(part, parts, only):
+    """Bind this work to the selected pairs as well as the trajectories.
+
+    A partial recheck and an exhaustive run can have the same head. They
+    may not be interchanged when joining the proofs on another machine.
+    """
+    return dict(part=part, parts=parts, only=None if only is None else sorted(only),
+                checker=FS.sha(__file__), plan=FS.sha(os.path.join(FS.ROBOT, OUT)))
+
+
+def check_shares(rows, only):
+    if not rows or any(row.get("share") != share_stamp(i, len(rows), only) for i, row in enumerate(rows)):
+        raise SystemExit("missing, duplicate, stale or incompatible shares of the assembly proof")
+
+
 def total(step, L):
     """Puts the parts of a proof together and writes it down. -> is it clean"""
-    _, head, _, kept, light = since(step)
+    _, head, only, kept, light = since(step)
+    check_shares(L, only)
     if any({k: x[k] for k in head} != head for x in L): raise SystemExit("the parts of the proof are of other files, or of another plan")
     bad, small = (sorted([b for x in L for b in x[k]] + old, key=lambda b: (b[0], b[1:])) for k, old in (("faults", kept), ("touches", light)))
     print(f"{len(bad)} faults in {sum(x['pairs'] for x in L)} pairs, {sum(x['looks'] for x in L)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * min(x['low'] for x in L):.2f} mm above the floor")

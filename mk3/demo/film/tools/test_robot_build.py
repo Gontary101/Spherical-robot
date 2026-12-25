@@ -239,5 +239,26 @@ class UnitFloor(unittest.TestCase):
             self.assertEqual(whole, result(24, only))
 
 
+class ProofAssembly(unittest.TestCase):
+    def test_partial_work_cannot_substitute_for_a_full_run(self):
+        rows = [dict(share=rb.share_stamp(i, 2, {"mast", "plate"})) for i in range(2)]
+        rb.check_shares(rows, {"plate", "mast"})
+        for scope in ({"plate"}, None, set()):
+            with self.assertRaises(SystemExit):
+                rb.check_shares(rows, scope)
+
+    def test_missing_and_duplicate_shares_fail(self):
+        rows = [dict(share=rb.share_stamp(i, 2, None)) for i in range(2)]
+        rb.check_shares(rows, None)
+        for incomplete in ([], rows[:1], rows[:1] * 2, [rows[0], {}]):
+            with self.assertRaises(SystemExit):
+                rb.check_shares(incomplete, None)
+
+    def test_invalid_partition_fails_before_building(self):
+        for args in ((.0015, 0), (.0015, 2, -1, 2), (.0015, 1, 2, 2), (0., 1)):
+            with self.assertRaises(SystemExit):
+                rb.prove(*args)
+
+
 if __name__ == "__main__":
     unittest.main()
