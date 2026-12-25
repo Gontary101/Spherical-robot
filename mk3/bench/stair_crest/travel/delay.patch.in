@@ -1,0 +1,55 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -225,6 +225,8 @@
+     # the 4 ms and 6 ms delays. Model a free joint, J=.14 kg m^2.
+     g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
+     for lag in (2,3):
++        if lag==3 and mem[111]>=2.:
++            continue
+         q=s[12]
+         w=s[14]
+         for j in range(3-lag,3):
+@@ -564,6 +566,10 @@
+         if mem[72]!=0.:
+             s=s.copy()
+             s[6]-=mem[72]
++        # Before the final crossing _crest clears its height and dwell
++        # (79, 80). Use them only during the first free retraction.
++        momentum=mem[79]
++        prior=mem[80]
+         last=tau[2]
+         previous=tau[3]
+         idx=mem[1]
+@@ -582,7 +588,7 @@
+                 mem[72]=clamp(mem[72]-gap/arm,-.02,.02)
+         _reach(s,mem,H,n,dt,tau)
+         _retreat_tip(s,mem,tau)
+-        if mem[3]==2. or mem[1]!=n or mem[0]!=1. or mem[12]>0.:
++        if mem[1]<2. or mem[1]==n and mem[0]==1. and (mem[3]==2. or mem[12]>0.):
+             mem[111]=0.
+         _post(s,mem,n,tau)
+         if mem[3]==0. and mem[1]==n and mem[0]==1. and mem[12]==0.:
+@@ -612,6 +618,23 @@
+         _nose(s,mem,tau,X,H,n)
+         if 1.0>0.:_share_pitch_brake(s,mem,n,X,H,tau)
+         _cushion(s,mem,n,X,H,M,tau)
++        if n>2 and mem[1]==2. and mem[0]==0. and mem[2]==0. and mem[30]==0.:
++            # During free retraction a step in motor torque gives a
++            # timing marker. Only the arm/link inertia follows pitch,
++            # while the .030 kg m^2 rotor adds relative inertia.
++            mem[79]=.14*s[14]-.11*s[7]
++            mem[80]=mem[112]
++            jump=abs(prior-mem[112])
++            if momentum!=0. and s[14]<-.1 and 2.4<s[12]<4. and jump>=10.:
++                g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
++                effort=(mem[79]-momentum)/dt+g+.15*s[14]-.8
++                # k-3 or k-4 drove the preceding sample. Two clear
++                # k-3 responses identify 4 ms. Contradictions or
++                # insufficient evidence retain both transport delays.
++                if abs(effort-prior)<.25*jump:
++                    mem[111]=-1.
++                elif mem[111]>=0. and abs(effort-mem[112])<.25*jump:
++                    mem[111]+=1.
+         _pending(s,mem,n,dt,last,tau)
+         if mem[0]==1 and mem[12]>0 and mem[14]<BACKA:         # the climber has just given this step up; low over the notch it settles back by its own rules
+             mem[32]=1.; mem[33:65]=0.; mem[33]=1.; mem[34]=mem[1]; mem[33+17]=1.; mem[33+29]=s[6]
