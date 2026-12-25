@@ -58,7 +58,7 @@ def parent(master, metrics):
     return concerns
 
 
-def extract(source, metrics_path, output, windows):
+def extract(source, metrics_path, output, windows, *, slim_except=None):
     output.mkdir(parents=True, exist_ok=False)
     metrics = json.loads(metrics_path.read_bytes())
     with (gzip.open if source.suffix == ".gz" else open)(source, "rb") as f:
@@ -69,12 +69,15 @@ def extract(source, metrics_path, output, windows):
     master["info"]["metrics_sha256"] = digest(metrics_path)
     master["info"]["parent_concerns"] = concerns
     report = dict(source_sha256=source_hash, concerns=concerns, clips={})
+    if callable(windows):
+        windows = windows(master, metrics, report)
     for name, start, end in windows:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", name) or name in report["clips"]:
             raise ValueError("give each window a distinct simple filename")
         start, end = float(start), float(end)
         label = master["info"].get("manifest_sha256") or "unverified source " + source_hash
-        clip = cutrec.cut(master, start, end, 0., label, source)
+        clip = cutrec.cut(master, start, end, 0., label, source,
+                          slim=slim_except is not None and name not in slim_except)
         if clip["forces"] != master["forces"] or bool(load_limits(clip)) != bool(load_limits(master)):
             raise ValueError("clipping changed the parent's load verdict")
         path = output / (name + ".json")
