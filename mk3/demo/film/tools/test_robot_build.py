@@ -68,6 +68,41 @@ def fixture():
 
 
 class UnitFloor(unittest.TestCase):
+    def test_group_releases_laterally_before_descending(self):
+        plan = dict(
+            units={"deck": {"in": "robot", "t": 11.737, "T": .96,
+                            "dir": [0., 0., -1.], "L": .1505,
+                            "at": [.0516, -.2912, .6095]}},
+            z0=.315,
+            pieces={n: {"in": u, "body": "base"} for n, u in (
+                ("deck", "deck"), ("imu", "deck"), ("plate", "robot"))},
+        )
+        old = rb.ways(plan)
+        first = [[0., 1., 0.], 19.1]
+        rb.release_unit(plan, "deck", first)
+        changed = {n for n, key in rb.ways(plan).items() if old[n] != key}
+        self.assertEqual(changed, {"imu", "deck"})
+        t = np.linspace(11.61, 11.737, 120)
+        p = rb.frame(plan, "deck", t)
+        np.testing.assert_allclose(p[:, 2], rb.LIFT)
+        np.testing.assert_allclose(p[:, 0], 0.)
+        self.assertTrue(np.all(np.diff(p[:, 1]) >= -1e-14))
+        np.testing.assert_allclose(p[[0, -1], 1], [0., .0191], atol=1e-14)
+        np.testing.assert_allclose(rb.pose(plan, "imu", t)[0], p)
+        self.assertLess(rb.frame(plan, "deck", np.array([11.8]))[0, 2], rb.LIFT)
+        final = rb.frame(plan, "deck", np.array([15.]))[0]
+        np.testing.assert_allclose(final, plan["units"]["deck"]["at"])
+        # A second search candidate rewrites the same virtual parent.
+        plan["units"]["deck"].update({"in": "robot", "t": 12.})
+        rb.release_unit(plan, "deck", first)
+        self.assertEqual(len(plan["units"]), 2)
+        np.testing.assert_allclose(rb.frame(plan, "deck", t)[:, 1], 0.)
+
+    def test_release_needs_a_stationary_parent(self):
+        plan = {"units": {"deck": {"in": "robot", "t": 1.15}}}
+        with self.assertRaisesRegex(ValueError, "at rest"):
+            rb.release_unit(plan, "deck", [[0., 1., 0.], 19.1])
+
     def test_limit_with_continuation(self):
         motion = {"stop": 1, "dir": [0.25405, 0.0, -0.96719], "L": 0.3317}
         L = rb.unit_stroke(motion, 0.225865)
