@@ -3,7 +3,7 @@
 # Execute in an extracted campus bundle with one output folder per host.
 set -eu
 if [ "$#" -lt 4 ]; then
-    echo 'Usage: bash mk3/autonomy/tools/campus_panel.sh MANIFEST_SHA256 FOLDER MISSION [--guide-pass] SEED [...]' >&2
+    echo 'Usage: bash mk3/autonomy/tools/campus_panel.sh MANIFEST_SHA256 FOLDER MISSION [SCENARIO OPTIONS] SEED [...]' >&2
     exit 2
 fi
 manifest=$1
@@ -15,11 +15,15 @@ case "$mission" in
     *) echo "Invalid mission" >&2; exit 2 ;;
 esac
 scenario=()
-if [ "$1" = "--guide-pass" ]; then
-    [ "$mission" = "follow_me" ] && [ "$#" -gt 1 ] || exit 2
-    scenario=("$1")
+while [[ "$1" = --* ]]; do
+    case "$mission $1" in
+        "follow_me --guide-pass"|"daily_round --slide-round"|"daily_round --yield-ball") ;;
+        *) echo "Invalid scenario option" >&2; exit 2 ;;
+    esac
+    [ "$#" -gt 1 ] || exit 2
+    scenario+=("$1")
     shift
-fi
+done
 test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "$manifest"
 sha256sum --quiet -c SHA256SUMS
 for seed in "$@"; do
