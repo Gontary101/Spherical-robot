@@ -25,10 +25,12 @@ def lines(parts, drawn):
     """The middle line of every cable: the CAD draws it with body.cable(), once for a pair; the partner is the same turned by half a turn about the vertical."""
     o = {}; box = lambda q: np.array([q.xmin, q.ymin, q.zmin, q.xmax, q.ymax, q.zmax])
     for p in parts:
-        for w, od, b in drawn if p.kind == "consumable" else ():
+        if p.kind != "consumable": continue
+        limits = box(p.shape.BoundingBox())
+        for w, od, b in drawn:
             for s in (1, -1):
                 c = b if s > 0 else np.array([-b[3], -b[4], b[2], -b[0], -b[1], b[5]])
-                if np.abs(box(p.shape.BoundingBox()) - c).max() < .02:
+                if np.abs(limits - c).max() < .02:
                     n = max(2, int(round(w.Length() / 2))) + 1; o[p.name] = [[[round(s * x.x / 1e3, 6), round(s * x.y / 1e3, 6), round(x.z / 1e3, 6)] for x in w.positions(np.linspace(0, 1, n).tolist())], od / 1e3]
     return o
 
@@ -40,6 +42,13 @@ def main(out):
         c = draw(pts, R, od); b = c.BoundingBox(); drawn.append((body.path(pts, R), od, np.array([b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax]))); return c
     body.cable = cable; B = build(MODULES); parts, joints, links = B; os.makedirs(out, exist_ok=True); C = lines(parts, drawn)
     mesh.build, mesh.OUT = lambda mods: B, out; mesh.main(MODULES)
+    write_parts(out, B, C)
+
+
+def write_parts(out, assembly, C):
+    """Use the same manifest format for a fresh assembly and the freeze cache."""
+    import body
+    parts, joints, links = assembly
     P = {}
     for p in parts:
         b = p.shape.BoundingBox(); c = p.shape.Center(); small = p.kind == "fastener"
