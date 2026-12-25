@@ -38,7 +38,7 @@ def parent(master, metrics):
         if info["controller"] != master["control"]:
             raise ValueError("recording controller changed")
     else:
-        if metrics["start"] != 0. or metrics["end"] != score["seconds"]:
+        if metrics["start"] != 0. or abs(metrics["end"] - score["seconds"]) > 1e-6:
             raise ValueError("resumed window or wrong clock")
         concerns.append("legacy recording without package manifest")
     if not score["passed"] or score["falls"] or score["touches"] or score["ways_mm"]:

@@ -36,6 +36,19 @@ class Report(unittest.TestCase):
             with self.assertRaises(ValueError):
                 campus_report.panel(folder, "daily_round", [0, 0], "hash")
 
+    def test_official_and_independent_identity(self):
+        r = synthetic()
+        r["score"].update(mission="follow_me", steps=r["score"]["steps"][:4], follow=dict(longest_wrong_s=.1))
+        r["info"].update(mission="follow_me", until=230.,
+                         identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
+                                       smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
+        report = campus_report.row(r, "hash", "follow_me", 0)
+        self.assertIn("missing or incorrect official guide tracking", report["concerns"])
+        r["score"]["follow"]["longest_wrong_s"] = 0.
+        r["info"]["identity"]["wrong"] = 1
+        report = campus_report.row(r, "hash", "follow_me", 0)
+        self.assertIn("identity, coverage or speed permission", report["concerns"])
+
     def test_force_and_coverage(self):
         result = synthetic()
         result["forces"]["over"]["blow"] = 2

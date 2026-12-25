@@ -49,9 +49,11 @@ def row(result, manifest, mission, seed):
         issues.append("deep contact")
     identity = info["identity"]
     if guide:
+        if not score["follow"] or score["follow"]["longest_wrong_s"] != 0.:
+            issues.append("missing or incorrect official guide tracking")
         if (identity["scans"] != round(seconds * 10) or not 0 < identity["fresh"] <= identity["scans"]
                 or identity["stale"] or identity["wrong"] or identity["ambiguous"]
-                or identity["smooth_scans"] or identity["arrival_age_s"] != [0.] * n):
+                or identity["smooth_scans"] or identity["exceptions"] or identity["arrival_age_s"] != [0.] * n):
             issues.append("identity, coverage or speed permission")
     return dict(seed=seed, mission=mission, cpu=info["cpu"], model=info["model"], geometry=info["geometry"],
                 mass_sha256=info["mass_sha256"], seconds=seconds, achieved=len(ok), expected=n,

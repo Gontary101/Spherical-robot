@@ -149,6 +149,9 @@ def execute(args):
     for key in ("GYRA_OLD_WALKERS", "GYRA_KERB_MM", "GYRA_NORULES"):
         if key in os.environ:
             raise ValueError(f"{key} would change the fixed protocol")
+    manifest = Path(__file__).resolve().parents[2] / "SHA256SUMS"
+    if manifest.is_file() and "GYRA_MK3_SNAPSHOT" in os.environ:
+        raise ValueError("the bundle must use its own controller and simulator")
     proof = checked_table(args.table, args.sha256)
     args.output.mkdir(parents=True, exist_ok=False)
     trial = prepare(args.mission, args.seed)
@@ -167,7 +170,6 @@ def execute(args):
                 who=actor_types(trial.stage.actors.specs), scan_steps=sorted(set(args.scan_step)),
                 skate_speed=trial.nav.local.skate_speed, recording=args.record, scans=args.scans,
                 options=copy.deepcopy(trial.stage.log))
-    manifest = Path(__file__).resolve().parents[2] / "SHA256SUMS"
     if manifest.is_file():
         info["manifest_sha256"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
     print(json.dumps(info), flush=True)

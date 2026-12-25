@@ -1,5 +1,6 @@
 """Film observers are local to a take. Checkpointing must leave physics live."""
 from pathlib import Path
+import sys
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -14,6 +15,22 @@ from record import Recorder
 
 
 class Checkpoint(unittest.TestCase):
+    def test_alternate_traffic_in_a_fresh_interpreter(self):
+        p = play.Play.__new__(play.Play)
+        p.sim = SimpleNamespace(r=SimpleNamespace(m=None, d=None), tick=None)
+        p.stage = play.Stage({}, [], True)
+        p.stage.enable_actor_clearance()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "take.state")
+            p.keep(path)
+            old = [p for p in sys.path if not p.startswith(play.Q.DEMO)]
+            with patch.object(sys, "path", old.copy()), patch.dict(sys.modules):
+                for name in ("world.actor_clearance", "world", "actor_clearance"):
+                    sys.modules.pop(name, None)
+                resumed = play.Play.load(path)
+                self.assertEqual(sys.path, old)
+                self.assertEqual(set(resumed.stage.actors.aisle_routes), {"person2", "person3"})
+
     def test_refined_contacts_after_resume(self):
         ball = dict(name="testball", solid=True, kind="ball", type="sphere", size=[.1],
                     pos=[.5, 0., .5], mass=.5, dyn=True, body="ball0",
