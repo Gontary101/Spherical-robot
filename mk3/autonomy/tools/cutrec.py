@@ -89,6 +89,23 @@ def cut(d, a, b, t0, code, source, slim=False):
     for key in ("touch", "scrapes"):
         clip[key] = {k: [local(max(first, start)), local(min(last, end)), depth]
                      for k, (first, last, depth) in d[key].items() if first < end and last >= start}
+    if "onsets" in d:
+        # A continuing contact is not a new impact at the cut. The start
+        # selects the event and the initial 40 ms of the parent determine
+        # its force and impulse even when the edit ends during that window.
+        clip["onsets"] = {}
+        for pair, events in d["onsets"].items():
+            rows = []
+            previous = -math.inf
+            for first, last, peak, impulse in events:
+                if (not all(map(math.isfinite, (first, last, peak, impulse)))
+                        or first <= previous or first > last or min(peak, impulse) < 0):
+                    raise ValueError(f"invalid contact onset for {pair}")
+                previous = last
+                if start <= first < end:
+                    rows.append([local(first), local(min(last, end)), peak, impulse])
+            if rows:
+                clip["onsets"][pair] = rows
     clip["press"] = {k: [local(t), *loads] for k, (t, *loads) in d["press"].items()}
     if "hit" in info:
         info["hit"] = local(info["hit"])
