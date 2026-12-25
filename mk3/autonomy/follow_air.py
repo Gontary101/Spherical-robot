@@ -1,4 +1,4 @@
-"""Passive kinematic audit, sampled after every simulator substep."""
+"""Passive kinematic audit, sampled after every nominal integration step."""
 from math import cos, sin, hypot, remainder, tau
 from planner import BALL, ARMS
 
@@ -46,5 +46,3 @@ class KinematicAir:
                     stat.update(chord_bound_m=bound, bound_person=name,
                                 bracket=[prev, t], chord_fraction=f, bound_offset=offset)
                 stat["per_person"][name] = min(stat["per_person"].get(name, 1.e6), bound)
-
-
