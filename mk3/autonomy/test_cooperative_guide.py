@@ -59,6 +59,26 @@ class CooperativeGuide(unittest.TestCase):
         self.assertGreater(self.act(2.4, 5., clear=True, corner=True)[0]["v"][0], 0.)
         self.assertGreater(self.act(2., 5., clear=False, corner=True)[0]["v"][0], 0.)
 
+    def test_blind_corner_stationary_robot(self):
+        actors = Actors([person("guide", [[2.11, 0.], [4., 0.]], .9, 0., False)])
+        p = actors.guide_plan = SimpleNamespace(
+            cooperative=True, corner_range=2.1, segment=lambda a, b: False,
+            allow=lambda a, b: True, pauses=0, pause_seconds=0., paced_seconds=0.,
+            wait_event=dict(restarts=0))
+        for _ in range(90):
+            actors.step(.02, np.zeros(2))
+        robot = np.array([-.11, 0.])
+        for _ in range(90):
+            actors.step(.02, robot)
+        self.assertEqual(p.pauses, 180)
+        self.assertEqual(actors.find("guide")["p"][0], 2.11)
+        for _ in range(100):
+            actors.step(.02, robot)
+        self.assertEqual(p.wait_event["restarts"], 1)
+        gap = np.linalg.norm(actors.find("guide")["p"]-robot)
+        self.assertGreater(gap, 2.6)
+        self.assertLessEqual(gap, 2.6 + .9*.02)
+
     def test_start_requires_clearance(self):
         p = Play.__new__(Play)
         p.i = 0
