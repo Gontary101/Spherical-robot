@@ -11,12 +11,12 @@
   "controller": "getup",
   "proof": {
     "proof/actual.npy": "4666e40d646c348b8ed943fb1368497e14ecf93565b54f43db272823d1b82983",
-    "proof/audit.json": "85873a84688c0fb776984eb70f7b57cb4de6cebaf432b800e14feddd557cce76",
-    "proof/evidence.json": "2d5b768b2a4f5959fdfab6aeaa16b700b477785b7e9397470d2bb8d75933e1cc",
+    "proof/audit.json": "258572cee47ce92cc2f93c0a573748bcd5b0636c0fe2001d8d4912a82a6a0d06",
+    "proof/evidence.json": "9e07e07f69fa1452c6ea4e92a6f6859a5a5e0254a84b305a32d2cb6785008bdf",
     "proof/recovery.npz": "653921157b63ce4fd47b6f7302fef7feb7d71c2bd50ae203b1a9c747e2bebab9",
     "proof/survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd"
   },
-  "recording": "74dc6c812b2980b4a2e92c8136cace0bb1e3e69baa78764f9d7b506767b1a8f9",
+  "recording": "2719cea2eebb218ce1ba602d91eb58769aa5b864902617bcd73c245522f66757",
   "snapshot": {
     "control/aloft.py": "ead98cab8e500b3078a5ae8e410f8537ca9f09f6034660bd406e8a4ed6dc6d67",
     "control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
@@ -33,7 +33,7 @@
     "control/ride.py": "2fd2d13af60c6fcfe6875eb5edd1ceeb78dad7ae70103d2968dd322dcbe8d973",
     "control/wbc.py": "f978c560d480cdd1961cf54ace845da5a5e3ff5203d146360e3666da5e58cfc1",
     "control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
-    "manifest.json": "283e2cce3dd792fc36dc1df816b0114977e063ed72f9a00685aa15516f01b27b",
+    "manifest.json": "3429b0e4c94853742dd8b83f2f50323c6299a1bc6dc93d7aa6d77fffdfa1bacf",
     "sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
     "sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
     "sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",

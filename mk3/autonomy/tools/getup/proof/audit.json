@@ -1,7 +1,7 @@
 {
-  "manifest": "283e2cce3dd792fc36dc1df816b0114977e063ed72f9a00685aa15516f01b27b",
+  "manifest": "3429b0e4c94853742dd8b83f2f50323c6299a1bc6dc93d7aa6d77fffdfa1bacf",
   "measurement_hashes": {
-    "getup.json": "74dc6c812b2980b4a2e92c8136cace0bb1e3e69baa78764f9d7b506767b1a8f9",
+    "getup.json": "2719cea2eebb218ce1ba602d91eb58769aa5b864902617bcd73c245522f66757",
     "actual.npy": "4666e40d646c348b8ed943fb1368497e14ecf93565b54f43db272823d1b82983",
     "survey.npz": "56e908ed215614d8b84ec47b4b3cae6cf61b53e544f92b6a6240e448082fb8fd",
     "recovery.npz": "653921157b63ce4fd47b6f7302fef7feb7d71c2bd50ae203b1a9c747e2bebab9"
@@ -87,12 +87,12 @@
     "max_drop_V": 0.013199257897191785,
     "peak_current_A": 0.203065506110609,
     "cpu_ms_p50_p95_map": [
-      93.8667485,
-      134.63329305
+      96.10900699999999,
+      360.93115394999927
     ],
     "cpu_ms_p50_p95_control": [
-      0.568793,
-      3.52215535
+      0.58007,
+      3.8227042499999992
     ]
   },
   "recovery": {
@@ -102,12 +102,12 @@
     "max_drop_V": 2.5558484729116273,
     "peak_current_A": 39.320745737101916,
     "cpu_ms_p50_p95_map": [
-      76.07906299999999,
-      308.92709379999957
+      78.06199199999999,
+      189.0097768
     ],
     "cpu_ms_p50_p95_control": [
-      0.369998,
-      1.05951
+      0.40934699999999996,
+      1.2891409999999999
     ]
   },
   "preflight": {

@@ -3,15 +3,15 @@
     "command_error": 0.0,
     "count": 26000,
     "cpu_ms_p50_p95_p99": [
-      0.109503,
-      0.29872350000000003,
-      0.8621548199999988
+      0.099237,
+      0.18475799999999995,
+      0.35124040999999995
     ],
     "sensor_age_ms": 6.000000006856965
   },
   "files": {
     "raw.npz": "235fdd16b0feeefff1410e0f937139a60cc932f7d5400e7d266e7d87af4e3cd9",
-    "rolling.json": "ac8d48841d2cda71a74f5efbee3f80da2ff8d38f5c1feefef6f260082f0f6803"
+    "rolling.json": "98ded68b0acef03086ab4d5247aeae15f45c19c5110a59459f5160aea404d075"
   },
   "motion": {
     "arm_air_m": 0.32931609414778606,
@@ -106,7 +106,7 @@
       "estimator.py": "1000fb307624",
       "free_roll.py": "91388f06801e",
       "rolling_driver.py": "c5028c6062f2",
-      "wbc.py": "ccaf3d38cbd0"
+      "wbc.py": "f85cc766a460"
     },
     "fit": "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)",
     "forces": {
