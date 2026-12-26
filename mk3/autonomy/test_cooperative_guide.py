@@ -8,7 +8,7 @@ from play import Actors, Play, person
 
 
 class CooperativeGuide(unittest.TestCase):
-    def act(self, start, end, cooperative=True, clear=True):
+    def act(self, start, end, cooperative=True, clear=True, corner=False):
         guide = person("guide", [[start, 0.0], [end, 0.0]], 0.9, 0.0, False)
         actors = Actors([guide])
         plan = actors.guide_plan = SimpleNamespace(
@@ -19,6 +19,12 @@ class CooperativeGuide(unittest.TestCase):
             pause_seconds=0.0,
             paced_seconds=0.0,
         )
+        if corner:
+            p = Play.__new__(Play)
+            p.i, p.cooperative_guide = -1, cooperative
+            p.stage = SimpleNamespace(actors=actors, log=[])
+            p.enable_guide_wait()
+            self.assertEqual(p.stage.log[0]["range_m"], 2.1)
         actors.step(0.02, np.zeros(2))
         return actors.find("guide"), plan
 
@@ -46,6 +52,12 @@ class CooperativeGuide(unittest.TestCase):
         self.assertAlmostEqual(o["v"][0], 0.0)
         self.assertEqual(p.pause_seconds, 0.02)
         self.assertEqual(p.pauses, 1)
+
+    def test_blind_corner(self):
+        self.assertGreater(self.act(2.4, 5., clear=False)[0]["v"][0], 0.)
+        self.assertEqual(self.act(2.4, 5., clear=False, corner=True)[0]["v"][0], 0.)
+        self.assertGreater(self.act(2.4, 5., clear=True, corner=True)[0]["v"][0], 0.)
+        self.assertGreater(self.act(2., 5., clear=False, corner=True)[0]["v"][0], 0.)
 
     def test_start_requires_clearance(self):
         p = Play.__new__(Play)

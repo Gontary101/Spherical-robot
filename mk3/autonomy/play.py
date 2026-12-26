@@ -219,6 +219,9 @@ class Actors:
             if b is not o and b["here"] and 0 < m < 0.7 and u @ e > 0:
                 u = u - 1.2 * e / m * (u @ e / m) + 0.4 * np.array([e[1], -e[0]]) / m
         u = self._past_ball(o, u, robot, a["v"])
+        if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
+            from lane_clearance import steer
+            u = steer(self, o, u, d / r, robot)
         if a["name"] not in self.phones:                    # nor, out of somebody's way, into the robot
             near = self._off(o["p"] + 0.05 * u, robot)
             if near < 0 and near < self._off(o["p"], robot):
@@ -243,7 +246,8 @@ class Actors:
                         return
             # A cooperating guide looks back at corners. Wait until the
             # robot comes closer before leaving a body-wide clear corridor.
-            if (getattr(self.guide_plan, "cooperative", False) and n > 2.6
+            if (getattr(self.guide_plan, "cooperative", False)
+                    and n > getattr(self.guide_plan, "corner_range", 2.6)
                     and not self.guide_plan.segment(robot, o["p"] + v * dt)):
                 self.guide_plan.pauses += 1
                 self.guide_plan.pause_seconds += dt
@@ -775,6 +779,28 @@ class Play:
         plan.survey(self.w, full_height=True)
         plan.passes = []
         self.stage.log.append(dict(event="guide passing", t=0., full_height=True))
+
+    def enable_lane_clearance(self):
+        """Check the three marked market walks against the staged furniture map."""
+        from guide_clearance import GuidePlan
+        actors = self.stage.actors
+        if self.i != -1 or hasattr(actors, "lane_plan"):
+            raise ValueError("lane clearance requires a fresh trial")
+        if hasattr(actors, "guide_plan") and hasattr(actors.guide_plan, "passes"):
+            actors.lane_plan = actors.guide_plan
+        else:
+            actors.lane_plan = GuidePlan(self.w, PERSON[0], full_height=True)
+        actors.lane_event = dict(event="lane clearance", t=0., steers=0, holds=0)
+        self.stage.log.append(actors.lane_event)
+
+    def enable_guide_wait(self):
+        """Ask the guide to wait at blind corners for the usual following band."""
+        from mission import KEEP
+        if self.i != -1 or not getattr(self, "cooperative_guide", False):
+            raise ValueError("guide waiting requires a fresh cooperative guide")
+        plan = self.stage.actors.guide_plan
+        plan.corner_range = KEEP + .35
+        self.stage.log.append(dict(event="guide corner wait", t=0., range_m=plan.corner_range))
 
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""

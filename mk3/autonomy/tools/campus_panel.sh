@@ -17,7 +17,8 @@ esac
 scenario=()
 while [[ "$1" = --* ]]; do
     case "$mission $1" in
-        "follow_me --guide-pass"|"daily_round --slide-round"|"daily_round --yield-ball") ;;
+        "follow_me --guide-pass"|"follow_me --guide-wait"|*" --lane-clearance") ;;
+        "daily_round --slide-round"|"daily_round --yield-ball") ;;
         *) echo "Invalid scenario option" >&2; exit 2 ;;
     esac
     [ "$#" -gt 1 ] || exit 2

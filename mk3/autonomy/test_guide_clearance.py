@@ -19,6 +19,26 @@ def fixture():
 
 
 class GuideCase(unittest.TestCase):
+    def test_market_stall_bypass(self):
+        w = fixture()
+        w.G = [dict(name="stall", type="box", pos=[5., 3., .7], size=[1., .50, .4]),
+               dict(name="stall2", type="box", pos=[8., 5.5, .7], size=[.7, .8, .4])]
+        lane = person("lane1", [(2., 4.1), (9., 4.1)], 1., 0., False)
+        other = person("walker", [(5., 4.1), (4., 4.)], start=20.)
+        actors = Actors([lane, other])
+        plan = actors.lane_plan = GuidePlan(w, PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        x = actors.find("lane1")["p"]
+        for _ in range(420):
+            before = x.copy()
+            actors.step(.02, np.array([3., 1.]))
+            self.assertTrue(plan.segment(before, x))
+            self.assertLessEqual(math.dist(before, x), .0200001)
+            self.assertGreaterEqual(math.dist(x, actors.find("walker")["p"]), .62)
+        self.assertLess(math.dist(x, lane["path"][-1]), .1)
+        self.assertGreater(actors.lane_event["steers"], 0)
+        self.assertFalse(w.prior["occ"].any())
+
     def test_isolated(self):
         world = fixture()
         p = GuidePlan(world, .24)
