@@ -36,6 +36,16 @@ class Battery(unittest.TestCase):
         self.assertGreater(load[0], 1100.)
         np.testing.assert_allclose(m.lug_support(2*f, 2*moment, B.PACK_PRE_MAX)[0], 2*load)
 
+    def test_measured_preload_required(self):
+        # Rounded reaction from a 7 mm component run. The old 2.9 kN
+        # retained condition must still fail with the original 1.15 factor.
+        f = np.array([[-156.42], [-369.45], [136.46]])
+        moment = np.array([[-2139.82], [298.53], [-1262.79]])
+        slip, _, _ = m.lug_support(f, moment, B.PACK_PRE_MAX)
+        self.assertGreater(1.15 * slip[0], 2900.)
+        self.assertLessEqual(1.15 * slip[0], B.PACK_PRE_MIN)
+        self.assertIn("calibration only", B.pack_clamp_note())
+
     def test_room_vector(self):
         v = np.arange(0., 185., 5.)
         for r in (160., 212., 230., 242.):

@@ -493,6 +493,9 @@ def battery(h=7.0):
     room = np.array([interp2(ROOM, q, o) for q, o in zip(r, off)]) - dy
     n, i = np.unravel_index(room.argmin(), room.shape)
     row("window", f"against the straps of the wheel's disc: moves out by {dy[n, i]:.2f} mm at r {r[n]:.0f}, {off[n, i]:.0f} deg from the point that hits, {lab(i)} (at most {dy.max():.2f}); mm that stay free", .5, room[n, i], "mm", 1.0)
+    print(f"   M4 direct clamp qualification required. Target {B.PACK_PRE_TARGET:.0f} N. "
+          f"Trial {B.PACK_M4['T']:.2f} N m would need a measured nut factor "
+          f"{B.PACK_M4['T']*1000/(4*B.PACK_PRE_TARGET):.3f} at target.")
     for q, x in [("post", x) for x in th] + [("lug", x) for x in lg]:
         F = S_.reaction(lambda a, b, c_: np.hypot(a - x[0], c_ - x[1]) < 7, W)
         a, p = np.hypot(F[0], F[2]), -F[1]
@@ -510,9 +513,9 @@ def battery(h=7.0):
             # carries preload and the flange reacts the entire tipping moment.
             bolt = B.PACK_M4
             pre = B.PACK_PRE_MAX
-            nominal = bolt["T"] * 1e3 / (.2 * 4)
+            nominal = B.PACK_PRE_TARGET
             if ((bolt["grade"], bolt["end"], bolt["washer"]) != ("10.9", "tap", True)
-                    or not 0 < B.PACK_PRE_MIN <= nominal <= pre):
+                    or not 0 < B.PACK_PRE_MIN <= nominal <= pre or bolt["T"] <= 0.):
                 raise ValueError("update the battery bolt check for this joint")
             moment = S_.moment(S_.el["floor"], lambda a, b, c_: np.hypot(a-x[0], c_-x[1]) < 7, (x[0], y0, x[1]), W)
             slip, opening, pressure = lug_support(F, moment, pre)

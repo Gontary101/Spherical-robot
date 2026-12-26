@@ -161,7 +161,7 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "Peel the sacrificial light line and carbon tape. Withdraw the socket, then release the feed bonds. Move the entire harness 12 mm towards the mid-plane before taking it out towards the front. "
             "Renew the mounting tape and feed. Inspect polarity, sliding force and insulation per LED_FLEX.md. Cable slack, adhesive separation and rework need a physical trial." for key in (LEFT_RIM, RIGHT_RIM)} | \
         {k: "Isolate both packs and disconnect the leads. The four lug screws per pack are M4 × 12 class 10.9 with 0.8 mm washers on metal. "
-            "Inspect the integral plate threads after removal. Inspect the floor, insulation and bonds. Qualify 2.7 N m by preload tests per BATTERY.md. Require 2.90 to 3.80 kN throughout service. Keep the two separate top screws at 0.8 N m."
+            "Inspect the integral plate threads after removal. Inspect the floor, insulation and bonds. Qualify 2.7 N m by preload tests per BATTERY.md. Require 3.45 to 4.10 kN throughout service. Keep the two separate top screws at 0.8 N m."
             for k in JOBS if "battery pack out" in k} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}

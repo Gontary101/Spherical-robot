@@ -701,8 +701,14 @@ def strips(first, y):
 
 BOND = "bonded: a ring of 2K adhesive 3 mm high on the wall of each pocket, none on the cell's end (vent)"      # carries the shear between the holders in a landing; the pack is replaced as a whole
 H_LUG, T_BOND = 4.2, .25
-PACK_PRE_MIN, PACK_PRE_MAX = 2900., 3800.    # N retained through life and maximum installed, qualification required
+PACK_PRE_MIN, PACK_PRE_MAX = 3450., 4100.    # N retained through life and maximum installed, qualification required
+PACK_PRE_TARGET = 3750.                  # N on a directly instrumented stack, torque alone is insufficient
 BOND_RHO = 1.10e-6                           # kg/mm³ including primer
+
+
+def pack_clamp_note():
+    return (f"measure {PACK_PRE_TARGET/1000:.2f} kN, "
+            f"{PACK_M4['T']:g} N m for calibration only per BATTERY.md")
 
 
 def pack_base():

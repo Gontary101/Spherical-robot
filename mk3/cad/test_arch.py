@@ -58,7 +58,9 @@ def check_assembly(parts, joints, links):
 class TestArch(unittest.TestCase):
     def test_pack_washer(self):
         self.assertTrue(B.PACK_M4["washer"])
-        pre = B.PACK_M4["T"] * 1e3 / (.2 * 4)
+        pre = B.PACK_PRE_TARGET
+        # The approximate dry nut factor cannot qualify a retained preload.
+        self.assertLess(B.PACK_M4["T"] * 1e3 / (.2 * 4), B.PACK_PRE_MIN)
         area = math.pi / 4 * (B.kernel.WASHER[4][1]**2 - B.kernel.CLEAR[4]**2)
         self.assertLessEqual(B.PACK_PRE_MIN, pre)
         self.assertLessEqual(pre, B.PACK_PRE_MAX)

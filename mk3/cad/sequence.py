@@ -335,6 +335,9 @@ def steps(W, order):
         k = {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[j.head][j.d][2]
         T = torque(W, j)
         t = "by hand, into a printed part" if T is None else f"{T:g} N m"
+        if j.name.startswith("pack_m4_"):
+            from body import pack_clamp_note
+            t = pack_clamp_note()
         if not out:
             out.append(dict(put="", parts=0, along=[], screws={}, label=""))
         w = f"M{j.d:g} x {W.P[j.name].spec['L']:g} {j.head} {j.grade}{' with washer' if j.washer else ''}, {k:g} mm key, {t}"
