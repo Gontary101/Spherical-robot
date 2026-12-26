@@ -401,3 +401,32 @@ The seed 0 development package `campus20.zip` uses source `8935820`, world `29ed
 * With `--guide-stride`, a proposed reversal with a velocity dot product below −0.1 m²/s² initiates a pause of at least 15 actor ticks (0.30 s). The guide retains the original speed, route, wall checks, and passing rules. Only otherwise admissible steps count toward the pause. The run log records the number of pauses and proposals withheld. This changes the movement of a simulated pedestrian and is a distinct scenario.
 
 A development restart at 140 s from SHA-256 `34733118d40f18aec5b5e58b6f97c2a648d5a440b4c1aaf18d95b65176c00e31` reproduced all 17 reversals in seven seconds. With the new scenario the guide had zero reversals through 149 s and the same peak speed of 0.90 m/s. A separate tracking-only restart at 175 s from SHA-256 `0055e3df144a61b3a7c9e915f2a2e5ebb30e561002cd80f68f572396df49b5ca` recorded no ambiguous, stale or incorrect identities through 186 s. Its last confirmed measurement was at 181.2 s, when two walkers again intervened. The robot entered search. No arrival may be inferred from these partial runs.
+
+### Westerly lip of the culvert
+
+A separate development experiment uses `--roller-edge` on daily_round. No existing package or recording has this option. The front inner roller hit the approaching side of the culvert in two slightly different restarts of the same seed. The ground rises by about 23 mm there, while the existing 40 and 80 mm rise estimates evaluated near the leading rollers reached only about 10 and 5 mm. An oblique lip is broadened in the height grid.
+
+The additional check uses the existing signed difference of two 80 mm averages and removes the median grade over 0.6 m. It looks for a local maximum on either roller's path. The estimate and the existing two-map agreement test must both exceed the active edge threshold. The 5 cm planner map must be present. The crest must lie between 30 mm behind the tip and 30 mm plus 0.14 s of travel ahead. A positive conventional rise, a tyre edge and a forward speed of at most 0.30 m/s are also required. This threshold governs detection. The vehicle can accelerate after lift. Existing lift requests, rear support, the contact reflex, fast travel and larger obstacles keep priority. The pilot sees terrain estimates only.
+
+Reproduce the geometry survey with `python mk3/autonomy/tools/campus_roller.py --out survey.json`. With `climb.py` SHA-256 `97e413bb67cace4f7871b2e6809f63390e2a199a5be228ea2e19de443ddfbf1e`, 4,464 paired profiles retained all original front and rear lift decisions that were positive. In 1,296 rising profiles with a second map the number of front lifts went from 565 to 858. All 293 additions were on rises of at least 15 mm. There were no changes in 2,160 cases with a blind second map or in 1,008 level or descending profiles, including transitions to gentler grades. Some original lift requests on downhill terrain remain. Both approaches miss part of the rising cases. These observations test the estimator, with simulated map blur and bounded sinusoidal noise of up to 1.5 mm.
+
+For load measurements, extract the development archive `campus7.zip`, SHA-256 `96a867d078a6b56e6b97df8895eb514c45b4732e0e21d97da9fe46508975bdac`. The two trusted 940 s checkpoints have SHA-256 `e20d7913ae849375cc0f45863224ee698850159130ea43468ead91b1db49e130` (local restart) and `7877c6954948549cf7c514f2c468165b8f59371b5dd63539280d849d5c8da42c` (B restart). Each process resets the force filters at 940 s and retains the original mission prefix. Only the candidate `Footing.look` method is substituted for the second member of each pair.
+
+```bash
+work=$(mktemp -d)
+cp mk3/autonomy/tools/descent/{compare.py,run.sh} "$work/"
+cp mk3/control/climb.py "$work/guard.py"
+(cd "$work" && sha256sum compare.py run.sh guard.py > SHA256SUMS)
+cd "$CAMPUS7_ROOT"
+bash "$work/run.sh" "$LOCAL_CHECKPOINT" "$work/local" 945 --roller-edge
+bash "$work/run.sh" "$B_CHECKPOINT" "$work/B" 947 --roller-edge
+```
+
+Local comparisons on the same host yielded the following measurements. The 100 Hz inner-roller demand is the absolute lateral force divided by 250 N plus the in-plane force magnitude divided by 570 N. The front lateral limit at 15 Hz is 80 N. Edge loads are checked separately at 600 N.
+
+| Checkpoint and filter samples | Inner demand before → after | Front lateral at 15 Hz (N) | Peak edge force at 100 Hz (N) | Extra lift decisions |
+| --- | ---: | ---: | ---: | ---: |
+| Local, 2,500 | 1.15285 → 0.57591 | 39.044 → 33.875 | 0 → 316.060 | 1 of 500 looks |
+| B, 3,500 | 1.65126 → 0.61124 | 89.475 → 35.719 | 215.094 → 239.807 | 15 of 700 looks |
+
+Each candidate restart produced a single continuous front lift and no excursions in the load counters. Edge loading increased in both windows. The local and B reference peaks occurred at 943.464 and 944.750 s, respectively. Their source checkpoints came from distinct trajectories after the 900 s restart. This experiment supplies no evidence of a complete successful tour or a validated film take.

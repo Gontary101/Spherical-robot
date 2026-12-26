@@ -123,6 +123,8 @@ class Footing:
         self.joints = int((np.diff(j) > 2).sum()) + (len(j) > 0)
         if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)
+        roller = getattr(self, "roller_guard", None)
+        extra_lift = False
         for k, (rows, (qk, fr)) in enumerate(((h[4:6], ("qF", True)), (h[6:8], ("qR", False)))):
             x, zb = W.tip_xz(s[qk], fr)
             cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
@@ -172,10 +174,29 @@ class Footing:
                 guard["veto_samples"] += 1
             if self.fast and fr:
                 self.up[k] = step > self.ROUGH
+            if fr and roller is not None:
+                roller["checks"] += 1
+                if (d > 0 and not self.fast and not self.up[0] and not any(self.felt)
+                        and 0. < s["v"] <= .30 and 0. < step <= self.TIP and self.edge > self.gate
+                        and self.dist is None and self.low is None and hasattr(height, "steps")):
+                    # The 40/80 mm differences can miss a lip smeared by
+                    # the map. A roller meets it before its neighbour on
+                    # oblique approaches. Compare the longer signed rise
+                    # of each roller to the planner map separately, at a
+                    # local crest in the same early-lift distance.
+                    pair = [4, 4, 5, 5]
+                    rise = RD.steps(h[pair])
+                    crest = (rise >= np.roll(rise, 1, 1)) & (rise > np.roll(rise, -1, 1))
+                    span = (self.XS > xt-.03) & (self.XS < xt+.03+self.EARLY*s["v"])
+                    match = RD.seen(h[pair], height, X[pair], Y[pair])
+                    extra_lift = bool(np.any(span & crest & (rise > self.gate) & (match > self.gate)))
             self.raw[k] = rows.max(0)
             here = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max())
             self.under[k], self.floor[k] = here - w[self.AXLE], here - z[self.AXLE]
             self.zt[k] = max(float(self.raw[k][near].max()), high if step == 1.0 else -9.0) + W.TR + 0.03
+        if extra_lift and not self.up[1]:
+            self.up[0] = True
+            roller["lift_samples"] += 1
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
 

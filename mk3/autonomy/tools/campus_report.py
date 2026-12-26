@@ -17,7 +17,7 @@ from filmspec import load_limits  # noqa: E402
 
 def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
         guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
-        guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False):
+        guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
@@ -61,16 +61,18 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
             if (event["t"] != 0. or type(pauses) is not int or type(held) is not int or pauses < 0
                     or not max(0, 15*pauses - 14) <= held <= 15*pauses or (prefix and held != 0)):
                 issues.append("guide stride")
-        support = [item for item in log if item["event"] == "reverse support"]
-        if len(support) != int(reverse_support):
-            issues.append("reverse support")
-        elif support:
-            event, = support
-            checks, veto = event["checks"], event["veto_samples"]
-            if (event["t"] != 0. or type(checks) is not int or type(veto) is not int
-                    or not 0 <= veto <= checks or (checks == 0) != prefix):
-                issues.append("reverse support")
-    if guide and (slide_round or yield_ball or wait_throw or reverse_support):
+        for name, enabled, key in (("reverse support", reverse_support, "veto_samples"),
+                                   ("roller edge", roller_edge, "lift_samples")):
+            support = [item for item in log if item["event"] == name]
+            if len(support) != int(enabled):
+                issues.append(name)
+            elif support:
+                event, = support
+                checks, changed = event["checks"], event[key]
+                if (event["t"] != 0. or type(checks) is not int or type(changed) is not int
+                        or not 0 <= changed <= checks or (checks == 0) != prefix):
+                    issues.append(name)
+    if guide and (slide_round or yield_ball or wait_throw or reverse_support or roller_edge):
         issues.append("round options used in a guide trial")
     if not guide:
         if wait_throw and (not yield_ball or sum(e["event"] == "ball_hits" for e in score.get("events", [])) != 1):
@@ -132,7 +134,7 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
 
 def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
           guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
-          guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False):
+          guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -142,7 +144,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
             raw = path.read_bytes()
             entry = row(json.loads(raw), manifest, mission, seed, guide_pass, slide_round, yield_ball,
                         lane_clearance, guide_wait, street_clearance, aisle_priority, guide_skate, wait_throw, reverse_support,
-                        guard_merge, turn_landing, shadow_search, hold_merge, guide_stride)
+                        guard_merge, turn_landing, shadow_search, hold_merge, guide_stride, roller_edge)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -152,7 +154,8 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
         for entry in rows:
             entry["concerns"].append("different simulation models")
     return dict(mission=mission, guide_pass=guide_pass, slide_round=slide_round, yield_ball=yield_ball, wait_throw=wait_throw,
-                reverse_support=reverse_support, guard_merge=guard_merge, turn_landing=turn_landing, shadow_search=shadow_search, hold_merge=hold_merge, guide_stride=guide_stride,
+                reverse_support=reverse_support, guard_merge=guard_merge, turn_landing=turn_landing, shadow_search=shadow_search, hold_merge=hold_merge,
+                guide_stride=guide_stride, roller_edge=roller_edge,
                 lane_clearance=lane_clearance, guide_wait=guide_wait, street_clearance=street_clearance, aisle_priority=aisle_priority, guide_skate=guide_skate,
                 manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
@@ -166,6 +169,7 @@ def main():
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--guide-pass", action="store_true")
     parser.add_argument("--slide-round", action="store_true")
+    parser.add_argument("--roller-edge", action="store_true")
     parser.add_argument("--reverse-support", action="store_true")
     parser.add_argument("--yield-ball", action="store_true")
     parser.add_argument("--wait-throw", action="store_true")
@@ -182,7 +186,7 @@ def main():
     opt = parser.parse_args()
     result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass,
                    opt.slide_round, opt.yield_ball, opt.lane_clearance, opt.guide_wait, opt.street_clearance, opt.aisle_priority, opt.guide_skate,
-                   opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride)
+                   opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride, opt.roller_edge)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 
