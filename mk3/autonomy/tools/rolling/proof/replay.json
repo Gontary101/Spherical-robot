@@ -10,18 +10,18 @@
   },
   "controller": "rolling",
   "proof": {
-    "proof/audit.json": "f0933fbb0e0a5e9ea5919f5190a2b52bfa3a4ab212d0896e0b7fe2884901a4ed",
-    "proof/checksums.json": "e63b67509086bc5350e0369d8f8e4e2bc796fd9763f1a4e8c13e55e84d4448e8",
+    "proof/audit.json": "4cd2b6b0309584caf3d42b9297cf246b65afd8eb6c2e33c48755884d78800063",
+    "proof/checksums.json": "a0e6cf139f2fb71457e0d11306edbcf9f03afdb25b8ada464ede5daf0de1ceac",
     "proof/raw.npz": "235fdd16b0feeefff1410e0f937139a60cc932f7d5400e7d266e7d87af4e3cd9"
   },
-  "recording": "e04f3946edbe22ccd50a6d153f9009efdd51b787437ff236cbc095a95bd80b41",
+  "recording": "ac8d48841d2cda71a74f5efbee3f80da2ff8d38f5c1feefef6f260082f0f6803",
   "snapshot": {
     "control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
     "control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
     "control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
     "control/free_roll.py": "61025ab14e7deb891faa140ffc4e877dd0aa5fa6ef6eef1c215509808264c340",
     "control/rolling_driver.py": "e812aabe0e058830c33d5d38d7915c748711a84b4b528969ef32ee4fe4f83315",
-    "control/wbc.py": "92d110d139904a87a7944b1d96d54d325fe076a942978513b6bd4559fbd3c523",
+    "control/wbc.py": "2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a",
     "sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
     "sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
     "sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
