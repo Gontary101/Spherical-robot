@@ -260,9 +260,7 @@ class Actors:
                         return
             # A cooperating guide looks back at corners. Wait until the
             # robot comes closer before leaving a body-wide clear corridor.
-            if (getattr(self.guide_plan, "cooperative", False)
-                    and n > getattr(self.guide_plan, "corner_range", 2.6)
-                    and not self.guide_plan.segment(robot, o["p"] + v * dt)):
+            if self._corner_hold(o, robot, n, v, dt):
                 self.guide_plan.pauses += 1
                 self.guide_plan.pause_seconds += dt
                 return
@@ -270,6 +268,31 @@ class Actors:
                 return
         o["v"] = v
         o["p"] += o["v"] * dt
+
+    def _corner_hold(self, o, robot, distance, velocity, dt):
+        """A waiting guide can take another step if the robot also stops."""
+        plan = self.guide_plan
+        if (not getattr(plan, "cooperative", False)
+                or distance <= getattr(plan, "corner_range", 2.6)
+                or plan.segment(robot, o["p"] + velocity * dt)):
+            o.pop("corner_stop", None)
+            return False
+        if distance > 2.6:
+            o.pop("corner_stop", None)
+            return True
+        # A person's estimate of the gap and the robot's local estimate can
+        # disagree by centimetres. Never force a long stand-off inside the
+        # original waiting range. Observe only the motion of the axle.
+        anchor, elapsed = o.get("corner_stop", (robot, 0.))
+        if math.dist(anchor, robot) > .10:
+            anchor, elapsed = robot, 0.
+        elapsed += dt
+        o["corner_stop"] = (anchor.copy(), elapsed)
+        if elapsed < 2.:
+            return True
+        if elapsed - dt < 2. and hasattr(plan, "wait_event"):
+            plan.wait_event["restarts"] += 1
+        return False
 
     def _off(self, p, robot):
         """How much farther from the robot than they want to be somebody at p is."""
@@ -814,7 +837,9 @@ class Play:
             raise ValueError("guide waiting requires a fresh cooperative guide")
         plan = self.stage.actors.guide_plan
         plan.corner_range = KEEP + .35
-        self.stage.log.append(dict(event="guide corner wait", t=0., range_m=plan.corner_range))
+        plan.wait_event = dict(event="guide corner wait", t=0., range_m=plan.corner_range,
+                               stop_radius_m=.10, wait_s=2., restarts=0)
+        self.stage.log.append(plan.wait_event)
 
     def enable_street_clearance(self):
         """Use the same furniture survey for walkers leaving the public footpath."""
