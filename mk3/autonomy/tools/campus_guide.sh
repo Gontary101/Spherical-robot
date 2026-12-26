@@ -1,13 +1,22 @@
 #!/bin/bash
 # Execute from a fresh extracted package directory with PYTHON and the source archive.
 set -eu
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo 'Usage: bash campus_guide.sh ARCHIVE [--default-corners]' >&2
+    exit 2
+fi
 py=${PYTHON:-python}
 archive=$(realpath "$1")
 test "$(sha256sum "$archive" | cut -d" " -f1)" = "74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7"
 test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "5bff139b8ee6018169b57f6d9868d87c7c85616c03e005e482a43441dc03601e"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
 export PYTHONPATH=$PWD/mk3/autonomy
-options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate)
+options=(--guide-pass --lane-clearance --street-clearance --aisle-priority --guide-skate)
+case "${2-}" in
+    "") options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate) ;;
+    --default-corners) ;;
+    *) echo "Invalid corner option" >&2; exit 2 ;;
+esac
 mkdir panel
 out=panel/follow_me-0
 run_check() {
