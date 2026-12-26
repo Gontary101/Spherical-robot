@@ -12,6 +12,7 @@ import shapely
 import body as B
 import iface as I
 import wiring
+from assemble import MODULES
 from base import *
 
 G = 9.81
@@ -280,7 +281,7 @@ def power():
 def heat(avg):
     """Stationary, 40 C outside, fan on. See the heat transfer assumptions."""
     import thermal as T
-    P, _, _ = built(("wheel","body","arm"))
+    P, _, _ = built(MODULES)
     plate = T.geometry(P["plate_L"].shape)
     for name,qm,need in (("normal",15.,1.15),("sustained",25.,1.)):
         m = T.bounds(plate, qm)
@@ -301,7 +302,7 @@ def heat(avg):
 def loads_on_top():
     """Centre of mass: empty, with the drawers loaded, with the rear bay full; the robot stands up by itself if it is at least 15 mm below the axle."""
     from assemble import build, masses
-    P, _, _ = build(["wheel", "arm", "body"], verbose=False)
+    P, _, _ = build(MODULES, verbose=False)
     _, b, t = masses(P)
     M, zc = t["mass"], t["com_mm"][2]
     zl, zd = 67.0, -140.0                                          # middle of the loads: rear bay (1.1 l) filled evenly, drawers
@@ -316,7 +317,7 @@ def loads_on_top():
 
 # ------------------------------------------------------------------------------------------------ finite elements
 def fea_cases():
-    P, J, _ = built(("wheel", "arm", "body"))
+    P, J, _ = built(MODULES)
     out = []
     pl = P["plate_L"].shape
     hub = tube(26.0, 58.0, (0, 45, 0), (0, 60, 0))                 # actuator and snout flange clamp the plate between them
