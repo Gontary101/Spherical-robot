@@ -85,3 +85,34 @@ class SoundTests(unittest.TestCase):
         with patch.object(st.fs, 'rec', return_value=dict(info={'raw_sha256': 'other'})):
             with self.assertRaisesRegex(ValueError, 'another take'):
                 mix.contacts(dict(id='stairs', rec='stairs', speed=1))
+
+    def test_slide_stops_before_led_on_last_sample_clock(self):
+        plan = st.fs.plan(Path(st.fs.HERE, "film.json"))
+        shots = st.planned(plan, set(), set())
+        pack = next(s for s in shots if s['id']=='r_pack')
+        before = sum(s['n'] for s in shots[:shots.index(pack)])
+        when = st.battery_seat(dict(pack, start=before))
+        self.assertEqual(st.samples(when), 899480)
+        self.assertLess(when, (before + .84*(pack['n']-1))/24)
+        with self.assertRaisesRegex(ValueError, 're-spot'):
+            st.battery_seat(dict(start=before,n=58,show={'way':{'k':[[0,.3],[.8,0],[1,.1]]}}))
+
+    def test_identical_landings_are_one_cue(self):
+        left = 'touch/wheelL / pavement_s'
+        right = 'touch/wheelR / pavement_s'
+        events = {key:dict(sample=553038, physics_s=.022) for key in (left,right)}
+        self.assertEqual(st.wheel_seat(events),left)
+        for bad in [{left:events[left]}, {left:events[left],right:dict(sample=553038, physics_s=.024)},
+                    {left:events[left],right:dict(sample=553039, physics_s=.022)}]:
+            with self.assertRaisesRegex(ValueError,'wheel touchdown'):
+                st.wheel_seat(bad)
+
+    def test_subsample_spot_survives_varispeed(self):
+        m = st.Mix.__new__(st.Mix)
+        m.bus = dict(foley=np.zeros((10000,2)))
+        m.x = {'pulse':np.zeros((3000,2))}
+        m.x['pulse'][1081] = 1.
+        m.events = []
+        m.clip('foley','pulse',0.,.05,4501/st.HZ,-3,anchor=1081/st.HZ,speed=.89)
+        self.assertEqual(np.argmax(m.bus['foley'][:,0]),4501)
+        self.assertEqual(m.events[0]['sample'],4501)
