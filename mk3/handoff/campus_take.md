@@ -422,7 +422,7 @@ bash "$work/run.sh" "$LOCAL_CHECKPOINT" "$work/local" 945 --roller-edge
 bash "$work/run.sh" "$B_CHECKPOINT" "$work/B" 947 --roller-edge
 ```
 
-Local comparisons on the same host yielded the following measurements. The 100 Hz inner-roller demand is the absolute lateral force divided by 250 N plus the in-plane force magnitude divided by 570 N. The front lateral limit at 15 Hz is 80 N. Edge loads are checked separately at 600 N.
+Local comparisons on the same host yielded the following measurements. The 100 Hz inner-roller demand is the absolute lateral force divided by 250 N plus the in-plane force magnitude divided by 570 N. The front lateral limit at 15 Hz is 80 N. The repeated and absolute edge limits are 600 and 820 N. A single excursion above a repeated threshold is reported separately from an absolute limit failure.
 
 | Checkpoint and filter samples | Inner demand before → after | Front lateral at 15 Hz (N) | Peak edge force at 100 Hz (N) | Extra lift decisions |
 | --- | ---: | ---: | ---: | ---: |
@@ -430,3 +430,5 @@ Local comparisons on the same host yielded the following measurements. The 100 H
 | B, 3,500 | 1.65126 → 0.61124 | 89.475 → 35.719 | 215.094 → 239.807 | 15 of 700 looks |
 
 Each candidate restart produced a single continuous front lift and no excursions in the load counters. Edge loading increased in both windows. The local and B reference peaks occurred at 943.464 and 944.750 s, respectively. Their source checkpoints came from distinct trajectories after the 900 s restart. This experiment supplies no evidence of a complete successful tour or a validated film take.
+
+On the original Intel Xeon host, the same B checkpoint reproduced the lateral failure at 89.49757 N. The candidate kept it to 35.663 N and reduced the 100 Hz inner demand from 1.65172 to 0.61318. The maximum measured normal contact between `tipFi` and `culvert` changed from 597.94 to 170.25 N, while edge loading increased from 215.04 to 267.93 N. Both AMD and Intel comparisons initiated lift at 944.732 s and ended it at 944.980 s. The result on each CPU is a separate pair. Differences between CPU traces remain.
