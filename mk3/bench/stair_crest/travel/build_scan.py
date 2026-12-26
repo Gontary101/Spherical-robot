@@ -1,4 +1,4 @@
-"""Build the crest30 instrumented replay without changing the original worker."""
+"""Build an instrumented replay without changing the original worker."""
 
 import argparse
 import hashlib
@@ -43,14 +43,14 @@ def instrument(source):
     return source
 
 
-def build(dest):
+def build(dest, revision=build_travel.DEFAULT):
     if (
         hashlib.sha256((HERE / "support_scan.py.in").read_bytes()).hexdigest()
         != SCAN_SHA
     ):
         raise ValueError("unexpected measurement program")
     worker = instrument((HERE / "worker.py").read_text())
-    folder = build_travel.build(dest, revision=30)
+    folder = build_travel.build(dest, revision=revision)
     (folder / "support_worker.py").write_text(worker)
     shutil.copyfile(HERE / "support_scan.py.in", folder / "support_scan.py")
     return folder
@@ -59,4 +59,11 @@ def build(dest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    print(build(parser.parse_args().directory))
+    parser.add_argument(
+        "--revision",
+        type=int,
+        choices=build_travel.STAGES,
+        default=build_travel.DEFAULT,
+    )
+    args = parser.parse_args()
+    print(build(args.directory, args.revision))

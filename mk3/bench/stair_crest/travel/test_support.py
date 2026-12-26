@@ -26,6 +26,14 @@ class SupportCheck(unittest.TestCase):
             self.assertEqual(hashlib.sha256(worker).hexdigest(), build_scan.WORKER_SHA)
             with self.assertRaises(ValueError):
                 build_scan.instrument(worker.decode())
+            for revision in build_scan.build_travel.STAGES:
+                with self.subTest(revision=revision):
+                    other = build_scan.build(Path(tmp) / str(revision), revision)
+                    build_scan.build_travel.verify(other, revision)
+                    for name in ("support_worker.py", "support_scan.py"):
+                        self.assertEqual(
+                            (other / name).read_bytes(), (d / name).read_bytes()
+                        )
 
     def test_support(self):
         n = 48

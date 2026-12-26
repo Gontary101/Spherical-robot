@@ -26,6 +26,12 @@ python support_worker.py >study.log 2>&1
 python "$D/scan_report.py" "$BASELINE" results.out.gz support.out.gz >scan.json
 ```
 
+For a different pilot, select the same revision when building the
+baseline and its replay, for example `build_scan.py /tmp/scan31 --revision 31`.
+The original and instrumented workers keep their respective digests
+across pilot changes. Comparing against another revision's baseline
+instead measures both the change of controller and any numerical drift.
+
 The report accepts gzip or plain JSONL. It checks every baseline and
 repeated score against the pinned cohort and judge. The additional
 rows must match the repeated run one to one. The repeated log supplies
