@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 import pickle
 
+import cloudpickle
 import numpy as np
 import pytest
 
@@ -39,10 +40,14 @@ def test_occupied_footprint_and_restart():
     walker["p"][:] = [14.50, 26.99]
     assert again.way_blocked(None, sim, None, 1.1)
     assert again.actors.find("barrier")["here"]
-    again.blocked(sim, None, 41.1)
+    # Play.keep also stores the active event's nested removal callback.
+    deployed = cloudpickle.loads(cloudpickle.dumps(again))
+    assert deployed.way_blocked.stage is deployed
+    deployed.blocked(sim, None, 41.1)
+    assert deployed.actors.find("barrier")["here"]
+    deployed.blocked(sim, None, 41.2)
+    assert not deployed.actors.find("barrier")["here"]
     assert again.actors.find("barrier")["here"]
-    again.blocked(sim, None, 41.2)
-    assert not again.actors.find("barrier")["here"]
     with pytest.raises(ValueError):
         BarrierGuard(again)
 
