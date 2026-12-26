@@ -106,6 +106,16 @@ class Report(unittest.TestCase):
         report = campus_report.row(r, "hash", "follow_me", 0)
         self.assertIn("identity, coverage or speed permission", report["concerns"])
 
+    def test_contact_between_official_samples(self):
+        r = synthetic()
+        r["score"].update(refined_touches=[dict(thing="ball0_0")], contact_window_s=[0., .2],
+                          score=dict(touches=0, refined_touches=1))
+        issues = campus_report.row(r, "hash", "daily_round", 0)["concerns"]
+        self.assertIn("contact, actor overlap or fall", issues)
+        self.assertNotIn("accepted contact history", issues)
+        r["score"]["score"]["refined_touches"] = 0
+        self.assertIn("accepted contact history", campus_report.row(r, "hash", "daily_round", 0)["concerns"])
+
     def test_force_and_coverage(self):
         result = synthetic()
         result["forces"]["over"]["blow"] = 2

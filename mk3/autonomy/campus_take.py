@@ -131,7 +131,7 @@ def concerns(score, air, identity):
     reasons = []
     if not score["passed"] or score["recorded_load_error"] is not None:
         reasons.append("mission or loads")
-    if score["touches"]:
+    if score["touches"] or score.get("refined_touches"):
         reasons.append("contact")
     if score["ways_mm"]:
         reasons.append("actor overlap")
@@ -206,6 +206,8 @@ def execute(args):
                 finished=score["finished"], events=score["events"])
     out = meter.out
     play.check_recorded_loads(score, out)
+    import contact_log
+    contact_log.attach(score, sim, meter)
     warnings = concerns(score, air.summary, trial.identity)
     if args.wait_throw and sum(e["event"] == "ball_hits" for e in score["events"]) != 1:
         warnings.append("missing or repeated throw")
