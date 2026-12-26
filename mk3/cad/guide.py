@@ -369,7 +369,8 @@ def main(mods):
         "(EPP) and fill the gaps with it: that saves the cargo, the calculation does not count on it.",
         "<b>Shut drawers:</b> the knob stands across and has snapped in. The two bolts have to be in both side plates: pull at the drawer once.",
         "<b>Battery packs are replaced as a whole.</b> The cells are bonded into both holders and carry each other in a hard landing; no single cell can be changed. The bond is a ring of 2K adhesive, 3 mm high, on the wall of each pocket: "
-        "none on the end of a cell, its vent has to stay free. A pack with a dent in a can, a loose cell or a crack in its housing goes out of use.",
+        "none on the end of a cell, its vent has to stay free. Reject any dented can, loose cell, bond damage or cracked housing. "
+        "The four M4 × 12 lug screws bear on metal. Qualify the 2.7 N m setting and verify 2.90 to 3.80 kN throughout service per BATTERY.md before use.",
         "<b>Taking out the drives:</b> deck first, then ring and drives as one piece.",
         "<b>Before an arm's actuator is built in: bench test of its output bearing with 80 N m,</b> the hardest tilting moment that was calculated. The maker states no load for it. Clamp the housing, a steel tube 40 x 40 x 3 across the output, "
         "200 N parallel to the axis at 400 mm, one way and then the other: at 200 mm from the axis the two readings may differ by 4.4 mm at most, and by 1.4 mm with 10 N. Afterwards the output turns by hand without roughness. In full: mk3/cad/README.md.",

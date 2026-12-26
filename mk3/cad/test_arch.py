@@ -41,9 +41,18 @@ def check_assembly(parts, joints, links):
         for i in range(4):
             j = by_name[f"pack_m4_{side}{i}"]
             assert (j.end, j.info["tapped_in"], j.info["through_tapped"]) == ("tap", name, True)
-            assert (j.info["L"], j.info["grip"], j.info["engagement"]) == (16, 8.2, 7.)
+            assert (j.info["L"], j.info["grip"], j.info["engagement"]) == (12, 4.2, 7.)
             assert j.washer and j.name + "_pem" not in pieces
-            assert (j.grade, j.T) == ("10.9", 1.1)
+            assert (j.grade, j.T) == ("10.9", 2.7)
+            assert j.members == [f"pack_floor_{side}", name]
+            assert pieces[j.members[0]].rho == "al7075"
+            # Verify the full annular load path in the actual drilled stack.
+            x, _, z = j.seat
+            for n, u, v in ((j.members[0], B.YO, B.YO + B.H_LUG), (name, B.YO - .1, B.YO)):
+                span = B.tube(B.kernel.CLEAR[4]/2, B.kernel.WASHER[4][1]/2, (x, sign*u, z), (x, sign*v, z))
+                assert abs(span.cut(pieces[n].shape).Volume()) < 1.e-5, (n, j.name)
+            for n in ("pack_frame", "pack_bond", "pack_insulation"):
+                assert B._pack(side)(f"{n}_{side}")
 
 
 class TestArch(unittest.TestCase):
@@ -51,7 +60,10 @@ class TestArch(unittest.TestCase):
         self.assertTrue(B.PACK_M4["washer"])
         pre = B.PACK_M4["T"] * 1e3 / (.2 * 4)
         area = math.pi / 4 * (B.kernel.WASHER[4][1]**2 - B.kernel.CLEAR[4]**2)
-        self.assertLessEqual(pre / area, B.P_PRINT)
+        self.assertLessEqual(B.PACK_PRE_MIN, pre)
+        self.assertLessEqual(pre, B.PACK_PRE_MAX)
+        self.assertLessEqual(1.5 * B.PACK_PRE_MAX / area, P.D.C.SY["plate7075"])
+        self.assertAlmostEqual(B.PACK_M4["L"] - B.H_LUG, B.YO - B.YP + B.PACK_LAND)
 
     def test_section(self):
         q = B._arch()

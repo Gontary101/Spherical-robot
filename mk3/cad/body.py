@@ -577,8 +577,8 @@ CELL = dict(d=21.25, h=70.6, m=0.070)
 RC = (174.3, 196.3, 218.3)             # three concentric rows; a radial triple is one parallel group, the 13 groups follow each other along the arc
 PITCH = math.degrees(2 * math.asin(22.4 / 2 / RC[0]))
 TH = [-90.0 + (k - 6) * PITCH for k in range(13)]
-T_G10 = 1.0
-Y_CELL = 67.5                          # inner end of the cells; stack: G10 floor 65-66, silicone, nickel-copper strip, holder, cells, holder, strip, cover
+T_POST, T_FLOOR, PACK_ANGLE = 1.0, .60, 48.9
+Y_CELL = 67.5                          # inner end of the cells; stack: insulated 7075 floor, silicone, nickel-copper strip, holder, cells, holder, strip, cover
 LUG = ((172.0, 8.0, 7.5), (220.0, 8.0, 7.5))                          # end lugs: radius, distance from the end, corner radius
 Z_BMS = (-150.0, -136.0)
 
@@ -588,7 +588,9 @@ SPEC.update({
     "bms": dict(pn="Daly smart BMS NMC 13S 60 A (CAN, RS485, UART)", supplier="Daly", price=48.0, verified=True, url="https://manuals.plus/asin/B0CXM5Y78Y",
                 source="manual: 123 x 65 x 14 mm, 0.17-0.21 kg, 60 A; charge current 30 or 60 A depending on the listing, 30 assumed"),
     "pack_fuse": dict(pn="Littelfuse 4998060.M-M6 (MIDI 70 V, 60 A)", supplier="Littelfuse / Mouser", price=6.0, verified=False, source="data sheet for the ratings; length and hole distance from the 32 V MIDI family"),
-    "pack_floor": dict(material="G10 / FR4 sheet 1 mm", process="waterjet", finish="none", price=11.0),
+    "pack_floor": dict(material="7075-T651, certified yield 430 MPa minimum", process="CNC mill one piece, support thin web during finishing, 0.60 web between 4.2 end flanges", finish="anodise and prime to bonding procedure", price=86.0),
+    "pack_insulation": dict(material="dielectric polyimide film with adhesive, installed thickness 0.10", process="die cut, roll onto floor", finish="inspect and test per BATTERY.md", price=6.0),
+    "pack_bond": dict(pn="Flexible structural resin, 2K with primer", supplier="to qualify per BATTERY.md", verified=False, price=4.0, source="joint specification, no supplier test results"),
     "pack_frame": dict(material="PA12 FR (PA 2210 FR, UL94 V-0)", process="SLS print, 1.6 mm wall", finish="dyed black", price=66.0),
     "pack_window": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0 (Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0,
                         source="maker: Tuffak FI is V-0 at 1.52 mm; Exolon FR only from 2 mm, too thick here"),
@@ -604,7 +606,7 @@ SPEC.update({
 
 def pack_outline(o, lugs=False):
     """Prism y 0 ... 1 of the pack, o inside its outer surface."""
-    a = 48.9 - math.degrees(o / 196.0)
+    a = PACK_ANGLE - math.degrees(o / 196.0)
     s = sector(160.3 + o, 231.6 - o, -90 - a, -90 + a, 0, 1, 48)
     zf = -133.6 - o
     x = math.sqrt((160.3 + o) ** 2 - zf ** 2) + 2
@@ -616,11 +618,11 @@ def pack_outline(o, lugs=False):
 
 
 def lug(sg, r, d):
-    return pxz(r, -90 + sg * (48.9 + math.degrees(d / r)))
+    return pxz(r, -90 + sg * (PACK_ANGLE + math.degrees(d / r)))
 
 
 PACK_LAND = 2.0  # extra depth on the inside, within the former M4 press nut envelope
-PACK_M4 = dict(end="tap", grade="10.9", T=1.1, washer=True, L=15.2)  # 16 mm incl. 0.8 mm washer
+PACK_M4 = dict(end="tap", grade="10.9", T=2.7, washer=True, L=11.2)  # M4 x 12 with 0.8 washer. Calibrate for preload per BATTERY.md
 
 
 def with_pack_lands(plate):
@@ -697,23 +699,34 @@ def strips(first, y):
     return compound([q for s in f for q in s.Solids()])
 
 
-def foot_round(y, r=2.0):
-    """Radius in the corner between the housing's wall (r 231.6) and its foot."""
-    t = cq.Solid.makeTorus(231.6 + r, r, Vector(0, y + r, 0), Vector(0, 1, 0))
-    return [sector(231.0, 231.6 + r, *sorted((-90 + sg * 33, -90 + sg * 48.5)), y - .1, y + r, 10).cut(t) for sg in (1, -1)]
-
-
 BOND = "bonded: a ring of 2K adhesive 3 mm high on the wall of each pocket, none on the cell's end (vent)"      # carries the shear between the holders in a landing; the pack is replaced as a whole
-H_LUG = 8.2                            # pack lugs and floor, with the washer an M4 x 16 ends flush with the land
+H_LUG, T_BOND = 4.2, .25
+PACK_PRE_MIN, PACK_PRE_MAX = 2900., 3800.    # N retained through life and maximum installed, qualification required
+BOND_RHO = 1.10e-6                           # kg/mm³ including primer
+
+
+def pack_base():
+    """One-piece metal tray. The resin bed turns up the two radial end faces, clear of the washer seats."""
+    y, f, h = YO + T_FLOOR, pack_outline, YO + H_LUG
+    stock = prism(f(0, True), YO, h)
+    pocket = prism(f(-T_BOND), y, h + 1)
+    floor = stock.cut(pocket).clean().cut(*[cyl(6.05, (x, YO - 1, z), (x, YO + 3, z)) for x, z in map(thru, (1, -1))])
+    bed = prism(f(0), y, y + T_BOND).cut(prism(f(1.6), y - 1, y + 1))
+    ends = prism(f(0, True), y, h).intersect(prism(f(-T_BOND), YO, h + 1)).cut(prism(f(0), YO, h + 1))
+    return solid(floor), solid(bed.fuse(ends).clean())
 
 
 def packs(k):
     y0, yt, tw = YO, 141.3, 1.5                                     # top: 1.1 mm and more under the straps of the wheel's disc in the hardest tilted drop (calc_room.py)
     ol = lambda o, l=False: pack_outline(o, l)
-    foot = lambda a, b: [sector(231.0, 235.0, *sorted((-90 + sg * 33, -90 + sg * 48.5)), a, b, 10) for sg in (1, -1)]
-    k.both("pack_floor", solid(prism(ol(0, True), y0, y0 + T_G10).fuse(*foot(y0, y0 + T_G10)).clean().cut(*[cyl(6.05, (x, y0 - 1, z), (x, y0 + 3, z)) for x, z in map(thru, (1, -1))])), "LR", render="nylon_light", rho="gfrp")
-    c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 2.7), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - tw, yt + 1))
-    c = c.fuse(*foot(y0 + T_G10, y0 + 6), *foot_round(y0 + 6))      # foot where the housing crosses the lower edge of the plate
+    floor, bed = pack_base()
+    k.both("pack_floor", floor, "LR", render="alu", rho="al7075")
+    insulation = prism(ol(1.9), y0 + T_FLOOR, y0 + T_FLOOR + .10)
+    insulation = solid(insulation.cut(*[cyl(6.2, (x, y0 - 1, z), (x, y0 + 2, z)) for x, z in map(thru, (1, -1))]))
+    k.both("pack_insulation", insulation, "LR", render="orange", mass=insulation.Volume()*1.42e-6, kind="consumable")
+    k.link2("pack_insulation_{s}", "pack_floor_{s}", "fully bonded per BATTERY.md", "LR")
+    k.both("pack_bond", bed, "LR", render="nylon_light", mass=BOND_RHO * bed.Volume(), kind="consumable")
+    c = prism(ol(0), y0 + T_FLOOR + T_BOND, yt).cut(prism(ol(1.6), y0 + T_FLOOR, yt - 2.7), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - tw, yt + 1))
     P = [thru(1), thru(-1)]                                         # posts between the cells: the lugs alone let the middle of the pack swing out in a hard landing (calc_modules.py)
     c = c.cut(*[cyl(7.2, (x, yt - 4, z), (x, yt + 1, z)) for x, z in P])
     n = pxz(4.0, LEAD_OUT[1] + 90)                                  # grommets of the leads in the end wall
@@ -732,18 +745,19 @@ def packs(k):
     k.both("pack_fuse", box(62.6, 74.4, 75, 116, -144, -136.2), "LR", render="polycarb", mass=0.012, kind="cots")
     for a, b, how in (("holder_in", "cells", BOND), ("holder_out", "cells", BOND), ("strips_in", "cell_ends", "spot welded"), ("strips_out", "cell_ends", "spot welded"),
                       ("holder_in", "pack_frame", "gap filled with 2K polyurethane"), ("holder_out", "pack_frame", "gap filled with 2K polyurethane"), ("bms", "pack_frame", "bonded with thermal silicone"), ("pack_fuse", "pack_frame", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
-                      ("cells", "pack_floor", "gap filled with neutral silicone"), ("strips_in", "pack_floor", "gap filled with neutral silicone")):
+                      ("cells", "pack_insulation", "gap filled with neutral silicone"), ("strips_in", "pack_insulation", "gap filled with neutral silicone")):
         k.link2(a + "_{s}", b + "_{s}", how, "LR")
-    k.link2("pack_frame_{s}", "pack_floor_{s}", "bonded with 2K polyurethane, all around", "LR")
+    for n in ("pack_frame", "pack_floor"):
+        k.link2("pack_bond_{s}", n + "_{s}", "primed and bonded per BATTERY.md", "LR")
     for i, (sg, j) in enumerate([(sg, j) for sg in (1, -1) for j in (0, 1)]):
         x, z = lug(sg, *LUG[j][:2])
-        k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", tool_len=130, step="B6 packs", **PACK_M4)
+        k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_floor_{s}", "plate_{s}"], tags="LR", tool_len=130, step="B6 packs", **PACK_M4)
     a, b = yt - 5.3, yt - 2.2                                       # shoulder of the liner under the screw's cone; its flange lies on the outer holder
     for i, (x, z) in enumerate(P):
         q = lambda r, u, v, r0=None: cyl(r, (x, u, z), (x, v, z)) if r0 is None else tube(r0, r, (x, u, z), (x, v, z))
-        k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(6.0, y0, y0 + T_G10), q(3.0, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
-        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
-        k.both(f"pack_ring{i}", q(6.0, y0 + T_G10, y0 + T_G10 + .4, 4.6), "LR", key="pack_ring", render="nylon_light", rho="peek")
+        k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(6.0, y0, y0 + T_POST), q(3.0, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
+        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_POST, b).fuse(q(7.0, b, yt)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
+        k.both(f"pack_ring{i}", q(6.0, y0 + T_POST, y0 + T_POST + .4, 4.6), "LR", key="pack_ring", render="nylon_light", rho="peek")
         k.link2(f"pack_ring{i}_{{s}}", f"pack_post{i}_{{s}}", "lies loose on its foot, comes out with the pack", "LR")
         k.both(f"post_insert{i}", post_insert((1, -1)[i]), "LR", key="post_insert", render="steel", rho="steel")
         k.link2(f"post_insert{i}_{{s}}", "plate_{s}", "pressed in from inside with retaining compound", "LR")
@@ -2210,7 +2224,7 @@ def build():
 
 
 def _pack(s):
-    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse", "pack_liner0", "pack_liner1", "pack_ring0", "pack_ring1")]
+    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_bond", "pack_insulation", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse", "pack_liner0", "pack_liner1", "pack_ring0", "pack_ring1")]
     return lambda n: n in own
 
 
