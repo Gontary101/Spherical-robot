@@ -101,6 +101,23 @@ class TravelBench(unittest.TestCase):
     def test_optional_window(self):
         self._run_checks(33, ("_reserve.py", "_braking.py", "_windowed.py"))
 
+    def test_optional_reach(self):
+        self._run_checks(
+            34, ("_reserve.py", "_braking.py", "_windowed.py", "_headroom.py")
+        )
+
+    def test_optional_distance(self):
+        self._run_checks(
+            35,
+            (
+                "_reserve.py",
+                "_braking.py",
+                "_windowed.py",
+                "_headroom.py",
+                "_braked.py",
+            ),
+        )
+
     def test_meter_and_controller(self):
         dest = self._run_checks(travel.DEFAULT)
         for name in ("cl.py", "worker.py", "meter.py", "jobs.json", "roll.py"):

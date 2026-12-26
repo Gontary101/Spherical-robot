@@ -6,6 +6,14 @@ the state machine still expects it. A positive motor torque that would have
 maintained the roller force then accelerates the free arm. Reducing the
 force throughout this phase can starve the next crest of pitch momentum.
 
+## Optional revisions 34 and 35
+
+The [last-riser reach test](REACH.md) allows a limited drive reserve
+when the searching front cannot reach the landing. The subsequent
+distance test accounts for the command delay and the estimated
+braking distance during nominal descent. Both builders accept
+`--revision 34` and `--revision 35`. The default remains 30.
+
 ## Optional revision 33
 
 The [normal approach guard](DESCENT.md) restricts the additional

@@ -1,0 +1,22 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -639,9 +639,18 @@
+     # The nominal crossing clears on an estimated angle. Near the
+     # last crown, include horizontal map uncertainty in the potential
+     # still to climb. Keep the ordinary crossing and retreat tests.
+-    if mem[1]!=n or mem[0]!=1. or mem[12]>0. or mem[3]!=0. or mem[67]<=0.: return
++    if mem[1]!=n or mem[0]!=1. or mem[12]>0. or mem[3]!=0.:return
+     a=mem[14]
+     if not 0.<a<.25:return
++    if mem[67]<=0.:
++        # A searching roller need not have latched its retraction
++        # before pitch puts the landing beyond its reach. Compare
++        # the lowest centre at the -90 degree joint limit with the
++        # measured centre height at the start of dual support.
++        phi=s[6]
++        if mem[2]!=1. or mem[79]==0. or not 0.<phi<1.32:return
++        lowest=s[2]+PX*math.sin(phi)-L*math.cos(phi)
++        if lowest-mem[79]<=.035+.046*abs(math.sin(s[8])):return
+     # Include the 3% odometry scale on a notch and one 6 mm rise
+     # uncertainty as a horizontal reserve, about 14 mm total.
+     angle=a+(.03*.25+SR)/RE
