@@ -195,6 +195,10 @@ def execute(args):
         trial.enable_throw_wait()
     if args.lane_clearance:
         trial.enable_lane_clearance()
+    if args.lane_pass:
+        event = dict(event="lane passing", t=0., proposals=0)
+        trial.stage.actors.lane_pass = event
+        trial.stage.log.append(event)
     if args.street_clearance:
         trial.enable_street_clearance()
     if args.aisle_priority:
@@ -260,6 +264,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
     parser.add_argument("--guard-merge", action="store_true", help="reject a centroid shared by two close tracks")
+    parser.add_argument("--lane-pass", action="store_true", help="lane walkers steer toward passing clearance before turning sharply")
     parser.add_argument("--guide-stride", action="store_true", help="pause a walking guide before reversing a moving stride")
     parser.add_argument("--hold-merge", action="store_true", help="keep vetoing a shared return while the same pair coasts")
     parser.add_argument("--shadow-search", action="store_true", help="seek a standing pedestrian behind a nearer walker")
@@ -287,6 +292,8 @@ def main():
         parser.error("--wait-throw requires --yield-ball")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
+    if args.lane_pass and (not args.lane_clearance or args.mission != "follow_me"):
+        parser.error("--lane-pass requires follow_me and --lane-clearance")
     if args.hold_merge and not args.guard_merge:
         parser.error("--hold-merge requires --guard-merge")
     if (args.guide_stride or args.guide_pass or args.guide_wait or args.guide_skate or args.guard_merge or args.turn_landing or args.shadow_search) and args.mission != "follow_me":
