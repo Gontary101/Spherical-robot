@@ -124,6 +124,20 @@ class DailyChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "overlap"):
             dc.mission(score, report)
 
+    def test_pedestrian_minimum_belongs_to_the_measured_walkers(self):
+        air = dict(samples=501, endpoint_m=.2, chord_bound_m=.18, per_person={"front": .18, "rear": .3},
+                   bound_person="front")
+        info = dict(actors=["front", "truck", "rear"], who=["person", "car", "person"], substep_air=air)
+        score = dict(seconds=1.)
+        geo = dict(nearest={"front": {}, "rear": {}})
+        dc.clearance(info, score, geo)
+        for changes in (dict(bound_person="rear"), dict(endpoint_m=0), dict(samples=500),
+                        dict(per_person={"front": .18}), dict(per_person={"front": .18, "rear": -.1})):
+            with self.subTest(changes), self.assertRaisesRegex(ValueError, "pedestrian"):
+                dc.clearance(dict(info, substep_air=dict(air, **changes)), score, geo)
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            dc.clearance(info, score, dict(nearest={"front": {}, "truck": {}}))
+
     def test_actor_overlap_and_accidental_hit_block_before_ball(self):
         score = dict(mission="daily_round", physics="full", camera="final", finished=True, passed=True,
                      steps=[dict(ok=True)], falls=0, loads={"beyond": []}, recorded_load_error=None,
