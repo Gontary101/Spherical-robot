@@ -64,6 +64,22 @@ class PlanTests(unittest.TestCase):
         with patch.object(FS, "_released", return_value=good):
             self.assertIsNone(P.controller("c6"))
 
+    def test_controller_checks_the_guided_inventory(self):
+        from tools import guided
+        snapshot = dict(table={}, masses={})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(FS, "RELEASED", tmp), \
+                patch.object(FS, "_released", return_value=snapshot):
+            root = Path(tmp, "rolling")
+            for name in guided.files("rolling"):
+                p = root / name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.touch()
+            self.assertFalse((root / "control/lowlevel.py").exists())
+            self.assertIsNone(P.controller("rolling"))
+            (root / "control/rolling_driver.py").unlink()
+            (root / "control/lowlevel.py").touch()
+            self.assertIn("missing controller", P.controller("rolling"))
+
 
 class InventoryTests(unittest.TestCase):
     def setUp(self):

@@ -58,7 +58,14 @@ def duration(shots, fps, omit=()):
 def controller(name):
     """Check the released model independently, even before a recording exists."""
     home = Path(FS.RELEASED, name)
-    if not all((home / f).is_file() for f in ("control/lowlevel.py", "sim/model.py", "spec.py")):
+    if name in ("rolling", "getup"):
+        # Match the inventory required by the guided replay itself. The free
+        # rolling controller enters through rolling_driver.py.
+        from tools import guided
+        required = guided.files(name)
+    else:
+        required = ("control/lowlevel.py", "sim/model.py", "spec.py")
+    if not all((home / f).is_file() for f in required):
         return f"missing controller or simulation for {name}"
     files = sorted(p for folder in ("control", "sim", ".") for p in (home / folder).glob("*.py"))
     snapshot = FS._released(str(home), tuple(FS._stamp(str(p)) for p in files))
