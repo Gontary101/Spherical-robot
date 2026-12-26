@@ -9,6 +9,7 @@ py=${PYTHON:-python}
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
 export PYTHONPATH="$PWD/mk3/autonomy:$PWD/mk3/demo/film"
 case "$1" in
+    daily39B|daily39C) manifest=2fd737c15762c9732133efe78a3cdaeda4076a24024424ed534102e3a3fcdcbb ;;
     daily38B|daily38C) manifest=2a883f899bcc67f294b2322d283b3e0b0083fa89d08eda0d9ffdab37a0084bdd ;;
     daily34B|daily34C|daily35C|daily36B) manifest=2007254fa52b96ab2c63b6088efa412309d44e7d7dcda9397f709138f08160aa ;;
     *) echo "not a development case: $1" >&2; exit 2 ;;
@@ -20,6 +21,13 @@ mkdir "$6" "$6/proof"
 p="$6/proof"
 cp "$3" "$p/manifest.json"
 cp "$5/impact.json" "$p/impact.json"
+case "$1" in
+    daily39B|daily39C)
+        test -s "$4/impact.json"
+        test ! "$4/impact.json" -ef "$5/impact.json"
+        cp "$4/impact.json" "$p/original_impact.json"
+        ;;
+esac
 check=("$py" "$tools/campus_replay.py" --case "$1" --reference "$p/manifest.json" --impact "$p/impact.json")
 status=0
 "${check[@]}" "$4" --out "$p/original.json" || status=$?

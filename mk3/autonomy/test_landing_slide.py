@@ -72,3 +72,64 @@ class LandingSlide(unittest.TestCase):
         job.enable_split_guard()
         self.assertTrue(job.nav.guard_split_clusters)
         self.assertFalse(Autonomy().guard_split_clusters)
+
+    def test_turn_landing_scale(self):
+        for fall in (.22, .45, .90):
+            self.assertEqual(wbc.turn_approach(fall, .22, 0.), fall)
+            previous = fall
+            for speed in (.08, .15, .20, .30, .40, 1.):
+                out = wbc.turn_approach(fall, .22, speed)
+                self.assertEqual(out, wbc.turn_approach(fall, .22, -speed))
+                self.assertTrue(.5*fall <= out < fall)
+                self.assertLessEqual(out, previous)
+                previous = out
+            self.assertEqual(out, .5*fall)
+
+    def test_turn_landing_scope(self):
+        import model
+        state = model.Robot(model.build_xml()).state()
+        state.update(w=-.36, vy=.0137, v=.0915, qF=3.358, qR=3.4)
+        ref = wbc.Ref(v=.06, a=-1., w=-.427)
+        ref.hover = .016
+
+        def step(enable, brake=False, supported=False):
+            controller = wbc.WBC()
+            controller.p.turn_landing = enable
+            controller.brake = brake
+            controller.touch[0] = supported
+            with patch.object(controller, "friction"):
+                return tuple(controller.step(state, ref, .002))
+
+        with patch.object(wbc, "turn_approach", wraps=wbc.turn_approach) as select:
+            ref_tau, tau = step(False), step(True)
+            select.assert_called_once()
+            self.assertEqual(tau[:2], ref_tau[:2])
+            self.assertEqual(tau[3], ref_tau[3])
+            self.assertNotEqual(tau[2], ref_tau[2])
+            self.assertEqual(step(True, True), step(False, True))
+            self.assertEqual(step(True, supported=True), step(False, supported=True))
+            state["v"] = .35
+            self.assertEqual(step(True), step(False))
+            state["v"] = .10
+            ref.hover = None
+            self.assertEqual(step(True), step(False))
+            select.assert_called_once()
+
+    def test_new_switches_independent(self):
+        job = Play.__new__(Play)
+        job.full, job.stage = True, SimpleNamespace(log=[])
+        job.sim = SimpleNamespace(t=2., ll=SimpleNamespace(wbc=wbc.WBC()))
+        job.nav = Autonomy()
+        job.nav.tracker = SimpleNamespace()
+        job.enable_merge_guard()
+        job.enable_turn_landing()
+        job.enable_merge_guard()
+        job.enable_turn_landing()
+        self.assertEqual(len(job.stage.log), 2)
+        self.assertTrue(job.nav.tracker.guard_merged_clusters)
+        self.assertTrue(job.nav.guard_merged_clusters)
+        self.assertFalse(Autonomy().guard_merged_clusters)
+        self.assertFalse(job.nav.guard_split_clusters)
+        self.assertTrue(job.sim.ll.wbc.p.turn_landing)
+        self.assertFalse(wbc.Params().turn_landing)
+        self.assertIsNone(job.sim.ll.wbc.p.landing_slide)

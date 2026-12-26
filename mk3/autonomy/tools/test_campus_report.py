@@ -42,9 +42,28 @@ class Report(unittest.TestCase):
                           steps=r["score"]["steps"][:4])
         valid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertFalse(valid["concerns"])
+        log.extend([dict(event="merge guard enabled", t=0.), dict(event="turn landing", t=0.)])
+        opts = dict(guide_skate=True, guard_merge=True, turn_landing=True)
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
+        self.assertEqual(invalid["concerns"], ["merge guard enabled", "turn landing"])
+        del log[1:]
         r["info"]["skate_speed"] = None
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertEqual(invalid["concerns"], ["guide skate proposal bound"])
+
+    def test_reverse_support_evidence(self):
+        r = synthetic()
+        log = dict(event="reverse support", t=0., checks=0, veto_samples=0)
+        r["info"]["options"] = [log]
+        r["score"]["events"] = [dict(log, checks=600, veto_samples=25)]
+        def concerns():
+            return campus_report.row(r, "hash", "daily_round", 0, reverse_support=True)["concerns"]
+        self.assertFalse(concerns())
+        self.assertIn("reverse support", campus_report.row(r, "hash", "daily_round", 0)["concerns"])
+        for invalid in [dict(t=.01), dict(checks=0), dict(checks=24), dict(veto_samples=-1)]:
+            r["score"]["events"] = [dict(dict(log, checks=600, veto_samples=25), **invalid)]
+            self.assertIn("reverse support", concerns())
 
     def test_round_scenario_options(self):
         r = synthetic()
