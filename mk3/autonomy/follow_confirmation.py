@@ -165,6 +165,13 @@ class ConfirmedFollow(VisibleFollow):
 
     def _match(self, q, people, measured):
         same = super()._match(q, people, measured)
+        if same and measured and self.t - q["t"] > self.LOST + 1.e-9:
+            # A stationary obstacle track can remain in avoidance for many
+            # seconds. A passer-by can then inherit its ID, or a new ID at
+            # the same spot. Neither proves continuity after losing sight.
+            if same[0][0] == q["id"] or np.linalg.norm(q["v"]) < .25:
+                q.pop("unchecked", None)
+                return []
         if same and measured and not confirmed(q, same[0], self.t):
             return []
         if (
