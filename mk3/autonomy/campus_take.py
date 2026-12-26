@@ -17,6 +17,7 @@ import mujoco
 import numpy as np
 import scipy
 
+import contact_log
 import play
 import model
 from follow_air import KinematicAir
@@ -197,6 +198,7 @@ def execute(args):
     air()
     with trial._without_recorder():
         meter = record.Recorder(sim.r, trial.w.G, hz=60 if args.record else 1, info=info)
+        contact_log.observe_legacy(sim, meter)
         sim.tick = observe(trial, meter, air, args.scans, args.scan_step)
         score = trial.run(until=args.until, keep=str(args.output / "states") if args.keep else None,
                           every=20. if args.mission == "follow_me" else 100.)
@@ -206,7 +208,6 @@ def execute(args):
                 finished=score["finished"], events=score["events"])
     out = meter.out
     play.check_recorded_loads(score, out)
-    import contact_log
     contact_log.attach(score, sim, meter)
     warnings = concerns(score, air.summary, trial.identity)
     if args.wait_throw and sum(e["event"] == "ball_hits" for e in score["events"]) != 1:

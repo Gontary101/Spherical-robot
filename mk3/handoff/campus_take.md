@@ -281,6 +281,7 @@ The flight diagnostic also reads the recorded `fine.ball0` pose samples every 2 
 
 `Sim.advance` asks the original mission contact evaluator every five 2 ms steps. A brief touch entirely between consecutive checks can go uncounted. Retain the official `score.touches` and `score.score.touches` exactly as recorded. For new recordings, `contact_log.attach` additionally groups the recorder's accepted contact onsets by obstacle or actor using the simulator's own classes, including free bodies. It starts another encounter after more than one second out of contact with the same thing. It retains each part-specific interval, peak normal force and normal impulse over the first 40 ms. The count is `score.score.refined_touches`, the observed encounters are `score.refined_touches` and the covered interval is `score.contact_window_s`. Restarts cover only the restarted portion. A contact at either cadence triggers the strict screen. No controller, integration or sensing code uses this audit. Reports predating this addition keep their old fields and need a separate inspection of the original onsets.
 
+For a full simulation without a movie, `Play.run` attaches a passive observer to the simulator's accepted contact steps. The same observer supplies missing onsets when using the older recorder. It collects forces before a possible rollback and commits only samples retained by the simulator. The recorder keeps its existing columns and the original 100 Hz score. A caller that owns the callbacks remains responsible for its own audit.
 
 ### Vector impulse check
 

@@ -1161,6 +1161,18 @@ class Play:
                 raise ValueError("this checkpoint cannot sample refined contacts, restart the full mission")
             with self._without_recorder():
                 return self._run(until, rec, keep, every)
+        # A caller such as campus_take can own the callbacks and audit its
+        # own full recording. Only instrument unobserved physics here.
+        sim = self.sim
+        if (self.full and sim.tick is None and hasattr(sim.r, "refined_samples")
+                and getattr(sim.r, "sample_contacts", False) is None):
+            import contact_log
+            with self._without_recorder():
+                log = contact_log.PulseLog(sim)
+                sim.r.sample_contacts, sim.tick = log.capture, log.tick
+                result = self._run(until, rec, keep, every)
+                contact_log.attach(result, sim, log)
+                return result
         return self._run(until, rec, keep, every)
 
     def _run(self, until, rec, keep, every):
@@ -1170,6 +1182,8 @@ class Play:
             sys_path_record()
             import record
             R = record.Recorder(sim.r, self.w.G, info=dict(mission=self.m["id"]))
+            import contact_log
+            contact_log.observe_legacy(sim, R)
             sim.tick = lambda: R.tick(mast=sim.mast, say=self.text, people=[(*o["p"], float(self.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]), float(np.hypot(*o["v"]))) if o["here"] else (0, 0, AWAY, 0, 0)
                                                              for o in self.stage.actors.dyn], s=sim.s, **(self._seen() if sim.r.d.time + 1e-9 >= R.next else {}))
         if self.loop is None:
