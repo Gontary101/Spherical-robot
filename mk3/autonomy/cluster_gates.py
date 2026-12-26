@@ -35,7 +35,7 @@ def observed_pair_gate(cost, gate, tracks, centres, t, dt):
     return ok
 
 
-def merged_return_gate(allowed, cost, tracks, t, dt):
+def merged_return_gate(allowed, cost, tracks, t, dt, coast=0.):
     """Withhold a lone midpoint between two recently observed pedestrians.
 
     A single centroid cannot place both people. Reject its assignment only
@@ -50,9 +50,61 @@ def merged_return_gate(allowed, cost, tracks, t, dt):
     result = allowed.copy()
     for j in np.flatnonzero(close.sum(axis=0) == 2):
         pair = np.flatnonzero(close[:, j])
-        if not (recent[pair].all() and allowed[pair, j].all()):
+        if not allowed[pair, j].all() or any(close[i].sum() != 1 for i in pair):
             continue
-        if any(close[i].sum() != 1 or cost[i, j] <= tracks[i].r-.05 for i in pair):
+        first = recent[pair].all() and all(cost[i, j] > tracks[i].r - .05 for i in pair)
+        if coast:
+            # One scan can return nothing at all. The preceding ambiguity
+            # persists only until either member receives a measurement or
+            # stops coasting. No synthetic observations enter the filter.
+            a, b = (tracks[i] for i in pair)
+            stamp = tuple(sorted(((a.id, a.seen), (b.id, b.seen))))
+            continuing = all(k.person and t-k.seen < coast and getattr(k, "shared", None) == stamp
+                             for k in (a, b))
+            if first:
+                a.shared = b.shared = stamp
+            if not (first or continuing):
+                continue
+        elif not first:
             continue
         result[:, j] = False
     return result
+
+
+def stopped_in_shadow(k, tracks, origin, t, coast):
+    """Where a slow pedestrian could have stopped behind a nearer walker.
+
+    Apply the standing track's 350 ms stopping model only to a secondary
+    search for measured returns. Predictions, covariance and gates stay
+    unchanged, including those used by avoidance.
+    """
+    # Require at least two stopping intervals in the stationary spot.
+    # Longer than 1 s already invokes Tracker.update's native pause.
+    age = t - k.seen
+    if not (k.person and k.far > .5 and .35 < age <= coast + 1.e-9 and .70 <= k.still <= 1.):
+        return None
+    if np.linalg.norm(k.x[2:]) > .4:
+        return None
+    stop = k.x[:2] - (age - .35) * k.x[2:]
+    delta = stop - origin[:2]
+    distance = np.linalg.norm(delta)
+    if distance < 2 * k.r:
+        return None
+    axis = delta / distance
+    blocked = False
+    for other in tracks:
+        if other is k:
+            continue
+        if np.linalg.norm(other.x[:2] - stop) < .8:
+            return None
+        if other.person and t - other.seen <= .15:
+            r = other.x[:2] - origin[:2]
+            if other.r < r @ axis < distance - k.r - other.r and abs(r @ [-axis[1], axis[0]]) < other.r:
+                blocked = True
+    return stop if blocked else None
+
+
+def vertical_patch(points, radius):
+    """Require a compact upright return, even if only its edge is exposed."""
+    return (len(points) >= 6 and np.ptp(points[:, 2]) >= .45
+            and np.linalg.norm(np.ptp(points[:, :2], axis=0)) <= 2 * radius)

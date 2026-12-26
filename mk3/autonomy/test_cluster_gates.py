@@ -60,3 +60,23 @@ def test_merged_return_gate():
     assert allowed([[.33], [.32]], age=.3) == [[True], [True]]
     assert allowed([[.33], [.32]], known=False) == [[True], [True]]
     assert allowed([[.33, .11], [.32, .62]]) == [[True, True], [True, False]]
+
+
+def test_shared_pair_requires_two_unmodified_measurement_stamps():
+    from cluster_gates import merged_return_gate
+    pair = [SimpleNamespace(id=n, seen=1.9, person=True, r=.25) for n in (71, 72)]
+
+    def check(t, centres, keep=1.2):
+        cost = np.asarray(centres)
+        return merged_return_gate(cost < .6, cost, pair, t, .1, keep).tolist()
+
+    middle = [[.33], [.32]]
+    assert check(2., middle) == [[False], [False]]
+    assert check(2.4, [[.15], [.42]]) == [[False], [False]]
+    assert check(2.4, middle, 0.) == [[True], [True]]
+    assert check(2.4, [[.15, .55], [.53, .16]]) == [[True, True], [True, True]]
+    assert check(2.4, [[.15], [.46]]) == [[True], [True]]
+    assert check(3.2, middle) == [[True], [True]]
+    assert [k.seen for k in pair] == [1.9, 1.9]
+    pair[0].seen = 2.3
+    assert check(2.4, middle) == [[True], [True]]

@@ -6,6 +6,23 @@ import numpy as np
 def steer(actors, state, step, toward, robot, *, street=False):
     """Step around a stall or walker, testing 35 cm of the next stride."""
     p = state["p"]
+    barrier = getattr(actors, "barrier_guard", None) if not street else None
+    if barrier is not None and barrier.hold(p, toward):
+        actors.lane_event["holds"] += 1
+        return np.zeros(2)
+    # Once _round has actually started a pass, steer toward a 20 cm
+    # margin beyond its axle clearance before the next stride forces a
+    # sharp lateral turn. This affects only the preferred direction. The
+    # full 35 cm corridor and every existing clearance check still apply.
+    passing = getattr(actors, "lane_pass", None)
+    if (passing is not None and not street and state.get("side")
+            and np.linalg.norm(p-robot) < 1.6):
+        outward = state["side"] * np.array([-toward[1], toward[0]])
+        offset = actors.AXLE_OFF + .20
+        if (robot-p) @ toward > 0. and (p-robot) @ outward < offset-.05:
+            aim = robot-p + offset*outward
+            step = aim * (min(np.linalg.norm(step), 1.) / np.linalg.norm(aim))
+            passing["proposals"] += 1
     speed = np.linalg.norm(step)
     if speed < 1.e-9:
         return step
@@ -26,6 +43,8 @@ def steer(actors, state, step, toward, robot, *, street=False):
                   and math.dist(k["p"], p) < margin + .35]
 
     def clear(u):
+        if barrier is not None and barrier.intersects(p, u):
+            return False
         if not route.segment(p, p + .35*u):
             return False
         if ball is not None:
@@ -42,6 +61,47 @@ def steer(actors, state, step, toward, robot, *, street=False):
             return False
         return True
 
+    yielding = getattr(actors, "lane_yield", None)
+    if (yielding is not None and not street and near_robot
+            and state.get("side") and (robot-p) @ toward > 0.):
+        # The walker has waited and chosen a side. Check for floor
+        # along the whole passing strip opposite the axle before
+        # switching to the other side. Both can be closed.
+        across = np.array([-toward[1], toward[0]])
+        side = state["side"]
+
+        def opening(sign):
+            for dist in (.95, .90, .85, .80, 1., 1.05):
+                centre = robot + sign*dist*across
+                if (route.segment(centre-.35*toward, centre+.35*toward)
+                        and all(actors._off(centre+d*toward, robot) > .025 for d in (-.35, -.2, 0., .2, .35))):
+                    return dist
+
+        other = opening(-side) if opening(side) is None else None
+        if other is not None:
+            goal = robot - side*other*across
+            # Give an oncoming person already in this strip time to
+            # clear it. Use current positions and velocities only.
+            for actor, person in zip(actors.specs, actors.dyn):
+                if person is state or actor["kind"] != "person" or not person["here"]:
+                    continue
+                gap = person["p"] - goal
+                if ((person["p"]-p) @ toward > -.65 and gap @ toward < 1.6
+                        and abs(gap @ across) < margin and person["v"] @ toward <= 0.):
+                    log["holds"] += 1
+                    yielding["holds"] += 1
+                    return np.zeros(2)
+            heading = goal-p
+            candidates = []
+            for deg in range(0, 151, 10):
+                a = math.radians(deg)
+                u = math.cos(a)*toward - side*math.sin(a)*across
+                if clear(u):
+                    candidates.append((heading @ u, u))
+            if candidates:
+                log["steers"] += 1
+                yielding["steers"] += 1
+                return max(candidates, key=lambda x: x[0])[1]*min(speed, 1.)
     # Do not keep turning back toward a walker on the first step of
     # a pass. Pick a side with enough floor space for the whole body.
     perp = np.array([-toward[1], toward[0]])

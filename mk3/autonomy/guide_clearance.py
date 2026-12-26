@@ -104,10 +104,26 @@ class GuidePlan:
         return bool(np.all(np.linalg.norm(d - t[:, None] * u, axis=1) > self.radius))
 
     def allow(self, a, b):
-        if self.segment(a, b):
-            return True
-        self.holds += 1
-        return False
+        if not self.segment(a, b):
+            self.holds += 1
+            return False
+        if hasattr(self, "stride"):
+            # Only the guide calls allow(), on the native 50 Hz actor clock.
+            # As for the other walkers, stop before reversing a moving
+            # stride. Count only clear proposals, so a blocked path cannot
+            # shorten the pause. Never change a position or its velocity.
+            v = (b-a) / .02
+            old = getattr(self, "last_stride", None)
+            if old is not None and old @ v < -.1:
+                self.last_stride = None
+                self.rest = 15
+                self.stride["pauses"] += 1
+            if getattr(self, "rest", 0):
+                self.rest -= 1
+                self.stride["held"] += 1
+                return False
+            self.last_stride = v
+        return True
 
     def corridor(self, start, end):
         """Apply the original route mask and static clearances to a shortcut."""
