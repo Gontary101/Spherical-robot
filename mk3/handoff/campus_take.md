@@ -22,7 +22,7 @@ From a repository with both commits, use Python 3.13 and the versions in [requir
 
 ```sh
 python mk3/autonomy/tools/campus_bundle.py campus.zip \
-    --nav 0f2a127 --world 29ed3ab --checkpoints \
+    --nav 3eb821f --world 29ed3ab --checkpoints \
     --table /path/to/cad/mass_properties.json \
     --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
 python -m zipfile -e campus.zip run
@@ -31,7 +31,7 @@ sha256sum SHA256SUMS
 sha256sum --quiet -c SHA256SUMS
 ```
 
-The example binds the 35.58042476766516 kg CAD export of 5f3bf4d. The pilot checks the trusted file hash, all seven body entries including centres and inertia tensors against the simulator's fixed table, and their mass sum. These checks do not prove the CAD export or the mechanical design. A new CAD requires its own trusted export, hash and simulator revision with the matching table. Check the dimensions, contact shapes, actuator model and controller against that revision before use. Never apply a certificate from the previous robot. The index hash for the example build is `5a542cca1dfcacca3db7a5db6686c3856ec1764fb84bae1f613f08745810caeb`.
+The example binds the 35.58042476766516 kg CAD export of 5f3bf4d. The pilot checks the trusted file hash, all seven body entries including centres and inertia tensors against the simulator's fixed table, and their mass sum. These checks do not prove the CAD export or the mechanical design. A new CAD requires its own trusted export, hash and simulator revision with the matching table. Check the dimensions, contact shapes, actuator model and controller against that revision before use. Never apply a certificate from the previous robot. The index hash for the example build is `35e7e1bf2f3b68348112acc58e33127dc048cfaf7264e40de0534db86669de1b`.
 
 ## Development runs
 
@@ -141,7 +141,7 @@ On the legacy round the simulator recorded a 221 mm overlap of person1 with the 
 
 ## Pedestrian and corner trials
 
-Development build `0f2a127` with world `29ed3ab` and the table above produced SHA-256 `8b239795b899096c553db51ec36d9e735f2ff251005cef93a88df500d226d2bf` for the archive including checkpoint support. The following two commands exercise the optional rules. Keep the options in the panel manifest and in the independent report. Do not mix trajectories or results from the variants.
+Development build `3eb821f` with world `29ed3ab` and the table above produced SHA-256 `66c3d7255feccea0aadad0acba9401cb4e2781980fcf2747ebd27ee1cc14c2eb` for the archive including checkpoint support. The following two commands exercise the optional rules. Keep the options in the panel manifest and in the independent report. Do not mix trajectories or results from the variants.
 
 ```sh
 bash run.sh follow_me --seed 0 --guide-pass --guide-wait --lane-clearance --street-clearance \
@@ -150,7 +150,7 @@ bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --s
     --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output tour
 ```
 
-* `--guide-wait` changes the cooperative guide's response to a blocked body-width line between walker and robot. At a blind corner the guide waits for the robot to come within the existing following band of 1.75 + 0.35 m. The guide still checks the next step against furniture and actors. The robot still obtains the guide position from its own measurements.
+* `--guide-wait` changes the cooperative guide's response to a blocked body-width line between walker and robot. At a blind corner the guide waits for the robot to come within the existing following band of 1.75 + 0.35 m. The guide still checks the next step against furniture and actors. If both are waiting and the robot stays within 10 cm of a fixed point for two seconds, the guide can move while the range is within the original 2.60 m. The robot still obtains the guide position from its own measurements.
 * `--lane-clearance` checks the next 35 cm of the three market walkers' paths against projected furniture. A passing walker tries the sides with room for a pedestrian and maintains 62 cm of separation between centres when approaching another walker. The rule only tests the current positions of the others. They can still approach from another direction. The test does not replace checking the recorded poses.
 * `--street-clearance` extends this survey to the free street walkers. An attempted step into an obstacle during a manoeuvre around the robot leads to a 300 ms pause before reconsidering the path. Elsewhere they can use a clear alternative direction. The café walkers remain on their dedicated routes. A stationary obstruction can cause a wait of indefinite duration.
 * The ground ball rule now commits to the selected side. If the desired transverse motion reverses by more than five percent of nominal walking speed, the walker pauses for 300 ms. The previous rule could reverse at the 50 Hz actor rate. In a separate actor-only replay of 375–391 s of the 520 s rehearsal, the original trajectory of person1 was reconstructed to 0.48 mm mean position error. The revised rule reached the next waypoint with 300 mm minimum planar separation from the ball. Robot motion was held to the recorded path and cannot establish the result in closed loop.
@@ -158,6 +158,23 @@ bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --s
 The first occupied-corner run reached three stops by 130.4 s. The last correct observation before a loss was at 188.0 s. At 206.1 s the earlier controller assigned lane1 to the guide's old identifier. The run ended at 230 s with 105 incorrect and one ambiguous fresh association. The guide crossed a wall cap by 9.5 mm and lane1 crossed a stall by 338 mm. The independent full-height trial had no incorrect confirmations. It lost the guide at 175.7 s and failed at 200.9 s. Its recorded walkers intersected a cabinet and a stall.
 
 For a separate diagnostic, a restart at 180 s of the first run used the full-height actor survey, market steering, shorter corner range and stricter association from `f5c28c6`. The fourth arrival was at 195.4 s. All four arrival ages in this composite trial were zero. There were 1,890 fresh confirmations in 1,955 scans without a recorded incorrect or ambiguous association. In the 15.5 s restart alone, 7,750 force samples had no exceedances. Across 931 frames and 5,161 narrow-phase checks, minimum sampled distances were 141 mm between actors, 254 mm between actor and robot, and 94 mm between actor and static scenery. Earlier penetrations remain in the original history. This restart cannot be used for a film or counted as a complete trial.
+
+## Stand-off and pedestrian speed
+
+During a development attempt the robot stopped at the café with the guide 2.108 m from its axle. Its own estimate had already met the 2.10 m criterion. At the 20 s checkpoint, the cooperative guide had accumulated over 14 s at a blind corner. The revised wait rule above resolved this stand-off in a diagnostic 20–36 s restart using `3eb821f`. The first stop was acknowledged at 33 s. There was no recorded incorrect, stale or ambiguous association. The restart alone included 8,000 accepted force samples and 13,068 narrow-phase checks on 961 camera frames without an exceedance or intersection. The market restart described above also reached the fourth stop at 195.4 s with this revision. Both restart trials used the lane survey. Neither restart activated the separate street rule.
+
+For a separate actor-only sensitivity check, hold the robot on its recorded path interpolated to 50 Hz. From the 20 s café and 180 s market checkpoints vary walking speeds by −10%, −5%, +5%, +10%. Apply each change to the guide only, all other walkers only, and both together, including the aisle walkers' speed ceilings. Activate the optional street rule in these cases and a nominal comparison, alongside a replay of the exact actor options in the restart. Across the two unmodified replays the guide's largest deviation from its recorded position was under 0.7 mm. Across the 13 street-rule cases per location, at 32.9 s the guide was 0.560–0.566 m from the café target after one stationary restart. At 195.4 s it was 0.098 m from the market target with a minimum planar gap of 0.140 m or more from the other walkers. The simulation held the robot trajectory fixed and did not verify identity, loads, contacts or the robot's response to different timing.
+
+`lane0` changed direction abruptly 6–10 times in the market passage. The short-term steering rule could alternate toward either side of an oncoming person every 20 ms. In build `deb1c4f` the optional lane and free street steering include a pause of 0.30 s before such a reversal. It increments the corresponding event's holds and reversals. The rule does not apply to the guide or the dedicated aisle routes. Repeating all 28 fixed-robot replays reduced the number of immediate reversals in those market windows from 124 to zero, with none in either set of café windows. The guide reached the same distances from its targets and retained the same minimum separations to millimetre precision. The same build command with that revision gives archive SHA-256 `ed3146af46f100ce49d621f7e670268306f27ffbdcaa8efcc0579ce3150c6550`.
+
+### Inspecting the recorded actor cadence
+
+```sh
+python "$TOOLS/campus_cadence.py" round/round_*.json --out round_cadence.json
+python "$TOOLS/campus_cadence.py" guide/follow_me.json --out guide_cadence.json
+```
+
+This standalone diagnostic takes the compact JSON recording or cuts aligned to complete 100 ms periods. It checks duplicated rows, then compares each pedestrian's measured displacement against the reported velocity every 20 ms with a 1.5 mm allowance for quantization. It reports velocity changes greater than 0.65 m/s and flags consecutive velocities with a dot product below −0.10 m²/s². Exit 1 requests review of any such reversal. The half-second count identifies repeated changes. The 4 m count indicates proximity to the robot and does not test camera visibility. These are development diagnostics of kinematic actors with sudden stops, separate from the mechanical limits of the robot. The seven 520 s rehearsal excerpts had no flagged reversals. In a failed follow trial, over its final ten seconds, the guide had 167 and lane0 had 166.
 
 ## Seven rehearsal windows
 
