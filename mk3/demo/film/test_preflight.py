@@ -16,6 +16,19 @@ FS = P.FS
 
 
 class PlanTests(unittest.TestCase):
+    def test_exact_coverage_for_the_selected_geometry(self):
+        for shot, method in (({}, "meshes"), ({"explode": 0}, "exploded"),
+                             ({"show": {"layout": True}}, "pairs"),
+                             ({"show": {"build": []}}, "pairs")):
+            shot["n"] = 240
+            good = dict(steps=True, every=1, coverage=dict(method=method, frames=240))
+            self.assertIsNone(P.coverage(shot, good))
+            for wrong in (dict(steps=False), dict(every=6), dict(coverage=None),
+                          dict(coverage=dict(method=method, frames=239)),
+                          dict(coverage=dict(method="unexpected", frames=240))):
+                with self.subTest(method=method, wrong=wrong):
+                    self.assertIn("coverage", P.coverage(shot, {**good, **wrong}))
+
     def test_motion_requires_measured_clearance_and_mesh_checks(self):
         self.assertIn("no motion proof", P.motion(None))
         self.assertIn("mesh", P.motion(dict(looks=0, air=[.006, 1.])))
