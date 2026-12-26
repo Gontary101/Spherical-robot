@@ -203,19 +203,24 @@ In the comparison against the `c6_guided` reference, 13 of the original 14 model
 
 The world commit is 29ed3ab, seed 0, on the 35.580 kg model. The `daily_guided/proof/manifest.json` reference SHA-256 is `2007254fa52b96ab2c63b6088efa412309d44e7d7dcda9397f709138f08160aa`. It includes the three archive hashes and every bundled file digest, the recorded start metadata for each run, the simulator table and compiled mass properties, and the original scenario. These are development records. A successful replay alone does not establish a mechanical release.
 
-From the extracted package directory, keep the same Python environment, host and options. For example, with `P` pointing to a fresh directory holding that manifest and `TOOLS` pointing at the current review scripts, the following commands compare daily36B. Retain the original recording under `tour`. Run each verification even if earlier commands flag a failure.
+The later development runs daily38B and daily38C use navigation revision `867c13b`, the same controller and world, and `--wait-throw` in addition to the daily36B options. The archive SHA-256 is `0b3102102d2428fecde261f98dff58a482c9abeb5f58530063b2fbe35ed4066c`. The two-host daily16 reference SHA-256 is `2a883f899bcc67f294b2322d283b3e0b0083fa89d08eda0d9ffdab37a0084bdd`.
+
+Keep the same Python environment, host and options. For example, from the extracted daily38B archive, retain the original in `tour`, point `ZIP` at that archive, `REFERENCE` at the two-host daily16 manifest and `TOOLS` at a separate copy of the current review scripts. For older packages copy the current `mk3/autonomy/contact_log.py` alongside those scripts. The original source index must remain unchanged. The observer writes its measurements after the replay ends, even if the strict screen exits with a contact flag. Keep the exit status and logs for both runs.
 
 ```sh
-python "$TOOLS/campus_replay.py" tour --case daily36B --reference "$P/manifest.json" --out "$P/original.json"
-bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --street-clearance \
+sha256sum --quiet -c SHA256SUMS
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
+export PYTHONPATH=$PWD/mk3/autonomy
+python -u "$TOOLS/campus_impulse.py" daily_round --table mass_properties.json \
+    --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b \
+    --seed 0 --yield-ball --wait-throw --slide-round --lane-clearance --street-clearance \
     --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output replay
-python "$TOOLS/campus_replay.py" replay --case daily36B --reference "$P/manifest.json" \
-    --original "$P/original.json" --out "$P/replay.json"
-python "$TOOLS/campus_round.py" tour/daily_round.json tour/metrics.json checked \
-    --archive "$ZIP" --proof "$P"
+bash "$TOOLS/campus_daily_proof.sh" daily38B "$ZIP" "$REFERENCE" tour replay validation
 ```
 
-The check requires distinct file paths and inodes, different benchmark files and matching SHA-256 values for every canonical recording column. The canonical mission result omits only elapsed processing time and profiling data (`score.wall` and `score.ms`). Retain the unchanged raw hashes and both run logs. With `--proof`, the clip archive includes the byte-identical reference, original report, replay report and metrics. The extractor checks all four digests against the clip audit immediately before packaging. The recorded torque columns contain four applied torques at 60 Hz with 0.1 N m quantization. The recorder also retains the force summaries and contact onsets over accepted physics steps. Unrecorded internal 500 Hz commands cannot be compared. File evidence alone cannot prove how a process was started.
+The two reports share `replay/impact.json`, which is tied by SHA-256 to the replay recording, its timing file and the observer source. Each report checks the original onsets and fine poses against it. Only a complete, matching pair with no issues may reach the clip selector. `validation/proof` holds the review files. Retain the raw parent inputs on the producing host.
+
+The check requires distinct file paths and inodes, different benchmark files and matching SHA-256 values for every canonical recording column. The canonical mission result omits only elapsed processing time and profiling data (`score.wall` and `score.ms`). Retain the unchanged raw hashes and both run logs. With `--proof`, the clip archive includes the byte-identical reference, original report, replay report, impact evidence and metrics. The extractor checks all five digests against the clip audit immediately before packaging. The recorded torque columns contain four applied torques at 60 Hz with 0.1 N m quantization. The recorder also retains the force summaries and contact onsets over accepted physics steps. Unrecorded internal 500 Hz commands cannot be compared. File evidence alone cannot prove how a process was started.
 
 A scripted strike remains in the raw mission count, score and contact data. The separate film review requires the original and the replay to agree on a single `ball_hits` launch. A shot may miss. At most one corresponding `ball0_0` strike in the prescribed flight window is admissible. A miss requires the absence of both ball touches and ball onsets. Both cases require a measured launch. The first two 60 Hz sphere-centre samples strictly after the event give an estimate of initial velocity corrected for gravity. The lateral start range must be within 0.10 m of 4 m, inward speed within 0.15 m/s of 5 m/s and vertical speed within 0.15 m/s of 3.549 m/s. The reported translational energy includes forward lead. Each onset retains start and end times, peak normal force and normal impulse over its first 40 ms. On impact a separate incoming velocity and energy estimate uses the last two ball-centre samples before the first refined contact. The independent walker screen uses the recorded sphere centre and the eight vertical pedestrian cylinders at camera times. It excludes other props and inter-frame motion. No other contact, actor overlap, failed mission, load issue or scrape is excused by the launch. Without a verified replay the original strict parent verdict remains in force.
 
@@ -265,3 +270,22 @@ The flight diagnostic also reads the recorded `fine.ball0` pose samples every 2 
 ### Two contact clocks
 
 `Sim.advance` asks the original mission contact evaluator every five 2 ms steps. A brief touch entirely between consecutive checks can go uncounted. Retain the official `score.touches` and `score.score.touches` exactly as recorded. For new recordings, `contact_log.attach` additionally groups the recorder's accepted contact onsets by obstacle or actor using the simulator's own classes, including free bodies. It starts another encounter after more than one second out of contact with the same thing. It retains each part-specific interval, peak normal force and normal impulse over the first 40 ms. The count is `score.score.refined_touches`, the observed encounters are `score.refined_touches` and the covered interval is `score.contact_window_s`. Restarts cover only the restarted portion. A contact at either cadence triggers the strict screen. No controller, integration or sensing code uses this audit. Reports predating this addition keep their old fields and need a separate inspection of the original onsets.
+
+
+### Vector impulse check
+
+For a scripted contact the 100 Hz score must agree with the presence of penetration at a 10 ms clock boundary. A positive refined count and zero official touches set `ball_hits.refined_only` only when the penetration fits entirely between two such boundaries. The script keeps the official zero. It checks all accepted onsets against the list of obstacle, loose-body and actor names compiled in the seed-zero daily scene. A second body or second activation fails the exception. Both a hit and a miss require the observer evidence and a matching full-run ledger.
+
+`campus_impulse.py` observes accepted integrator substeps for 1.1 s after release. Candidate steps rolled back by the integrator are discarded with their forces. At contact, `campus_balance.py` checks the original 500 Hz pose samples from release to 10 ms after the last penetration against the replay's free-joint positions and orientations. It requires uninterrupted substeps, a clear flight up to the single contact interval, no other body in that interval or the following 10 ms, no applied or passive forces and the original ball's mass, centre and gravity. The window includes constraint forces in the positive margin. The onset integral from strictly penetrating steps is checked separately, including the first 40 ms restriction. The maximum depth and peak force must agree with the recording.
+
+For each accepted step of duration h the observer transforms the constraint forces into world axes, retaining normal and tangential vectors separately. The independent velocity at the sphere centre is `u = v + R (w × r)`, with world-space origin velocity v, orientation R and body-space angular velocity w and centre offset r. The momentum difference `m (u1 − u0) − m g h` must match the sum of force impulses step by step and over the complete episode. A rebound inside the measurement window invalidates the isolated-impact calculation.
+
+In the frozen simulator, `Waking.step` recentres the ball for integration when the maximum absolute angular component exceeds 1 rad/s. Otherwise the offset frame contributes a discrete integration error bounded in N s by
+
+```
+m |r| h ((|w0| + |w1|) |w1 − w0| + h |w1|³ / 2)
+```
+
+The terms bound the change in the centripetal acceleration and the remainder of the rotation exponential after the linear term. The centred step has no offset contribution. A floating-point allowance uses machine epsilon and the magnitudes of the terms before subtraction. The bound is independent of the measured residual. It checks numerical consistency within this simulator. It cannot certify real-world impulse fidelity.
+
+A development restart at 460 s with the guarded throw at 469.3 s reproduced all 851 fine samples through 471 s from an earlier diagnostic restart. The 100 Hz score reported zero, while penetration lasted from 470.04125 to 470.04975 s against capL. The recorded peak was 823.939 N. The penetrating normal integral was 4.707614 N s and the integral including the contact margin was 4.744118 N s. Thirty-seven 250 µs steps gave normal impulse (−0.400226, 3.457272, 3.223906) N s, tangential impulse (0.025220, 0.051467, −0.051996) N s and gravity impulse (0, 0, −0.039019) N s. The vector residual norm was 8.704×10⁻⁶ N s against a calculated bound of 1.800×10⁻⁵ N s. This short restart does not qualify as a complete mission or film take.
