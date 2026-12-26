@@ -57,6 +57,10 @@ class Report(unittest.TestCase):
         self.assertIn("protect sightline", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         opts["protect_sightline"] = True
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log.append(dict(event="visible bend", t=0.))
+        self.assertIn("visible bend", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["visible_bend"] = True
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         opts["guide_stride"] = True
         log.append(dict(event="guide stride", t=0., pauses=0, held=0))
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])

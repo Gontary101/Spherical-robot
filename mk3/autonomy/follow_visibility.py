@@ -91,6 +91,34 @@ def yield_to_oncoming(nav, q, t):
     return False
 
 
+def visible_bend(nav, q, t, fenced):
+    """Offer the observed turn around a fence as an intermediate goal.
+
+    Use the continuous portion of the trail only. Both legs must be clear
+    of measured tall obstacles. Check the footprint at the proposed turn
+    including rims. The path around furniture and the actual commands
+    remain the responsibility of the usual planners and safety gates.
+    """
+    me, target = nav.pos[:2], q["x"]
+    if (q["t"] != t or nav.low or nav.deaf or nav.sure is not True
+            or nav.p2m is None or nav.prior is None or nav.view is None
+            or np.linalg.norm(target - me) <= KEEP + .35 or not fenced(me, target)):
+        return None
+    previous = target
+    for point in reversed(q["trail"]):
+        if np.linalg.norm(previous - point) > .8:
+            break
+        previous = point
+        route = point - me
+        if np.linalg.norm(point - target) < KEEP or np.linalg.norm(route) < .35:
+            continue
+        heading = math.atan2(route[1], route[0])
+        room = nav.view.clearance(*point, heading, edges=True)
+        if math.isfinite(room) and room >= .06 and not fenced(me, point) and not fenced(point, target):
+            return point.copy()
+    return None
+
+
 class VisibleFollow(RegisteredFollow):
     """Request a clear following position and face a stationary guide after a gap."""
 
@@ -129,6 +157,12 @@ class VisibleFollow(RegisteredFollow):
             n.track(n.pos[:2].copy())
             self.data.update(yield_to_oncoming=True)
             return out
+        if (getattr(n, "visible_bend", False) and self.task and q and self.state == "following"
+                and n.goal is not None and self.task["observations_only"] and not station):
+            bend = visible_bend(n, q, self.t, self._fenced)
+            if bend is not None:
+                n.track(bend)
+                self.data.update(visible_bend=True)
         if not station:
             return out
         # Do not brake on the first frame after reacquisition. Wait until
