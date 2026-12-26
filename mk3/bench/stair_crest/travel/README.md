@@ -7,7 +7,9 @@ maintained the roller force then accelerates the free arm. Reducing the
 force throughout this phase can starve the next crest of pitch momentum.
 
 See the [follow-up campaigns](FOLLOWUP.md) for paired failures,
-including the force history after a rollback.
+including the force history after a rollback. The [transient impact
+checks](TRANSIENT.md) compare raw and filtered loads with flexible
+contact, bearing reactions and two isolated plate meshes.
 
 ## Optional revisions 34 and 35
 

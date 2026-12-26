@@ -24,6 +24,10 @@ timestamps as well as derived peaks. Distinguish a measured zero from
 a value below the instrument resolution. Classify an interval spanning
 a limit as unresolved.
 
+The [local impact replays](TRANSIENT.md) revisit three of the
+short blows and the sharing of forces at the actuator. Use those
+records with the proposed component tests below.
+
 ## Timing, sensing and effort
 
 | Model assumption | Proposed experiment | Evidence that would invalidate use of the present result |
