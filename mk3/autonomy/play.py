@@ -426,12 +426,44 @@ class Stage:
     def people_cross(self, e, sim, nav, t):                 # they are on their loops all the time (layout.PEOPLE)
         return True
 
+    def _throw_obstruction(self, s, speed):
+        """Check the lateral throw against pedestrian motion through its intended flight.
+
+        A walker may move in any direction by at most vmax*(t+.02),
+        including one full update of the 50 Hz actor clock. In the plane,
+        |origin + t*velocity - walker|² minus the squared safety radius
+        is quadratic. Check its minimum on the entire flight interval.
+        """
+        axis = np.array([math.cos(s["yaw"]), math.sin(s["yaw"])])
+        left = np.array([-axis[1], axis[0]])
+        origin = s["pos"][:2] + 4.*left
+        velocity = s["v"]*axis - speed*left
+        duration = 4./speed
+        for spec, state in zip(self.actors.specs, self.actors.dyn, strict=True):
+            if spec["kind"] != "person" or not state["here"]:
+                continue
+            r = origin - state["p"]
+            vmax = max(spec["v"], math.hypot(*state["v"]))
+            radius = self.actors.ball_off + vmax*.02
+            a = velocity @ velocity - vmax*vmax
+            b = r @ velocity - radius*vmax
+            c = r @ r - radius*radius
+            if (c <= 0. or (a*duration+2*b)*duration+c <= 0.
+                    or (a > 0. and 0. < -b < duration*a and c*a <= b*b)):
+                return spec["name"]
+        return None
+
     def ball_hits(self, e, sim, nav, t):
         """A football comes flying at the robot: a free body in full physics only."""
         if not self.full:
             return True
         if sim.plane_xy()[0] < 10.5 or abs(sim.s["v"]) < 0.3:
             return False
+        if hasattr(self, "throw_log"):
+            who = self._throw_obstruction(sim.s, e["speed"])
+            if who is not None:
+                self.throw_log["delays"].append(dict(t=round(t, 3), pedestrian=who))
+                return False
         return sim.throw("ball0", e["speed"])
 
     def door_swings(self, e, sim, nav, t):
@@ -781,6 +813,14 @@ class Play:
             actors.ball_event = dict(event="ground ball clearance", t=round(float(self.sim.t), 3),
                                      margin_m=.10, holds=0, steers=0)
             self.stage.log.append(actors.ball_event)
+
+    def enable_throw_wait(self):
+        """Only the human thrower waits. No state is reported to autonomy."""
+        self.enable_ball_clearance()
+        if not hasattr(self.stage, "throw_log"):
+            self.stage.throw_log = dict(event="flight clearance", t=round(float(self.sim.t), 3),
+                                        margin_m=.10, delays=[])
+            self.stage.log.append(self.stage.throw_log)
 
     def enable_recovery_sweep(self):
         """Add a local range-return veto to prolonged rim recovery."""

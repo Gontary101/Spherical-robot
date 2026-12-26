@@ -71,3 +71,39 @@ class Pedestrians(unittest.TestCase):
             np.testing.assert_array_equal(people.ground_ball, [5., 6.])
             sim._peds(.02)
             self.assertIsNone(people.ground_ball)
+
+    def test_wait_for_throw(self):
+        stage = play.Stage.__new__(play.Stage)
+        stage.actors = self.make()
+        stage.throw_log = dict(delays=[])
+        stage.full = True
+        walker = stage.actors.dyn[0]
+        launches = []
+        sim = SimpleNamespace(plane_xy=lambda: [10.5, 3.4],
+                              s=dict(v=.45, yaw=0., pos=np.array([10.5, 3.4, .77])),
+                              throw=lambda name, speed: not launches.append((name, speed)))
+        # A currently clear line that the walker could enter in flight.
+        walker["p"][:] = [11.4, 5.4]
+        self.assertFalse(stage.ball_hits(dict(speed=5.), sim, None, 12.))
+        self.assertEqual(stage.throw_log["delays"], [dict(t=12., pedestrian="walker")])
+        self.assertFalse(launches)
+        walker["p"][:] = [14.1, 5.4]
+        self.assertTrue(stage.ball_hits(dict(speed=5.), sim, None, 12.1))
+        self.assertEqual(launches, [("ball0", 5.)])
+
+    def test_swept_flight(self):
+        stage = play.Stage.__new__(play.Stage)
+        stage.actors = self.make()
+        walker = stage.actors.dyn[0]
+        rng = np.random.default_rng(433)
+        t = np.linspace(0., .8, 4001)
+        radius = .45 + 1.1*(t+.02)
+        for _ in range(150):
+            yaw = rng.uniform(-np.pi, np.pi)
+            speed = rng.uniform(-.6, .6)
+            walker["p"] = rng.uniform(-4., 4., 2)
+            s = dict(v=speed, yaw=yaw, pos=np.zeros(3))
+            u = np.exp(1j*yaw)
+            path = u*(1j*(4.-5.*t) + speed*t)
+            gap = np.abs(path - complex(*walker["p"])) - radius
+            self.assertEqual(bool(stage._throw_obstruction(s, 5.)), gap.min() <= 0.)

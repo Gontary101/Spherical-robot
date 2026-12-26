@@ -166,6 +166,8 @@ def execute(args):
         trial.set_landing_slide(.4)
     if args.yield_ball:
         trial.enable_ball_clearance()
+    if args.wait_throw:
+        trial.enable_throw_wait()
     if args.lane_clearance:
         trial.enable_lane_clearance()
     if args.street_clearance:
@@ -205,6 +207,8 @@ def execute(args):
     out = meter.out
     play.check_recorded_loads(score, out)
     warnings = concerns(score, air.summary, trial.identity)
+    if args.wait_throw and sum(e["event"] == "ball_hits" for e in score["events"]) != 1:
+        warnings.append("missing or repeated throw")
     result = dict(info=info, score=score, concerns=warnings, frames=len(out["t"]),
                   forces=out["forces"], press=out["press"], touch=out["touch"], scrapes=out["scrapes"],
                   recording_saved=False)
@@ -233,6 +237,7 @@ def main():
     parser.add_argument("--guide-wait", action="store_true", help="cooperative guide waits at blind corners")
     parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
     parser.add_argument("--yield-ball", action="store_true", help="pedestrians avoid the football on the ground")
+    parser.add_argument("--wait-throw", action="store_true", help="throw only when pedestrians have room")
     parser.add_argument("--lane-clearance", action="store_true", help="market walkers check the furniture map")
     parser.add_argument("--aisle-priority", action="store_true", help="yield at the bookshop footpath turn")
     parser.add_argument("--street-clearance", action="store_true", help="check the next step beside street furniture")
@@ -244,6 +249,8 @@ def main():
     args = parser.parse_args()
     if args.aisle_priority and (args.mission != "follow_me" or not args.street_clearance):
         parser.error("--aisle-priority requires follow_me and --street-clearance")
+    if args.wait_throw and not args.yield_ball:
+        parser.error("--wait-throw requires --yield-ball")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
     if (args.guide_pass or args.guide_wait or args.guide_skate) and args.mission != "follow_me":
