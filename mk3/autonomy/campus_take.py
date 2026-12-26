@@ -165,6 +165,8 @@ def execute(args):
         trial.enable_ball_clearance()
     if args.lane_clearance:
         trial.enable_lane_clearance()
+    if args.street_clearance:
+        trial.enable_street_clearance()
     sim = trial.sim
     if any(not 1 <= i <= len(trial.steps) for i in args.scan_step):
         raise ValueError("scan step outside this mission")
@@ -226,12 +228,15 @@ def main():
     parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
     parser.add_argument("--yield-ball", action="store_true", help="pedestrians avoid the football on the ground")
     parser.add_argument("--lane-clearance", action="store_true", help="market walkers check the furniture map")
+    parser.add_argument("--street-clearance", action="store_true", help="check the next step beside street furniture")
     parser.add_argument("--keep", action="store_true", help="diagnostic checkpoints, not film continuations")
     parser.add_argument("--record", action="store_true", help="save full 60 Hz recording for further checks")
     parser.add_argument("--scans", action="store_true", help="include LiDAR and grid overlays in recording")
     parser.add_argument("--scan-step", type=int, action="append", default=[],
                         help="include scan overlays during this one-based mission step only, repeatable")
     args = parser.parse_args()
+    if args.street_clearance and not args.lane_clearance:
+        parser.error("--street-clearance requires --lane-clearance")
     if (args.guide_pass or args.guide_wait) and args.mission != "follow_me":
         parser.error("--guide-pass and --guide-wait require follow_me")
     if (args.slide_round or args.yield_ball) and args.mission != "daily_round":
