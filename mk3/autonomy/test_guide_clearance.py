@@ -45,6 +45,26 @@ class GuideCase(unittest.TestCase):
         self.assertEqual(p["wait"], .30)
         self.assertEqual(actors.street_event["holds"], 1)
 
+    def test_wait_before_reversing_a_stride(self):
+        for name in ("lane0", "person1"):
+            actors = Actors([person(name, [(2., 4.), (3., 4.)], .8)])
+            actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+            event = dict(holds=0, steers=0)
+            if name == "lane0":
+                actors.lane_event = event
+            else:
+                actors.street_event = event
+            state = actors.find(name)
+            state["v"][:] = [-.8, 0.]
+            robot = np.array([4., 1.])
+            for _ in range(15):
+                actors.step(.02, robot)
+                np.testing.assert_array_equal(state["p"], [2., 4.])
+            self.assertEqual(event["reversals"], 1)
+            for _ in range(3):
+                actors.step(.02, robot)
+            self.assertGreater(state["p"][0], 2.)
+
     def test_market_stall_bypass(self):
         w = fixture()
         w.G = [dict(name="stall", type="box", pos=[5., 3., .7], size=[1., .50, .4]),
