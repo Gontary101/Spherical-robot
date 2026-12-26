@@ -1,0 +1,80 @@
+"""Small invalid-input checks for the daily-round source and replay gate."""
+import copy
+from pathlib import Path
+import tempfile
+import unittest
+
+import filmspec as fs
+from tools import daily_check as dc
+
+
+class DailyChecks(unittest.TestCase):
+    def test_only_round_shots_change_controller(self):
+        plan = fs.plan(Path(fs.HERE) / "film.json")
+        shots = {s["id"] for s in plan["shots"] if s["controller"] == dc.NAME}
+        self.assertEqual(shots, set(dc.SHOTS))
+        self.assertEqual(shots, {s["id"] for s in plan["shots"] if s["rec"] == "round"})
+
+    def test_only_one_source_changed_in_common(self):
+        root = Path(fs.RELEASED) / dc.NAME
+        m = dc.read(root / "proof/manifest.json")
+        self.assertEqual(dc.plant(root, m), m)
+        dc.packages(m)
+        broken = copy.deepcopy(m)
+        next(iter(broken["packages"].values()))["files"]["mk3/control/wbc.py"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "different driver"):
+            dc.packages(broken)
+        with self.assertRaisesRegex(ValueError, "wrong WBC"):
+            dc.plant(root, dict(m, control={**m["control"], "wbc.py": "cb1498e0a0d8"}))
+
+    def test_reject_changed_mass_table(self):
+        root = Path(fs.RELEASED) / dc.NAME
+        m = dc.read(root / "proof/manifest.json")
+        with self.assertRaisesRegex(ValueError, "table"):
+            dc.plant(root, dict(m, table={}))
+
+    def test_require_proof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn("manifest.json", dc.check(Path(tmp), compiled={}))
+
+    def test_deterministic_verdict(self):
+        a = dict(score=dict(ms=4, wall=99, seconds=17), start=0)
+        b = dict(score=dict(ms=8, wall=57, seconds=17), start=0)
+        self.assertEqual(dc.verdict(a), dc.verdict(b))
+        b["score"]["seconds"] = 16
+        self.assertNotEqual(dc.verdict(a), dc.verdict(b))
+
+    def test_replay_must_cover_applied_torques(self):
+        source = "a" * 64
+        fields = ("source_sha256", "metrics_sha256", "verdict_sha256", "manifest_sha256")
+        raw = dict.fromkeys(fields, source)
+        raw.update(original_sha256=None, replay_exact=None, columns={})
+        repeat = dict(raw, original_sha256=source, replay_exact=True)
+        with self.assertRaisesRegex(ValueError, "fingerprints"):
+            dc.replay(raw, repeat)
+
+    def test_changed_applied_torques(self):
+        source = "b" * 64
+        row = dict.fromkeys(("source_sha256", "metrics_sha256", "verdict_sha256", "manifest_sha256",
+                             "case", "reference_sha256"), source)
+        row.update(original_sha256=None, replay_exact=None, frames=60, force_samples=500, official_touches=1,
+                   ball_geometry={}, columns=dict.fromkeys(
+                       ("tau", "t", "v", "w", "bodies", "way", "onsets", "touch", "forces", "press"), source))
+        repeat = dict(row, original_sha256=source, replay_exact=True, differences=[], metrics_sha256="d" * 64,
+                      columns=dict(row["columns"], tau="c" * 64))
+        with self.assertRaisesRegex(ValueError, "columns"):
+            dc.replay(row, repeat)
+
+    def test_actor_overlap_and_accidental_hit_block_before_ball(self):
+        score = dict(mission="daily_round", physics="full", camera="final", finished=True, passed=True,
+                     steps=[dict(ok=True)], falls=0, loads={"beyond": []}, recorded_load_error=None,
+                     ways_mm={"person1 / ball0": 221})
+        with self.assertRaisesRegex(ValueError, "actors"):
+            dc.mission(score, {})
+        score["ways_mm"] = {}
+        with self.assertRaisesRegex(ValueError, "unplanned"):
+            dc.mission(score, dict(actor_overlaps={}, unintended_touches=[dict(thing="person1")]))
+
+
+if __name__ == "__main__":
+    unittest.main()
