@@ -451,14 +451,79 @@ def tumbled(out):
 
 
 # ------------------------------------------------------------------------------------------------ what stands beside it
-def beside(G, P):
+def _bond(a, b):
+    """Measure a common face, not just zero distance to a vertex. Units mm, mm²."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    def area(s):
+        # The right saddle bears on a curved ramp. Use adaptive quadrature
+        # on trimmed surfaces, not the default one-pass area estimate.
+        out = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(s.wrapped, out, 1.e-9)
+        return out.Mass()
+
+    if a.distance(b) > 1.e-5 or abs(a.intersect(b).Volume()) > 1.e-6:
+        raise ValueError("gap or interference")
+    u = a.fuse(b)
+    if len(u.Solids()) != 1 or not u.isValid():
+        raise ValueError("no connected solid through this joint")
+    return .5 * (area(a) + area(b) - area(u))
+
+
+def on_web(P, links):
+    """Identify the light-feed parts carried by each moving web.
+
+    Prove every intended seat in the actual assembly. A matching name alone
+    is insufficient. None of these parts is exempt from the wheel envelope
+    in calc_room. The sliding lead is separate, as is the clamp on the plate.
+    """
+    bonds = {(a, b) for a, b, _ in links}
+    mounted = {}
+    for hand, host in (("L", "plate_rim_L0"), ("R", "plate_rim_R4")):
+        guide = "flex_guide_" + hand
+        cap = "flex_guide_cap_" + hand
+        # Nominal length 57.7, two 0.20 wide lands. Right-hand guide
+        # bridges a printed ramp with a cast saddle for the second seat.
+        joints = [(cap, guide, 2 * .20 * 57.7), (guide, host, 0.)]
+        if hand == "R":
+            joints += [("flex_saddle_R", host, 0.), ("flex_saddle_R", guide, 0.)]
+        for a, b, minimum in joints:
+            if (a, b) not in bonds:
+                raise ValueError(f"{a} on {b}: assembly link missing")
+            if P[a].body != P[b].body:
+                raise ValueError(f"{a} on {b}: different moving bodies")
+            try:
+                area = _bond(P[a].shape, P[b].shape)
+            except ValueError as exc:
+                raise ValueError(f"{a} on {b}: {exc}") from exc
+            if area <= 1.e-6 or area + 1.e-5 < minimum:
+                raise ValueError(f"{a} on {b}: insufficient seat, {area:g} mm2")
+            print(f"   {a} on {b}: {area:.3f} mm2 in contact")
+            mounted[a] = host
+
+    # A part riding on one segment could still hit an adjacent one.
+    for a, host in mounted.items():
+        for name, part in P.items():
+            if name.startswith("plate_rim_") and name != host:
+                x, y = P[a].shape, part.shape
+                r, s = x.BoundingBox(), y.BoundingBox()
+                if any(getattr(i, k + 'min') - getattr(j, k + 'max') >= 1.
+                       for i, j in ((r, s), (s, r)) for k in 'xyz'):
+                    continue
+                if x.distance(y) < 1.:
+                    raise ValueError(f"{a} on {host}: less than 1 mm to {name}")
+    return mounted
+
+
+def beside(G, P, mounted=()):
     """At rest: the wheel's face opposite the lip, and the smallest distance of everything that stands behind the ring."""
     from calc_room import RUBBER, fine
     from tri import tri
     from clearance_copy import for_mesh
     tree, near, face = cKDTree(G.X[G.r > R_PLATE + 1]), {}, {}
     for n, p in P.items():
-        if n.startswith(("rim_", "led_l", "arch_")) or p.body == "wheelR":
+        if n in mounted or n.startswith(("rim_", "led_line_", "led_lead_", "arch_")) or p.body == "wheelR":
             continue
         b = p.shape.BoundingBox()
         if max(abs(b.ymin), abs(b.ymax)) < 45 or max(b.xmax, -b.xmin, b.zmax, -b.zmin) < 170:
@@ -483,15 +548,18 @@ RUBBING = 3.0, 5.0                                                  # N m of res
 JAMMED = 25.0, 36.0, 17.0                                           # N m of the drive against a full jam, least and most; N m that it still holds standing. No limit in time; the motor could give 120
 
 
-def main(P=None, J=None):
+def main(P=None, J=None, links=()):
     if P is None:
-        import calc_body
-        P, J = calc_body.built(calc_body.MODULES)[:2]
+        from assemble import build
+        parts, joints, links = build(verbose=False)
+        P = {p.name: p for p in parts}
+        J = {j.name: j for j in joints}
+    mounted = on_web(P, links)
     R = Ring(segments(), screws=screws(J))
     f, m = R.modes()
     print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, held by {len(screws(J))} screws, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz", flush=True)
     bad = line("moves in driving over edges (5 g, taken twice), at 54 C", 2 * 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2 * E_PA / E_HOT, 3.0, "mm")
-    wheel, name, soft, near = beside(R, P)
+    wheel, name, soft, near = beside(R, P, mounted)
     print(f"   opposite the lip: {name} at |y| {wheel:.1f}, {'rubber' if soft else 'NOT RUBBER'}; behind the ring at rest, mm: " + ", ".join(f"{n} {d:.1f}" for n, d in near.items()))
     bad += (not soft) + line("free behind it at rest", min(near.values(), default=9.0), 1.0, "mm", low=False)
     R.places([])
