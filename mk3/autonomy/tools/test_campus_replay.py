@@ -9,6 +9,25 @@ import campus_replay as cr
 
 
 class Replay(unittest.TestCase):
+    def test_fine_clock(self):
+        from campus_flight import fine_motion
+        rec = self.flight({})
+        rec["fine"] = dict(ball0=[[.002*i, 0, 4-.01*i, .4, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+                                   for i in [0, 1, 2, 3, 4, 10, 11]])
+        rec["dents"] = dict(ball0=[[.008, 1., 2., 3., 0., 0., 1., .001]])
+        pair = "capR / ball0_0"
+        rec["onsets"] = {pair:[[.008, .01, 3., .2], [.021, .04, 4., .1]]}
+        info = fine_motion(rec, 450., 450.)
+        self.assertEqual(info["samples"], 6)
+        self.assertEqual(info["gaps"], 1)
+        self.assertEqual(info["dents"][0]["time_s"], 450.008)
+        self.assertAlmostEqual(info["first"]["velocity_m_s"][1], -5.)
+        self.assertAlmostEqual(info["first"]["initial_xyz_m"][2], .51)
+        self.assertEqual(info["incoming"][pair][0]["before"]["interval_s"], [450.004, 450.006])
+        self.assertIsNone(info["incoming"][pair][1]["before"])
+        with self.assertRaises(ValueError):
+            fine_motion(rec, 449., 450.)
+
     def test_digest(self):
         for n in (0, 12, 1024, 1025, 20000):
             v = [{"z": i, "a": None} for i in range(n)]
