@@ -166,6 +166,10 @@ def inspect(path=None):
 
         def validate():
             r = FS.rec(name)
+            if scene == "campus":
+                distance, frame = FS.nearest(f, shot)
+                if distance < FS.NEAR:
+                    note(f"person {distance:.3f} m from camera in frame {frame}, minimum {FS.NEAR:g} m", sid)
             if not FS.posed(shot):
                 note(FS.load_limits(r), sid)
                 if r["info"].get("candidate_mass_file") or r["info"].get("assumed_recovery_clearance"):

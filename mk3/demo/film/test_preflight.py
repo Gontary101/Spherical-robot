@@ -101,6 +101,17 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("missing loads on the main wheels (record.py)", report["blockers"])
         self.assertIn("shot runs beyond recorded samples", report["blockers"])
 
+    def test_campus_actor_distance_checked_before_freeze(self):
+        film = json.loads(self.plan.read_text())
+        film["shots"][0]["scene"] = "campus"
+        self.plan.write_text(json.dumps(film))
+        (self.folder / "unfold.json").write_text(json.dumps(dict(info={}, hz=1, t=[0.], people=[[]])))
+        with patch.object(FS, "nearest", return_value=(2.134, 52)):
+            report = self.run_report(1)
+            self.assertEqual(report["blockers"]["person 2.134 m from camera in frame 52, minimum 6 m"], ["home"])
+        with patch.object(FS, "nearest", return_value=(FS.NEAR, 52)):
+            self.assertFalse(any("from camera" in reason for reason in self.run_report(1)["blockers"]))
+
     def test_unreadable_live_data_is_incomplete(self):
         (self.folder / "unfold.json").write_text("{")
         report = self.run_report(3)
