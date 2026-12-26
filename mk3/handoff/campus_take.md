@@ -368,3 +368,25 @@ The `campus18.zip` experiment uses navigation source `c796f29` and world `29ed3a
 The merge gate withholds an isolated centroid between two recently observed pedestrian predictions if neither prediction has another local explanation and the centroid is outside both inner cores. Both tracks remain in avoidance. On the 200–208 s restart this eliminated the two ambiguous assignments and the last confirmed sample was 207.9 s. The other restart, from 160 through 168 s, still lost the guide after 160.8 s.
 
 The front arm now reduces its downward landing speed in proportion to the estimated lateral velocity at the roller during a slow turn. The factor cannot drop below one half. Braking, climbing, contact support and fast passage keep their original commands. From the same pre-impact state at 86.5 s the peak inner roller demand divided by its allowable load fell from 1.07885 at 86.624 s to 0.86682 at 86.636 s. The filtered lateral forces were 214.18 and 164.23 N. This is a paired component test over one second. The full mission must still pass every original limit.
+
+### Observing a stopped pedestrian after occlusion
+
+The second guide experiment `campus19.zip` uses navigation `c7a189f`, simulation `29ed3ab` and the same actuator commands as campus18. Its SHA-256 is `f74f30c9cb4f2f683eee7affd36d00e52bda0ff6a2e560a768c706415404b666`. Run the external `campus_guide.sh` as above on this fresh package. It selects `--shadow-search` in addition to the campus18 options. Both configurations use seed 0.
+
+A closer walker masks the guide in the 160 s development checkpoint. The final partial view at 160.8 s leaves a transverse velocity estimate that drifts during the occlusion. When the measured points return at 162.0 s, the nearest is 68 cm from the predicted centre, outside the 60 cm maximum search radius. A truth comparison of the saved scans found no visible guide returns between 161.0 and 161.9 s. The controller does not receive this comparison.
+
+The optional search applies to a known walker that has moved more than 50 cm and stayed within a 35 cm spot for 0.70 to 1.00 s at no more than 0.4 m/s at last sight. Longer stationary periods already use a stopping model. When the ordinary footprint has no returns and another recently observed pedestrian blocks the view, check a second footprint of the same radius around a possible stop after 350 ms. Require at least six recent points over 45 cm vertically, compact within one body diameter, and no competing track near the spot. All original association gates still apply. The secondary footprint cannot itself update the position or extend a track's lifetime.
+
+A previously measured track needs two consecutive measurements to confirm a return after missed scans. If the first valid measurement is on the 1.20 s deadline, the option allows it to be confirmed on the next 100 ms scan. Both must have the same identifier, remain within 35 cm of the last sighting and pass the existing motion and fixed-map tests. This boundary case requires the first measurement's recorded secondary footprint, a stationary target estimate below 0.25 m/s, and no other pedestrian track within 80 cm of any of the three positions. Confirmation is logged only at the second scan. No prediction refreshes the deadline or proves an arrival.
+
+For a paired six-second diagnostic, run the current external script from the extracted campus19 directory. Use only a trusted checkpoint matching SHA-256 `bbad56cf42ac3f7542568fcef491630506809a08883151d1664d409f06d4cf09`. The two invocations must be separate processes.
+
+```bash
+sha256sum --quiet -c SHA256SUMS
+export PYTHONPATH=$PWD/mk3/autonomy OPENBLAS_CORETYPE=Haswell
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+python "$TOOLS/campus_crossing.py" "$STATE" original.json
+python "$TOOLS/campus_crossing.py" "$STATE" shadow.json --shadow-search
+```
+
+Each process recorded 60 scans, 3,000 force samples, no limit excursions and no contacts in the accepted substeps from 160 through 166 s. The original process had nine fresh measurements through 160.8 s. The optional search had 48 fresh measurements, with the original identifier first observed again at 162.0 s and confirmed at 162.1 s through 165.9 s. Conservative pedestrian clearance was 171.61 and 294.23 mm respectively. Each retains the inherited earlier load failure. The two chassis motions diverge after confirmation. Neither restart can qualify as a complete run.
