@@ -47,7 +47,7 @@
       "autonomy/paths.py": "4f5825ca88858b18512a3cc3f86ef144b8e255797d2bdea16095b2c894ef7574",
       "autonomy/perception.py": "e55f44dbc7bb14eade31e30605081e0cc09ae8ac6901418da8ca4cb0c5db12c6",
       "autonomy/planner.py": "e455461f267410319c8aa1f9a3b03872e007779b8c2a12c78c3cc8e76aa4123b",
-      "autonomy/play.py": "d41843c115106a71c94adf1a97dd72b5c31b96b507c02caf1f83e0d993126f80",
+      "autonomy/play.py": "2aea4802fc5e3c64acbd2b18bac14eeefd4fd039370f22835c7ee367f8491c46",
       "autonomy/simworld.py": "017864a5aab897e0da9fcb076cfb7de848fc4d9da650a3590e7e4eb8aae2a2fa",
       "autonomy/stack.py": "d332a021c58cc5299100e72d2b760faac6be11e0239f01cc782195d18ddac5bb",
       "demo/campus.py": "52efd8bf24d8d8d563988387d594fdd95087ad878b91809f011df96221c42d41",
