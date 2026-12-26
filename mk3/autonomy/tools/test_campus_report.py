@@ -32,6 +32,20 @@ class Report(unittest.TestCase):
         valid = campus_report.row(r, "hash", "daily_round", 0, lane_clearance=True)
         self.assertEqual(valid["concerns"], [])
 
+    def test_guide_skate(self):
+        r = synthetic()
+        log = [dict(event="guide skate proposals", t=0., m_s=.25)]
+        r["info"].update(mission="follow_me", until=230., skate_speed=.25, options=log,
+                         identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
+                                       smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
+        r["score"].update(mission="follow_me", events=log, follow=dict(longest_wrong_s=0.),
+                          steps=r["score"]["steps"][:4])
+        valid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
+        self.assertFalse(valid["concerns"])
+        r["info"]["skate_speed"] = None
+        invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
+        self.assertEqual(invalid["concerns"], ["guide skate proposal bound"])
+
     def test_round_scenario_options(self):
         r = synthetic()
         r["info"]["options"] = [dict(event="landing slide target", t=0., m_s=.4),
@@ -62,7 +76,7 @@ class Report(unittest.TestCase):
     def test_official_and_independent_identity(self):
         r = synthetic()
         r["score"].update(mission="follow_me", steps=r["score"]["steps"][:4], follow=dict(longest_wrong_s=.1))
-        r["info"].update(mission="follow_me", until=230.,
+        r["info"].update(mission="follow_me", until=230., skate_speed=None,
                          identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
                                        smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
         report = campus_report.row(r, "hash", "follow_me", 0)
