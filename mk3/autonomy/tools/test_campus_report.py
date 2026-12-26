@@ -23,6 +23,15 @@ def synthetic():
 
 
 class Report(unittest.TestCase):
+    def test_lane_scenario_options(self):
+        r = synthetic()
+        r["info"]["options"] = [dict(event="lane clearance", t=0.)]
+        missing = campus_report.row(r, "hash", "daily_round", 0, lane_clearance=True)
+        self.assertIn("lane clearance scenario", missing["concerns"])
+        r["score"]["events"] = [dict(event="lane clearance", t=0., steers=1, holds=0)]
+        valid = campus_report.row(r, "hash", "daily_round", 0, lane_clearance=True)
+        self.assertEqual(valid["concerns"], [])
+
     def test_round_scenario_options(self):
         r = synthetic()
         r["info"]["options"] = [dict(event="landing slide target", t=0., m_s=.4),
