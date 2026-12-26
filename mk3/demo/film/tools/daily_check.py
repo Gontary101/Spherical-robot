@@ -187,6 +187,18 @@ def verdict(metrics):
     return canonical(dict(metrics, score=score))
 
 
+def clearance(info, score, geometry):
+    """The measured minimum must belong to one of this run's walkers."""
+    walkers = {name for name, kind in zip(info["actors"], info["who"], strict=True) if kind == "person"}
+    air = info["substep_air"]
+    distances = air["per_person"]
+    need(walkers and walkers == set(distances) == set(geometry["nearest"]), "different pedestrian coverage")
+    need(air["samples"] == round(score["seconds"] * 500) + 1 and
+         all(math.isfinite(x) and x > 0. for x in (*distances.values(), air["endpoint_m"])) and
+         air["chord_bound_m"] == min(distances.values()) == distances.get(air["bound_person"]),
+         "incomplete pedestrian clearance")
+
+
 def release(root, compiled):
     manifest = plant(root, compiled)
     packages(manifest)
@@ -229,9 +241,8 @@ def release(root, compiled):
     need(all(sources["files"].get("mk3/" + k) == v for k, v in manifest["files"].items()), "missing controller sources")
     start = manifest["starts"][original["case"]]
     need(all(metrics["info"][k] == v for k, v in start.items()), "changed launch data")
-    air = metrics["info"]["substep_air"]
-    need(air["samples"] == round(metrics["score"]["seconds"] * 500) + 1 and air["chord_bound_m"] > 0
-         and air["per_person"], "incomplete pedestrian clearance")
+    need(all(metrics["info"][k] == metrics["score"][k] for k in ("events", "loads")), "different mission log")
+    clearance(metrics["info"], metrics["score"], original["ball_geometry"])
     need(start["manifest_sha256"] == key and start["controller"] == audit["control"]
          and start["geometry"] == audit["solids"], "no matching launch")
 
