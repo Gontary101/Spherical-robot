@@ -799,6 +799,16 @@ class Play:
         self.sim.ll.wbc.p.landing_slide = speed
         self.stage.log.append(dict(event="landing slide target", t=round(float(self.sim.t), 3), m_s=speed))
 
+    def enable_reverse_support(self):
+        """Check a descending long-span return before retracting the rear tip."""
+        if not self.full:
+            raise ValueError("reverse support requires full physics")
+        foot = self.sim.ll.foot
+        if getattr(foot, "descent_guard", None) is None:
+            foot.descent_guard = dict(event="reverse support", t=round(float(self.sim.t), 3),
+                                      checks=0, veto_samples=0)
+            self.stage.log.append(foot.descent_guard)
+
     def enable_drop_inspection(self):
         """Enable the experimental bounded viewpoint request on this run only."""
         if not getattr(self.nav, "inspect_drops", False):

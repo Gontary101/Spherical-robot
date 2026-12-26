@@ -307,3 +307,32 @@ A development restart at 460 s with the guarded throw at 469.3 s reproduced all 
 The legacy 35.580 kg controller completed all twenty steps in 1,302.3 s (recording SHA-256 `59f96b349e644e024b1a77617cbce18db9538697621ecc7975a0479961791373`). It is ineligible for a release. Of 652,887 accepted samples, the filtered transverse force at the front arm reached 708.442 N, above the 570 N limit. The earlier person1 crossing also had a maximum recorded overlap with the ball of 221 mm. The independent camera checks found 220.36 mm at 384.784 s and 24.58 mm at the stair wall at 382.134 s. The later scripted flight began at 431.8 s. Its capL penetration interval ran from 432.5355 through 432.54425 s, with 824.91 N peak normal force and 4.74118 N s recorded normal impulse. The retained official contact time was 432.54 s. There is no independent vector impulse trace for that legacy recording.
 
 The excessive transverse force at 633.442 s occurred on the continuous park heightfield descending from the hill, before the culvert. Both front and rear tip contact histories were empty between 633.142 and 633.440 s. At 633.134 s the robot was reversing at 0.248 m/s. At 633.434 s it was reversing at 0.608 m/s with −9.96° pitch. The inner front roller's peak normal force on the park was 507.41 N, followed by 245.33 N on the outer roller. These contact peaks are distinct from the filtered arm load. A local replay from the original 600 s state reached the hill waypoint at the recorded 614.3 s but diverged on departure at 618.6 s. It followed a different route and could not reproduce the original peak.
+
+### Rear support while reversing downhill
+
+`--reverse-support` is a daily-round development option. The selected controller changes only the optional decision to lift the leading rear tip while reversing slowly. No threshold, motor limit, tyre law, score, scene or physics parameter changes. Previous controller packages retain their original identities.
+
+At 633.140 s in the legacy run, the measured terrain fell 2.720 mm across the 80 mm comparison. The estimated local grade predicted a 14.854 mm fall. Subtracting these gave a 12.135 mm apparent step against a 12 mm threshold. The wheel-map edge estimate was only 2.394 mm. The rear arm retracted, the front arm hovered, and the sum of wheel torques fell from about 13.1 to 1.7 N m before changing sign. Forcing only the front arm down made the problem worse. Braking while reversing down this grade requires the reaction of the rear arm.
+
+The additional check uses the same wheel-to-tip tangent as the drive controller, based on the IMU pitch, rear encoder and known radii. It is active only in reverse up to 0.30 m/s, before lifting or feeling an obstruction, with a descending tangent below the 27 degree roll limit and less than 7 mm of independent wheel-map evidence. When the measured height does not rise across 80 mm, compare the apparent step to the rise relative to that tangent. Retain the lower estimate. All positive rises, both short-span tests, individual wheel tests, lateral obstructions, contact reflexes and separate down-step and climbing decisions remain active. The event log counts reverse checks with weak wheel evidence and the samples on which the rule changed the lift decision. The guard has no access to the true ground.
+
+A simpler rule that vetoed every apparent step without net rise missed 41 lifts in a development sweep of steep grades and a blind secondary map. That rule was discarded. Run the paired survey of the tangent rule with
+
+```bash
+python mk3/autonomy/tools/campus_descent.py --out descent.json
+```
+
+With controller SHA-256 `c61f61a990aaada4f098ebaec33cb244c615f962c5c821105c6e977e8ccfab2b` for `climb.py`, 4,896 paired profiles preserved all original decisions. The 3,240 rising-step cases included 1,270 original lifts. The rest were below threshold or missed by both detectors. Another 1,080 cases covered level or descending changes, and 576 cases covered steps down to a shallower surface. The survey uses grades from zero through 40%, changes down to −100 mm and up to 40 mm, apparent step widths through 80 mm, and both normal and blind secondary-map conditions. These synthetic checks do not prove every possible obstacle is detected.
+
+For the diagnostic replay use the original daily3 archive (SHA-256 `bbaeabb1638b0aac4453715d00e35d5e8792b788fb15db4c14353c983bb1dafb`) and the trusted 630 s checkpoint (SHA-256 `5113dd4ab41590c7b3220a6dbb1f559b8590e727d152667843704c1f7215aab2`). The script uses two separate processes, keeps the original module for the reference and substitutes only the candidate `Footing.look` method for the second diagnostic. Never load a checkpoint from an untrusted source.
+
+```bash
+work=$(mktemp -d)
+cp mk3/autonomy/tools/descent/{compare.py,run.sh} "$work/"
+cp mk3/control/climb.py "$work/guard.py"
+(cd "$work" && sha256sum compare.py run.sh guard.py > SHA256SUMS)
+cd "$DAILY3_ROOT"
+bash "$work/run.sh" "$CHECKPOINT" "$work/result" 636
+```
+
+On an AMD EPYC 9V74, both restarts covered 3,000 nominal 2 ms steps. The original 100 Hz transverse peak was 708.442 N, maximum speed magnitude 0.72124 m/s, with 95 steps requesting rear lift. With the tangent check, those values were 152.550 N, 0.25499 m/s and zero steps. Of 600 reverse looks, 25 had a different decision. The guarded restart had no force counter excursions. Both restarts retain the original pedestrian/ball conflict in the checkpoint. The filters restart at 630 s and no part of this comparison can qualify the full run or replace footage from it.
