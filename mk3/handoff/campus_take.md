@@ -508,3 +508,49 @@ The 570 N soft100 limit was unchanged. On the prior 630–636 s legacy restart t
 At 900 s in the earlier B recording, two real walker tracks had fresh estimates. A proposed robot-only retreat was rejected by the terrain edge layer behind the rear tip. No safety limit was removed. The historical walker had already waited and selected the side of the robot occupied by the stall. In the optional `--lane-yield` experiment, after the usual wait and side selection, the walker checks a 700 mm longitudinal strip at offsets 0.80–1.05 m opposite the axle. Only a blocked first choice and a clear alternate side allow a new proposal. An oncoming or stopped person occupying that strip has priority. The 350 mm stride check, static and dynamic clearances and original speed bounds still apply. The `lane yielding` event logs a subset of the `lane clearance` holds and steering proposals.
 
 The two paired 30 s windows used checkpoint SHA-256 `47f56f4317f2a1de30e54d440e5213ecb47beefcb2de46adb18e16681ebe16f8` (B, 900 s) and `646ccd6eb5f76cb81f21ce5cb128883a0e4321341f9ed745af6627b1d2a4ab86` (C, 800 s). B remained blocked with the historical walkers and reached the market at 927.0 s with the changed scenario. C arrived at 813.7 s with the historical walkers and 819.8 s in the variant. The conservative pedestrian gaps in the revised windows were 111.27 and 110.36 mm. There were no new contacts, overlaps, motion reversals or force excursions in either window. C retained the original contact and earlier overload in its parent record. These paired tests isolate the change to pedestrian behavior. A later full run still has to meet every mission and film criterion.
+
+### Campus25 market closure
+
+The 35.580 kg controller, simulator, limits, assigned waypoints and tyre law are identical to the campus24 case. The staged closure affects the market walkers. Their original steering treated the 3 m barrier as a single point for crowd avoidance. In a separate robot-only retreat experiment using the earlier walkers, the recorded 50 Hz telemetry shows 116 ticks with lane0 inside the barrier. The deepest observed penetration was 286 mm. The first occurred at mission time 868.42 s. Robot contact counts and the loose-object judge alone did not reveal this crossing.
+
+The additional `--barrier-clearance` option lets an occupied footprint clear before placement. The existing trigger, dimensions, timeout and early removal after a turn still apply. The crossing test covers the whole 350 mm walking proposal, the cylinder radius and 50 mm of standing space on every side of the panel. Walkers retain their destination. A queued walker remains present to the robot and other pedestrians. The final score must include exactly one closure and reopening in that order. A delayed or missed event cannot create a passing result by deleting a required obstruction.
+
+The diagnostic below requires the trusted 811 s checkpoint and the measured 68 s trajectory from the robot-only experiment. The code checks both digests. It holds the observer's robot path fixed in one pair and tests a further 22 initial walking phases at a stationary axle. All three lane walkers move at native 50 Hz. The historical replay placed the barrier at the original 864.4 s and reproduced lane0 within 0.697 mm. Its minimum signed separation was −285.65 mm. With the closure option the separation increased to 396.02 mm on the same recorded path. In the 22 other cases the longest deployment delay was 1.7 s, all panels were removed, minimum clearance to the panel was 63.40 mm and minimum clearance between walkers was 140.13 mm. These are pedestrian kinematics. Robot response and loads require the full closed-loop run.
+
+```bash
+python mk3/autonomy/tools/campus_bundle.py campus25.zip --nav 7dfc1ba \
+  --control e8dfe73 --climb 12184b7 --world 29ed3ab --checkpoints \
+  --table "$MASS_TABLE" --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+# In an extracted package with REPO pointing to the checkout with the bench
+sha256sum --quiet -c SHA256SUMS
+PYTHONPATH="$PWD/mk3/autonomy" OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 \
+  OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
+  python "$REPO/mk3/autonomy/tools/campus_barrier_bench.py" \
+  "$STATE_811" "$ROBOT_RECORDING" --out barrier_checked.json
+```
+
+Use the paired campus24 commands above with the campus25 archive, the extra `--barrier-clearance` option, and the matching `daily41B` or `daily41C` case. Keep the two starts on the same machine. The package and analysis kit have separate manifests. The verifier's own index covers its scripts and the exact simulation reference, including both real starts. Check its digest before executing it.
+
+| Input | SHA-256 |
+| --- | --- |
+| campus25.zip | `8677b5a58cd8c463251614b0e9ac57a34513ab106cbf98fbe57e99889a1813ca` |
+| Simulation SHA256SUMS | `90ef70c1e125752cb519b6c27ae5f9e24ff9bac55ffb5207b42649891994e57b` |
+| Reference manifest | `f739a8ebc84d6acab31b8773b9bdcc392a048b5747042118f489415c10c20216` |
+| cuts10.zip | `91511c5cbb5cb515c02badd50dd77606195ed7f7bd14a9399a667567e4852187` |
+| Verifier KIT.SHA256 | `62f1ce5964aa16dbf7f68f65034f50735f8e8ffebc05381e5b43752309e0bdc9` |
+
+The verifier checks both complete actor streams and retains their digests in `actor_clock.json`. On that same source, `barrier.json` measures tick distances and bounds every interpolation interval including the neighboring tick on either side of deployment. It accounts for 1 mm quantization of each coordinate of both bodies. The `sweep.json` check separately tests the interpolation of the upright pedestrian cylinders against fixed scenery, plus all pairs of pedestrian strides in relative motion. If the rounded stationary-box distance is uncertain, it intersects the measured position intervals with forward and backward velocity bounds from the rounded speed and heading. A separating axis must bound the entire uncertain stride. The test covers the recorded cylinder and its linear interpolant. Dynamic furniture, impacts, drawn clothing and robot clearance have their own checks. No kinematic screen certifies these.
+
+The new prefix again produced identical recorder bytes across the two observing runs and the passive baseline. The 100 steps agree with the campus24 start in every top-level recorder field except metadata. The 0.2 s mission is incomplete and flags both absent events. A separate 45 s synthetic fixture with a stationary robot exercised 2,701 frames, 2,251 native timestamps, 2,005 deployed samples and 63,000 relative walking intervals without a reversal. Neither exercise establishes end-to-end mission success.
+
+### Follow-me development case G42B
+
+The Intel seed-zero case used campus23 (`99f91ff5fbf1c6362e1ab667d23cb709c4bef61ee6544abcd8918fc73ea47b5c`) at navigation revision `2fa6ace`, control `8935820` and world `29ed3ab`. The uncut recording digest was `5d3e5283b5c4d4031082e78a126baed17af8725811a694dbe05e7ffa3cd6312e`.
+
+```bash
+bash run.sh follow_me --seed 0 --guide-pass --lane-clearance --street-clearance \
+  --aisle-priority --guide-skate --guard-merge --turn-landing --shadow-search \
+  --hold-merge --guide-stride --lane-pass --record --keep --output panel/follow_me-0
+```
+
+All four destinations were reached at 20.9, 104.1, 137.6 and 202.6 s. The final observation at 202.7 s covered 101,350 force samples. There were 1,969 fresh observations in 2,027 scans, zero incorrect, stale or ambiguous confirmations, fresh identity at each arrival, and a longest gap of 3.5 s. The chord clearance bound was 155.11 mm. At 60 Hz the minimum sampled pedestrian-to-robot gap was 170.13 mm and the minimum sampled pedestrian-to-static gap was 3.26 mm at the market. The contact screen found no penetrations and the 50 Hz cadence screen found no reversals. These results apply to the cooperative guide, the specified pedestrians, the recorded CPU and this development seed only.
