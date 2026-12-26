@@ -123,6 +123,42 @@ def stage(until, bare=False):
     return there, step
 
 
+class AssemblyMotion:
+    """Three poses per piece and frame. No Blender state is retained between calls."""
+    def __init__(self, shot, plan, small, drop):
+        self.shot, self.plan, self.small, self.drop = shot, plan, small, drop
+        self.cache = {}
+        # 216 frames of 1,038 pieces need 41 MiB. Keep larger cuts bounded.
+        if 3 * shot["n"] * len(small) * 8 * 8 <= 64 * 2**20:
+            clock = self.times(np.arange(shot["n"]))
+            self.cache = {n: self.sample(n, clock) for n in small}
+
+    def times(self, frames):
+        def at(k):
+            return float(FS.val(self.shot["show"]["build"], min(1, max(0, k / max(1, self.shot["n"] - 1)))))
+        # Small parts travel only half as far while the shutter is open.
+        return {small: np.array([at(x) for k in frames for x in (k - b, k, k + b)])
+                for small, b in ((True, .25), (False, .5))}
+
+    def sample(self, piece, clock):
+        r = clock[self.small[piece]]
+        p, q, v = RB.pose(self.plan, piece, r)
+        p = p * [-1, -1, 1] + FS.STUDIO
+        q = RB.qmul(np.tile([0, 0, 0, 1.0], (len(r), 1)), q)
+        p[:, 2] += self.drop * (1 - RB.ease(r, *RB.RISE))
+        return r, p, q, v
+
+    def frame(self, k):
+        if self.cache and 0 <= k < self.shot["n"] and k == int(k):
+            span = slice(3 * int(k), 3 * int(k) + 3)
+            for n, (r, p, q, v) in self.cache.items():
+                yield n, r[span], p[span], q[span].copy(), v[span]
+        else:
+            clock = self.times([k])
+            for n in self.small:
+                yield (n, *self.sample(n, clock))
+
+
 class Actors(BF.Actors):
     slides, glow = (), ()
 
@@ -201,7 +237,9 @@ class Actors(BF.Actors):
             self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
             self.drop_ = float(FS.shot_rec(self.s)["B"]["base"][0][2]) - self.plan["z0"]                # m: height over the floor at which the recording begins
             for o in self.parts.values(): o.rotation_mode = "QUATERNION"; self.dynamic.append(o)
-            self.stood, self.floor, self.own, self.rest = {}, {}, {}, L["pieces"]; big = lambda o: float(np.ptp(corners(o.data), axis=0).max()); self.small = {k: max(big(self.parts[n]) for n in parts) < SMALL for k, parts in self.pieces.items()}; return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
+            self.stood, self.floor, self.own, self.rest = {}, {}, {}, L["pieces"]; big = lambda o: float(np.ptp(corners(o.data), axis=0).max()); self.small = {k: max(big(self.parts[n]) for n in parts) < SMALL for k, parts in self.pieces.items()}
+            self.motion = AssemblyMotion(self.s, self.plan, self.small, self.drop_)
+            return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
         mid = Matrix.Translation(FS.STUDIO + np.array(self.s["show"].get("mid", [0, 0, 0]), float))
         for piece, x in L["pieces"].items():
             for n in x["parts"]:
@@ -227,16 +265,17 @@ class Actors(BF.Actors):
 
     def build(self, k):
         """Every piece where the plan has it at this frame, with its movement while the shutter is open."""
-        far = FS.STUDIO; half = np.array([0, 0, 0, 1.0]); when = lambda kk: np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); kk = np.array([k - .5, k, k + .5]); K = {b: when([k - b, k, k + b]) for b in (.25, .5)}
-        L_ = self.rest
-        for piece, parts in self.pieces.items():
-            r = K[.25 if self.small[piece] else .5]              # small parts: only half of their way while the shutter is open, so that they can still be read
-            p, q, V = RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = RB.qmul(np.tile(half, (3, 1)), q); p[:, 2] += self.drop_ * (1 - RB.ease(r, *RB.RISE))
+        kk = np.array([k - .5, k, k + .5])
+        for piece, r, p, q, V in self.motion.frame(k):
+            parts = self.pieces[piece]
             if r[-1] < 0: p, q = self.settle(self.plan["pieces"][piece]["body"], r, p, q)
             for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1
-            stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands, round(float(V[1]), 5) if piece in self.line else 0)
-            if self.stood.get(piece) == now: continue
-            if piece in self.line: self.lay(self.parts[parts[0]], piece, float(V[1]), L_[piece])
+            stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6
+            # A moving part can pass twice through the same central pose.
+            # Its animation keys belong to this frame's shutter alone.
+            now = (*p[1], *q[1], float(V[1]) if piece in self.line else 0) if stands else None
+            if stands and self.stood.get(piece) == now: continue
+            if piece in self.line: self.lay(self.parts[parts[0]], piece, float(V[1]), self.rest[piece])
             self.stood[piece] = now
             for n in parts:
                 o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and bpy.data.actions.remove(a); o.location, o.rotation_quaternion = p[1], q[1]
