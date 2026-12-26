@@ -125,6 +125,22 @@ def confirmed(q, row, t):
     return False
 
 
+def timely_pair(nav, q, row, t, lost):
+    """Confirm an in-time shadow observation only on the next 10 Hz scan."""
+    old = q.get("unchecked")
+    if not (getattr(nav, "shadow_search", False) and old and old[0] == row[0] == q["id"]
+            and row[8] == 0 and 0. < old[1] - q["t"] <= lost + 1.e-9
+            and 0. < t - old[1] <= .1 + 1.e-9 and np.linalg.norm(q["v"]) < .25):
+        return False
+    if any(dist(x, q["x"]) > .35 for x in (old[2], row[1:3])):
+        return False
+    if any(dist(r[1:3], x) <= .8 for r in nav.people if r[0] != q["id"]
+           for x in (q["x"], old[2], row[1:3])):
+        return False
+    return any(k.id == row[0] and getattr(k, "shadow_seen", None) == old[1] and k.seen == t
+               for k in nav.tracker.tracks)
+
+
 class ConfirmedFollow(VisibleFollow):
     """Measured-only tracking with delayed confirmation after a gap.
 
@@ -169,7 +185,10 @@ class ConfirmedFollow(VisibleFollow):
             # A stationary obstacle track can remain in avoidance for many
             # seconds. A passer-by can then inherit its ID, or a new ID at
             # the same spot. Neither proves continuity after losing sight.
-            if same[0][0] == q["id"] or np.linalg.norm(q["v"]) < .25:
+            # The only outstanding pair considered here began before
+            # the deadline. The ordinary two-centre check still applies.
+            if ((same[0][0] == q["id"] or np.linalg.norm(q["v"]) < .25)
+                    and not timely_pair(self.nav, q, same[0], self.t, self.LOST)):
                 q.pop("unchecked", None)
                 return []
         if same and measured and not confirmed(q, same[0], self.t):
