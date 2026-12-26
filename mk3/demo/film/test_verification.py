@@ -5,6 +5,7 @@ import json
 from contextlib import redirect_stdout
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -67,6 +68,29 @@ class VerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incomplete"):
                 verify.exposure_steps({}, dict(camera=dict(shutter=.12)), None, None)
         self.assertIs(verify.steps.AT, saved)
+
+    def test_blender_motion_only_at_short_shutter_close(self):
+        import bpy
+        import numpy as np
+
+        scene = bpy.context.scene
+        self.addCleanup(scene.frame_set, scene.frame_current, subframe=scene.frame_subframe)
+        obj = bpy.data.objects.new("shutter test", None)
+        scene.collection.objects.link(obj)
+        self.addCleanup(bpy.data.objects.remove, obj, do_unlink=True)
+        # A 50 mm pulse at the actual closing time is invisible to the
+        # half-frame guard, including the frame centre on both sides.
+        for t, x in ((1., 0.), (1.06, .05), (1.25, 0.)):
+            obj.location.x = x
+            obj.keyframe_insert(data_path="location", frame=t)
+        actors = SimpleNamespace(r=dict(hz=60, B={}, D={}), breeze=None, people=[], bodies={"mast": obj})
+        shot = {"id": "test", "n": 3, "speed": 1., "from": 0., "camera": {"shutter": .12}}
+        args = (dict(fps=24), shot, scene, actors)
+        with patch.object(verify.FS, "camera", return_value={"pos": np.zeros(3), "R": np.eye(3)}):
+            guard = verify.steps.film(*args)
+            actual = verify.exposure_steps(*args)
+        self.assertFalse(any(d > limit for _, d, limit, *_ in guard))
+        self.assertTrue(any(label == "step mast alone" and d > limit for label, d, limit, *_ in actual))
 
 
 if __name__ == "__main__":
