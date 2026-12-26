@@ -1,5 +1,10 @@
 # Crest30 development runs
 
+The subsequent [sensitivity tests](SENSITIVITY.md) found three
+stalled retreats and a separate compression failure on nearby inputs.
+The results below describe only the original draws. See also the
+[unverified hardware assumptions](HARDWARE.md).
+
 Two runs used the same set of 1,861 development draws and exactly the
 same 17 extracted files. Each draw is identified by its panel and seed.
 The order prioritised difficult cases from earlier revisions. The
