@@ -501,9 +501,9 @@ INS = {3: (4.0, 6.4, 500.0), 4: (5.6, 7.9, 900.0)}                  # heat-set i
 def strong(p):
     """Yield (MPa) of what a part is made of"""
     r = p.rho or ""
-    if re.fullmatch(r"plate_[LR]|deck", p.name):
+    if re.fullmatch(r"plate_[LR]|deck|belly_pan", p.name):
         return D.C.SY[D.metal(p.name)]
-    if re.fullmatch(r"belly_pan|drawer_[FR]|mast_box", p.name):
+    if re.fullmatch(r"drawer_[FR]|mast_box", p.name):
         return 193.0
     return {"al": 276.0, "al7075": 503.0, "pa12": 42.0, "petg": 45.0, "asa": 40.0, "pc": 30.0, "steel": 235.0, "ss": 200.0, "tpu": 25.0}.get(r, 140.0 if not r else 30.0)        # bought parts: cast aluminium
 

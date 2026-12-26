@@ -37,7 +37,9 @@ TUMBLE, TUM_F, TUM_M = (-32, -15, 5, 20, 34, 48, 69, 90, 111, 132, 146, 160, 180
 NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE, MADE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.3, 0.25              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
-LIFE_AL = {"al": (310.0, 97.0), "plate7075": (490.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
+# Post-formed 6061 pan. Use the specified minimum UTS and 90 MPa for
+# the high-cycle screening endpoint (below 97 MPa for the other 6061).
+LIFE_AL = {C.PAN_MATERIAL: (260.0, 90.0), "al": (310.0, 97.0), "plate7075": (490.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
 R_DISC, SLIT = 4.5, 0.1
 LAST, FINER = 2.0, 1.2                                              # mm, elements at the deck's outer screws on the plate that carries the arm, as in calc_plate.py; and for the check with a finer mesh
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
@@ -68,6 +70,8 @@ def ear(k):
 
 
 def metal(n):
+    if n in ("pan", "belly_pan"):   # joint group and solid respectively
+        return C.PAN_MATERIAL
     return "plate7075" if n.startswith(("plate_", "deck")) else "al" if n.startswith("drive") else "al5052"
 
 
