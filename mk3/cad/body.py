@@ -1881,7 +1881,12 @@ HOLE_ANT = (208.0, 84.0)               # leads of the antennas through the side 
 BAR_Y, BAR_A = (-21.0, 21.0), (8.5, 28.5)
 SOCK_A = 20.5
 SPK = (27.0, 94.0)                     # speaker in the inner wall: x from the pivot, z
+BED_U, BED_H = (1.0, 23.0), (.5, 43.5)  # two strips on each lateral face of the camera
+BED_T = .25
+WINDOW_JAMB = (-17.55, 18.70)         # back the ledge beyond the +/-16.7 rebate, leave room for the rear antennas
 SPEC.update({
+    "camera_bed": dict(pn="Camera lateral pad, 22 x 43 x 0.25 mm", material="two-part silicone compatible with PA12 and camera finish",
+                       process="Cast on the bench, mask glass and port. Lot test and cut wire per BELT.md", price=.35, verified=False),
     "belt_panel": dict(PRINT, price=92.0, qty_note="front and rear equal; skin, trough for the stowed tip wheels and camera pocket in one print"),
     "camera": dict(pn="Intel RealSense D435i", supplier="RealSense / Mouser", price=334.0, verified=True, source="data sheet: 90 x 25 x 25.05 mm, 75 g, 2 x M3 on 45 mm in the back, 3 mm deep, USB-C"),
     "camera_front": dict(pn="(front glass of the camera, same product)", price=0.0, supplier="-"),
@@ -1969,7 +1974,7 @@ def belt_panel():
     lo = lambda r0, r1, h0, h1: rot_y(box(r0, r1, -40, 40, H_CAM + h0, H_CAM + h1), -a)
     pocket = cam_box(2.2).cut(cam_box(.25, r, 300), lo(200, r + 1, -18, 18), lo(200, r + .3, 30, 60), lo(200, r + .3, -60, -30), rot_y(box(r - 8, r + 22, -8, 8, H_CAM - 60, H_CAM - 44), -a))
     s = s.cut(sector(R_WIN, 300, CAM_WIN[0] - .37, CAM_WIN[1] + .37, -Y_WIN - 1.7, Y_WIN + 1.7, 12))
-    s = s.fuse(pocket.intersect(cyl(R_WIN, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), -Y_WIN - 1.6, Y_WIN + 1.6).intersect(cyl(R_WIN, (0, -70, 0), (0, 70, 0))))
+    s = s.fuse(pocket.intersect(cyl(R_WIN, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), *WINDOW_JAMB).intersect(cyl(R_WIN, (0, -70, 0), (0, 70, 0))))
     s = s.cut(flat(cam_view(), -Y_WIN, Y_WIN), cam_box(.25, r, r + 25), cyl(62.6, (S.PIVOT_X, -40, 0), (S.PIVOT_X, 34, 0)))
     x, z = HOLE_ANT
     s = s.cut(cyl(3.3, (x, y0 - 1, z), (x, y0 + 3, z)))
@@ -1987,7 +1992,18 @@ def belt_panel():
     s = s.fuse(cyl(27.5, (x, y1 - 4.5, z), (x, y1, z)).intersect(slab(panel_room(), y0, y1)))
     s = s.cut(cyl(25.3, (x, y1 - 1.6, z), (x, y1 + 1, z)), cyl(23.0, (x, y1 - 10, z), (x, y1 + 1, z)))
     s = s.fuse(edge_lip(A_PAN[0] + .3, A_PAN[1] - .3))
-    return solid(max(s.clean().Solids(), key=lambda q: q.Volume()))
+    shell = solid(max(s.clean().Solids(), key=lambda q: q.Volume()))
+    return solid(shell.fuse(I.belt_sector(1, False)).clean())
+
+
+def camera_beds():
+    """Four pads inside the existing pocket. No glue on the glass."""
+    a, r, _ = CAM
+    for side in (-1, 1):
+        for end in (-1, 1):
+            y = sorted((side*12.5, side*(12.5+BED_T)))
+            h = sorted(H_CAM + end*d for d in BED_H)
+            yield rot_y(box(r+BED_U[0], r+BED_U[1], *y, *h), -a)
 
 
 def belts(k):
@@ -1998,6 +2014,10 @@ def belts(k):
         k.both(f"panel_bush{i}", cyl(R_BUSH, (x, -(YO if d > 20 else YP + T_WEB + .1), z), (x, -YP + .1, z)), key="panel_bush", render="alu", rho="al")
         k.link2(f"panel_bush{i}_{{s}}", "plate_{R}", "bonded with a drop of acrylic, so that it stays when the panel leaves")
         k.screw2(f"panel_screw_{{s}}{i}", 4, (x, -YO - (H_ARCH if on_arch else 0), z), (0, 1, 0), ["plate_{R}", f"panel_bush{i}_{{s}}", "belt_panel_{s}"], end="insert", head="BHCS" if on_arch else "FHCS", grade="8.8", step="B10 belt panels", tool_len=60)
+    for i, shape in enumerate(camera_beds()):
+        k.both(f"camera_bed{i}", shape, key="camera_bed", render="rubber", kind="consumable", mass=shape.Volume()*I.BELT_RHO)
+        for part in ("camera", "belt_panel"):
+            k.link2(f"camera_bed{i}_{{s}}", part+"_{s}", "silicone bonded in place, cut out on the bench. Renew per BELT.md")
     k.both("camera", cam_box(0, r, r + 24.0), render="alu", mass=0.074, kind="cots")
     k.both("camera_front", cam_box(0, r + 24.0, r + 25.05), render="glass", mass=0.001, kind="consumable")
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))

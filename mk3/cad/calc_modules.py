@@ -21,6 +21,7 @@ import body as B
 import iface as I
 import calc_drop as D
 import calc_landing as L
+import belt_support as belt
 from base import *
 
 G = 9.81
@@ -78,7 +79,7 @@ NOW = [L.JUDGED]
 
 class Solid:
     """Pieces {name: (shape, material)} grown together where they touch. held(x, y, z): fixed nodes, or three masks for fixed along x, y, z; loads are added with add(), solved at once."""
-    def __init__(self, pieces, held, h, fine=()):
+    def __init__(self, pieces, held, h, fine=(), block=40000):
         with tempfile.TemporaryDirectory(prefix="mod_") as tmp:
             X, T, own = D.mesh({n: s for n, (s, _) in pieces.items()}, tmp, h, fine)
         T = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
@@ -92,7 +93,7 @@ class Solid:
         new[self.free] = np.arange(len(self.free))
         K = sp.csr_matrix((len(self.free),) * 2)
         for k, C in enumerate(self.C):
-            for q in np.array_split(T[own == k], max(1, (own == k).sum() // 40000)):
+            for q in np.array_split(T[own == k], max(1, (own == k).sum() // block)):
                 e = 0
                 for L in D.GAUSS:
                     H, J = D.strain(X, q, L)
@@ -137,10 +138,10 @@ class Solid:
             w[pads] = nnls(L.T, -np.linalg.solve(L, P @ w), maxiter=5000)[0]
         return W
 
-    def stress(self, name, W):
+    def stress(self, name, W, samples=1500000):
         """Of each element of the piece: the largest von Mises stress of its points over all cases, and in which case"""
         T, C, S_, I_ = self.el[name], self.C[self.names.index(name)], [], []
-        for t in np.array_split(T, max(1, len(T) * W.shape[1] // 1500000)):
+        for t in np.array_split(T, max(1, len(T) * W.shape[1] // samples)):
             u, out = (self.U[t] @ W).reshape(len(t), 30, -1), 0
             for q in D.GAUSS:
                 s = np.einsum("eik,ekw->eiw", np.einsum("ij,ejk->eik", C, D.strain(self.X, t, q)[0]), u, optimize=True)
@@ -556,10 +557,13 @@ def table():
     """Every group of HUNG as a rigid body on its screws; every part above 50 g must be in one of them or in one of the other calculations."""
     (P, J, mp), seen = robot(), {}
     mast(P, mp)
+    carriers = {}
     print("\nHung parts: mass, screws; hardest landing; the weakest screw with its wall and thread, no friction counted; needs 1.15")
     for name, (parts, screws, f0, zeta, shock) in HUNG.items():
         is_ = lambda n: re.fullmatch(parts, n) or f"@{P[n].body}" in parts.split("|")
         on, by = [n for n in P if is_(n) and P[n].kind != "fastener"], [j for j in J if re.fullmatch(screws, j.name)]
+        if name.startswith("belt panel "):
+            on.extend(n for n in belt.extras(P, name[-1]) if n not in on)
         assert on and by, (name, on, len(by))
         seen |= {n: name for n in on}
         own = combine([mp[n] for n in on])
@@ -577,6 +581,17 @@ def table():
         pull, side = np.clip(-ax, 0, None), np.linalg.norm(f - ax[..., None] * n[:, None], axis=2)
         can = np.array([screw_can(j, P) for j in by])
         use = pull / can[:, :1] + side / can[:, 1:]
+        if name in ("arm F with its drive", "arm R with its drive"):
+            carriers[name[4]] = belt.carrier(c, r, n, can, use)
+        if name.startswith("belt panel "):
+            # The panel loads now split between three inserts and the bonded,
+            # stationary motor case. Report the unassisted counterfactual too.
+            print(f"   {name} without a cured joint: SF {1/use.max():.2f}. Do not load until cured and tested per BELT.md")
+            own_forces = m * G * V
+            pull, side, use, condition, combined, adhesive = belt.cases(name[-1], c, r, n, can, own_forces, carriers[name[-1]])
+            row(name, "PU normal and shear on rigid seat", adhesive, 1., "fraction")
+            row(name, "motor screws with arm and seat", combined, 1., "fraction")
+            print(f"   critical seat stiffness case (insert N/mm, PU MPa, bond gap mm) {condition}. Also run calc_belt.py")
         i, v = np.unravel_index(use.argmax(), use.shape)
         ROWS.append((name, "its screws", 1 / use[i, v], 1.15))
         if "CARGO" in parts:

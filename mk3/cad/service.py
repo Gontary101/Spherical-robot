@@ -37,6 +37,10 @@ _other = [(p, j and j.replace("_L", "_R"), q.replace("_L", "_R"), neg(d)) for p,
 _unit = lambda t: rf"arm_(hub|tube|tip|ring|act|detent_plunger)_{t}\d?|(tip|skate|omni)_\w+_{t}\d?"
 
 
+BELT_UNDO = ("Support the panel. With the drawer out, pull the embedded wire through the sacrificial PU bond on the fixed stator. "
+             "Keep the camera pads on the panel. Strip both seats, inspect and renew per BELT.md before loading the robot.")
+
+
 def _arm(t, near, d, drawer):
     """Arm t between the plates; `near` is the wheel on the side of its trunnion, d the way out"""
     off, y = (_wheel_off, _other) if near == "L" else (_other, _wheel_off), Y_ if near == "L" else neg(Y_)
@@ -161,6 +165,11 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             for k in JOBS if "battery pack out" in k} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
+
+
+for _job, _steps in JOBS.items():
+    if any(step[0] == "belt panel" for step in _steps):
+        NOTES[_job] = NOTES.get(_job, "") + " " + BELT_UNDO
 
 
 def units():
