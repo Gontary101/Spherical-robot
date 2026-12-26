@@ -399,6 +399,7 @@ class Overlays:
     def update(self, k):
         t = float(FS.rec_time(self.F, self.s, k)); i = t * self.r["hz"]; ov = self.s["overlays"]
         if "path" in ov:
+            X = fa = None
             P = FS.latest(self.r["path"], i)
             if P and len(P) > 2:                                   # starts under the robot, fades in from there
                 P = np.array(P)[:, :2]; here = FS.pose(self.r["B"]["base"], self.r["hz"], t)[0][:2]; j = int(np.argmin(np.hypot(*(P - here).T))); P = P[max(0, j):]
@@ -406,10 +407,13 @@ class Overlays:
                 if c[-1] > .2:
                     m = np.arange(0, c[-1], .03); X = np.stack([np.interp(m, c, P[:, q]) for q in (0, 1)], 1); g = np.exp(-.5 * (np.arange(-6, 7) / 2.5) ** 2); g /= g.sum()
                     X = np.stack([np.convolve(np.pad(X[:, q], 6, mode="edge"), g, "valid") for q in (0, 1)], 1); fa = np.clip((m - .28) / .5, 0, 1) * np.clip((c[-1] - m) / .3, 0, 1)
-                    self._set("path", X, lambda X: self._ribbon("path", X, .018, fa))
+            self._set("path", X, lambda X: self._ribbon("path", X, .018, fa))
         if "goal" in ov:
             g = FS.latest(self.r["goal"], i); a = np.linspace(0, 2 * math.pi, 73)
-            if g and self.key.get("goal_") != g: self.key["goal_"] = g; self._set("goal", np.c_[g[0] + .18 * np.cos(a), g[1] + .18 * np.sin(a)], lambda X: self._ribbon("goal", X, .012))
+            if not g:
+                self.key.pop("goal_", None)
+                self._set("goal", None, None)
+            elif self.key.get("goal_") != g: self.key["goal_"] = g; self._set("goal", np.c_[g[0] + .18 * np.cos(a), g[1] + .18 * np.sin(a)], lambda X: self._ribbon("goal", X, .012))
         if "points" in ov: self._set("points", FS.latest(self.r["points"], i), self._points)
         if "grid" in ov: self._set("grid", FS.latest(self.r["grid"], i), self._grid)
 
@@ -594,8 +598,11 @@ class Breeze:
             o.hide_render = o.name in out
             if o.hide_render: continue
             now = w._track(o, t)[2]
-            if now or self.flew.get(o.name, True) or k < (self.at or 0): w.pose_fly(o, t, k)      # also when the frames are not taken in their order: a leaf that has fallen hangs in its tree again
-            self.flew[o.name] = now; now and self.air.append(o)
+            # A worker can skip the entire flight. Both endpoints are still,
+            # one on the tree and one on the ground.
+            phase = 0 if now else -1 if t <= o["fly"][0] else 1
+            if now or self.flew.get(o.name) != phase: w.pose_fly(o, t, k)
+            self.flew[o.name] = phase; now and self.air.append(o)
         self.at = k; return self.air
 
 
