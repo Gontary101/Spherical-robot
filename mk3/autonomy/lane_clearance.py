@@ -6,6 +6,19 @@ import numpy as np
 def steer(actors, state, step, toward, robot, *, street=False):
     """Step around a stall or walker, testing 35 cm of the next stride."""
     p = state["p"]
+    # Once _round has actually started a pass, steer toward a 20 cm
+    # margin beyond its axle clearance before the next stride forces a
+    # sharp lateral turn. This affects only the preferred direction. The
+    # full 35 cm corridor and every existing clearance check still apply.
+    passing = getattr(actors, "lane_pass", None)
+    if (passing is not None and not street and state.get("side")
+            and np.linalg.norm(p-robot) < 1.6):
+        outward = state["side"] * np.array([-toward[1], toward[0]])
+        offset = actors.AXLE_OFF + .20
+        if (robot-p) @ toward > 0. and (p-robot) @ outward < offset-.05:
+            aim = robot-p + offset*outward
+            step = aim * (min(np.linalg.norm(step), 1.) / np.linalg.norm(aim))
+            passing["proposals"] += 1
     speed = np.linalg.norm(step)
     if speed < 1.e-9:
         return step

@@ -56,6 +56,15 @@ class Report(unittest.TestCase):
         opts["guide_stride"] = True
         log.append(dict(event="guide stride", t=0., pauses=0, held=0))
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log.extend([dict(event="lane clearance", t=0.), dict(event="lane passing", t=0., proposals=0)])
+        valid = campus_report.row(r, "hash", "follow_me", 0, lane_clearance=True, lane_pass=True, **opts)
+        self.assertFalse(valid["concerns"])
+        invalid = campus_report.row(r, "hash", "follow_me", 0, lane_pass=True, **opts)
+        self.assertIn("lane passing", invalid["concerns"])
+        log[-1]["proposals"] = 1
+        invalid = campus_report.row(r, "hash", "follow_me", 0, lane_clearance=True, lane_pass=True, **opts)
+        self.assertIn("lane passing", invalid["concerns"])
+        del log[-2:]
         log[-1]["held"] = 1
         self.assertIn("guide stride", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         opts["guard_merge"] = False

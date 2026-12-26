@@ -45,6 +45,34 @@ class GuideCase(unittest.TestCase):
         self.assertEqual(p["wait"], .30)
         self.assertEqual(actors.street_event["holds"], 1)
 
+    def test_preferred_side_still_checks_the_route(self):
+        from lane_clearance import steer
+        actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8)])
+        actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        actors.street_event = dict(holds=0, steers=0)
+        actors.body = 0., False
+        state = actors.dyn[0]
+        robot = np.array([3.35, 4.])
+        toward = np.array([1., 0.])
+        step = .8*toward
+        state["side"] = 1.
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot), step)
+        actors.lane_pass = dict(proposals=0)
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot, street=True), step)
+        for side in (-1., 1.):
+            state["side"] = side
+            direction = steer(actors, state, step, toward, robot)
+            self.assertAlmostEqual(np.linalg.norm(direction), .8)
+            self.assertGreater(direction[1]*side, 0.)
+        state["side"] = 0.
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot), step)
+        self.assertEqual(actors.lane_pass["proposals"], 2)
+        state["side"] = 1.
+        actors.lane_plan.segment = lambda p, q: False
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot), np.zeros(2))
+        self.assertEqual(actors.lane_event["holds"], 1)
+
     def test_wait_before_reversing_a_stride(self):
         for name in ("lane0", "person1"):
             actors = Actors([person(name, [(2., 4.), (3., 4.)], .8)])

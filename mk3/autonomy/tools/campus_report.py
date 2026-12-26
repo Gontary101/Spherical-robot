@@ -17,7 +17,7 @@ from filmspec import load_limits  # noqa: E402
 
 def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
         guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
-        guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False):
+        guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
@@ -52,6 +52,14 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
     if running != int(guide_pass) or ended != running or (guide_pass and not guide):
         issues.append("cooperative guide scenario")
     for prefix, log in ((True, info.get("options", [])), (False, score.get("events", []))):
+        passing = [item for item in log if item["event"] == "lane passing"]
+        if len(passing) != int(lane_pass) or lane_pass and not (guide and lane_clearance):
+            issues.append("lane passing")
+        elif passing:
+            event, = passing
+            count = event["proposals"]
+            if event["t"] != 0. or type(count) is not int or count < 0 or prefix and count:
+                issues.append("lane passing")
         stride = [item for item in log if item["event"] == "guide stride"]
         if len(stride) != int(guide_stride) or guide_stride and not guide:
             issues.append("guide stride")
@@ -134,7 +142,7 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
 
 def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
           guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
-          guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False):
+          guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -144,7 +152,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
             raw = path.read_bytes()
             entry = row(json.loads(raw), manifest, mission, seed, guide_pass, slide_round, yield_ball,
                         lane_clearance, guide_wait, street_clearance, aisle_priority, guide_skate, wait_throw, reverse_support,
-                        guard_merge, turn_landing, shadow_search, hold_merge, guide_stride, roller_edge)
+                        guard_merge, turn_landing, shadow_search, hold_merge, guide_stride, roller_edge, lane_pass)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -155,7 +163,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
             entry["concerns"].append("different simulation models")
     return dict(mission=mission, guide_pass=guide_pass, slide_round=slide_round, yield_ball=yield_ball, wait_throw=wait_throw,
                 reverse_support=reverse_support, guard_merge=guard_merge, turn_landing=turn_landing, shadow_search=shadow_search, hold_merge=hold_merge,
-                guide_stride=guide_stride, roller_edge=roller_edge,
+                guide_stride=guide_stride, roller_edge=roller_edge, lane_pass=lane_pass,
                 lane_clearance=lane_clearance, guide_wait=guide_wait, street_clearance=street_clearance, aisle_priority=aisle_priority, guide_skate=guide_skate,
                 manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
@@ -176,6 +184,7 @@ def main():
     parser.add_argument("--lane-clearance", action="store_true")
     parser.add_argument("--guide-wait", action="store_true")
     parser.add_argument("--guard-merge", action="store_true")
+    parser.add_argument("--lane-pass", action="store_true")
     parser.add_argument("--guide-stride", action="store_true")
     parser.add_argument("--hold-merge", action="store_true")
     parser.add_argument("--shadow-search", action="store_true")
@@ -186,7 +195,7 @@ def main():
     opt = parser.parse_args()
     result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass,
                    opt.slide_round, opt.yield_ball, opt.lane_clearance, opt.guide_wait, opt.street_clearance, opt.aisle_priority, opt.guide_skate,
-                   opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride, opt.roller_edge)
+                   opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride, opt.roller_edge, opt.lane_pass)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 
