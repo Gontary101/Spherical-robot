@@ -51,6 +51,23 @@ class VerificationTests(unittest.TestCase):
                 self.assertNotEqual(self.invoke(*args), 0)
                 self.assertEqual(self.receipt.read_text(), "{}")
 
+    def test_short_exposure_keeps_original_guard(self):
+        guard = (-.25, 0., .25)
+        for camera, expected in (({}, [guard]), ({"shutter": .12}, [(-.06, 0., .06), guard]),
+                                 ({"shutter": .3}, [(-.15, 0., .15), guard])):
+            shot = dict(camera=camera)
+            saved = verify.steps.AT
+            with patch.object(verify.steps, "film", side_effect=lambda *args: [verify.steps.AT]):
+                self.assertEqual(verify.exposure_steps({}, shot, None, None), expected)
+            self.assertIs(verify.steps.AT, saved)
+
+    def test_failed_check_restores_clock(self):
+        saved = verify.steps.AT
+        with patch.object(verify.steps, "film", side_effect=ValueError("incomplete")):
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                verify.exposure_steps({}, dict(camera=dict(shutter=.12)), None, None)
+        self.assertIs(verify.steps.AT, saved)
+
 
 if __name__ == "__main__":
     unittest.main()

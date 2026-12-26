@@ -21,7 +21,12 @@ class PlanTests(unittest.TestCase):
                              ({"show": {"layout": True}}, "pairs"),
                              ({"show": {"build": []}}, "pairs")):
             shot["n"] = 240
+            shot["camera"] = dict(shutter=.12)
             good = dict(steps=True, every=1, coverage=dict(method=method, frames=240))
+            if method != "pairs":
+                good["coverage"]["shutter"] = .12
+                wrong = {**good, "coverage": dict(method=method, frames=240, shutter=.5)}
+                self.assertIn("coverage", P.coverage(shot, wrong))
             self.assertIsNone(P.coverage(shot, good))
             for wrong in (dict(steps=False), dict(every=6), dict(coverage=None),
                           dict(coverage=dict(method=method, frames=239)),

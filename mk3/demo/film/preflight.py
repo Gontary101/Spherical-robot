@@ -98,6 +98,7 @@ def coverage(shot, receipt):
     data = receipt.get("coverage") if isinstance(receipt, dict) else None
     if (not isinstance(data, dict) or type(data.get("frames")) is not int
             or data["frames"] != shot["n"] or data.get("method") != method
+            or (method != "pairs" and data.get("shutter") != shot["camera"].get("shutter", .5))
             or receipt.get("steps") is not True or type(receipt.get("every")) is not int
             or receipt["every"] != 1):
         return "missing or incomplete geometry coverage in verified.json"

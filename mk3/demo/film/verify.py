@@ -194,12 +194,35 @@ def within(pts, o):
 def trim(libc=ctypes.CDLL("libc.so.6") if sys.platform == "linux" else None): gc.collect(); libc and libc.malloc_trim(0)      # what was freed goes back to the machine
 
 
+def exposure_offsets(shot):
+    """Keep the original half-frame guard and check the actual centred shutter as well."""
+    shutter = shot["camera"].get("shutter", .5)
+    if not 0 < shutter < 1:
+        raise ValueError(f"unsupported shutter {shutter}")
+    return tuple(sorted({-.25, .25, -shutter / 2, shutter / 2}))
+
+
+def exposure_steps(F, shot, scene, actors):
+    # steps.film expects one triplet per frame, even when two widths are
+    # checked. Blender evaluates one shot on its main thread.
+    saved = steps.AT
+    checks = []
+    try:
+        for half in exposure_offsets(shot):
+            if half > 0:
+                steps.AT = (-half, 0., half)
+                checks.extend(steps.film(F, shot, scene, actors))
+    finally:
+        steps.AT = saved
+    return checks
+
+
 def check(F, s, every, log):
     q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world; bad = []; home = {}; worst = {}
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
     if s.get("explode") is not None:                             # drawn apart on purpose; but nothing may jump, and no part may go through another one
-        L = steps.film(F, s, S, act) + apart.check(F, s) + apart.pairs(); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
-        log.setdefault("coverage", {})[s["id"]] = dict(method="exploded", frames=s["n"])
+        L = exposure_steps(F, s, S, act) + apart.check(F, s) + apart.pairs(); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
+        log.setdefault("coverage", {})[s["id"]] = dict(method="exploded", frames=s["n"], shutter=s["camera"].get("shutter", .5))
         log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
     if s["scene"] == "campus":
         for w, k, n, at in unseen.look(F, s, S, act): bad.append(dict(shot=s["id"], frame=k, pair=f"in the picture: {w}", depth=n, limit=0, at=at)); worst.setdefault(f"in the picture: {w}", dict(depth=n, limit=0, at=at, frame=k))
@@ -276,7 +299,7 @@ def check(F, s, every, log):
             hull = min((x for x in low if x[0].group in ("base", "mast")), key=lambda x: x[2], default=None)
             if hull and hull[2] < gap[0]: gap = (hull[2], hull[0].name, k)
             for m, at, h in low: h < -5e-4 and note(f"{m.name} below the ground", -h, LIMIT["default"], tuple(np.round(at, 3)), k)
-        for a in (-.25, .25) if s["scene"] == "campus" else ():   # what flies about: also where the exposure begins and ends, from there Cycles draws its streak
+        for a in exposure_offsets(s) if s["scene"] == "campus" else ():   # moving clutter at the guard and actual shutter endpoints
             f = k + a; j = int(np.floor(f)); S.frame_set(j, subframe=f - j); dg = bpy.context.evaluated_depsgraph_get(); M = []
             for o in act.moved:
                 for c in [o, *o.children_recursive]:
@@ -319,8 +342,8 @@ def check(F, s, every, log):
         full_frames += int(full)
         print(f"  {s['id']} {k}: {len(bad)} violations so far; {int(open('/proc/self/statm').read().split()[1]) * 4096 / 1e9:.2f} GB, {time.time() - t0:.0f} s", flush=True)
     if s["n"] <= BF.opt("frames", s["n"]) and not sink and not BF.opt("only", ""):         # nothing jumps between the frames looked at: every object, at three moments of every exposure
-        for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
-        log.setdefault("coverage", {})[s["id"]] = dict(method="meshes", frames=full_frames)
+        for w, d, lim, at, k in exposure_steps(F, s, S, act): note(w, d, lim, at, k)
+        log.setdefault("coverage", {})[s["id"]] = dict(method="meshes", frames=full_frames, shutter=s["camera"].get("shutter", .5))
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
     if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
