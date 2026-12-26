@@ -75,6 +75,15 @@ class Freeze(unittest.TestCase):
         self.assertTrue((self.out / "freeze.md").read_text().endswith(self.report["verdict"] + "\n"))
         return code
 
+    def test_frame_consumers_wait_for_the_shared_assembly(self):
+        for consumer in ("calc body", "tilted drop", "fea body",
+                         "printed rim", "room in the wheels", "plate under load"):
+            with self.subTest(consumer=consumer):
+                todo = [("build", ["build"], (), 30, None), *F.STEPS]
+                _, selected = F.plan(todo, {}, str(self.work), [consumer])
+                self.assertEqual([s[0] for s in selected], ["build", consumer])
+                self.assertIn("build", selected[-1][2])
+
     def test_only_and_resume(self):
         self.assertTrue(self.invoke("--only", "modules in a landing", "--copy"))
         self.assertEqual(self.ran, ["build", "calc_landing.py", "calc_modules.py"])
