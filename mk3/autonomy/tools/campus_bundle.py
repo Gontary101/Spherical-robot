@@ -41,6 +41,9 @@ def collect(revision, patterns):
 
 
 def package(args):
+    selected = getattr(args, "climb", None)
+    if selected and not args.control:
+        raise ValueError("--climb needs an explicit base --control revision")
     cad = args.table.read_bytes()
     if digest(cad) != args.sha256:
         raise ValueError("unverified CAD mass export")
@@ -49,6 +52,14 @@ def package(args):
     control, controller = collect(args.control or nav, CONTROL)
     if not {"mk3/control/wbc.py", "mk3/control/lowlevel.py", "mk3/control/arm_air.npz"}.issubset(controller):
         raise ValueError("incomplete controller revision")
+    # A front-roller trial needs the terrain estimator from the development
+    # commit while keeping the previous WBC and arm table byte-identical.
+    if selected:
+        path = "mk3/control/climb.py"
+        climb, module = collect(selected, (path,))
+        if path not in controller or set(module) != {path}:
+            raise ValueError("missing climb.py in the base or selected revision")
+        controller[path] = module[path]
     files.update(base)
     files.update(controller)
     if args.checkpoints:
@@ -66,6 +77,8 @@ def package(args):
     files["sources.txt"] = f"navigation {nav}\nworld {world}\n".encode()
     if args.control:
         files["sources.txt"] += f"control {control}\n".encode()
+    if selected:
+        files["sources.txt"] += f"mk3/control/climb.py {climb}\n".encode()
     files["run.sh"] = ("""#!/bin/bash
 set -eu
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
@@ -85,6 +98,7 @@ if __name__ == "__main__":
     ap.add_argument("output", type=Path)
     ap.add_argument("--nav", required=True, help="navigation and controller commit")
     ap.add_argument("--control", help="explicit control revision including its arm table, defaults to --nav")
+    ap.add_argument("--climb", help="explicit source of climb.py in a terrain comparison with --control")
     ap.add_argument("--world", required=True, help="simulation, spec and demo commit")
     ap.add_argument("--table", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
