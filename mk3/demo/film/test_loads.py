@@ -47,7 +47,9 @@ class FilmLoadTests(unittest.TestCase):
         self.assertEqual(controls["getup"], "getup")
         self.assertEqual(controls["unfold"], "c6_guided")
         self.assertEqual(controls["rolling"], "rolling")
-        self.assertEqual(controls["round"], "c6_guided")
+        self.assertEqual(controls["round"], "daily_guided")
+        for name in ("stairs", "push", "ramp"):
+            self.assertEqual(controls[name], "c6_guided")
 
     def test_historical_exterior_release_does_not_replace_freeze(self):
         s = dict(id="home", scene="studio", controller="c6", rec="unfold")

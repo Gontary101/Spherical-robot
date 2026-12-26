@@ -72,6 +72,9 @@ def controller(name):
     active = FS._released(FS.MK3, tuple(FS._stamp(os.path.join(FS.MK3, p)) for p in ("sim/model.py", "spec.py")))
     if snapshot["table"] != active["table"] or snapshot["masses"] != active["masses"]:
         return f"{name} mass table or compiled body data differ from current simulation"
+    if name == "daily_guided":
+        from tools import daily_check
+        return daily_check.check(home, compiled=snapshot)
 
 
 def inspect(path=None):
@@ -173,6 +176,11 @@ def inspect(path=None):
 
         def validate():
             r = FS.rec(name)
+            if shot["controller"] == "daily_guided" or name.startswith("round_"):
+                from tools import daily_check
+                note(daily_check.check(Path(FS.RELEASED, daily_check.NAME), shot=shot,
+                                       path=Path(FS.REC, name + ".json"), recording=r), sid)
+
             if scene == "campus":
                 distance, frame = FS.nearest(f, shot)
                 if distance < FS.NEAR:
