@@ -24,6 +24,10 @@ STAGES = {
         "traction",
         "d55f89637c2b2bd91547b2058968dd82b61703b1c71476602651aa789a8e470c",
     ),
+    31: (
+        "reserve",
+        "986d0db5897288c58bf3579bbd247929f258e4ac57dccc3b0e1243620a934513",
+    ),
 }
 DEFAULT = 30
 
