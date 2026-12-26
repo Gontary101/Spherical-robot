@@ -1,6 +1,7 @@
 """Does the robot touch itself in a recording? Every pair of groups that move against each other (body, wheels, arms, tips, mast), with the meshes of robot.glb that are rendered, at the recording's
 full rate and finer: never more than 4 mm of motion between two looks. What verify.py sees only in the pictures it looks at (0.04 s of two arms in each other is one of them), this sees between them.
     python3 joints.py unfold push ...      (python with numpy, scipy, python-fcl; names or files); known answers first, result in out/joints.json; python3 joints.py test: only those
+Check the original samples and the film's regular grid separately. Each uses its own body poses, mast and arm angles.
 Where two parts are in each other at home already (threads, bearings, flanges: the CAD draws them so) only what comes on top counts."""
 import broke  # noqa: F401  first: no error reads like a verdict
 import json
@@ -108,7 +109,7 @@ class Robot:
 
 def check(r, robot, t0=0.0, t1=1e9):
     """[(pair, m, time)] of a recording: what goes deeper into each other than LIMIT; and what was looked at."""
-    hz, n = r["hz"], len(r["t"]); B = {b: np.array(P, float).reshape(-1, 7) for b, P in (r.get("bodies") or r["B"]).items() if b in robot.G}; B["mast"] = None; H = {b: np.array(r["home"].get(b, (0, 0, 0))[:3], float) for b in B}; m = np.array(r["mast"], float); bad, looks = {}, 0
+    hz, n = r["hz"], len(r["t"]); B = {b: np.array(P, float).reshape(-1, 7) for b, P in (r.get("B") or r["bodies"]).items() if b in robot.G}; B["mast"] = None; H = {b: np.array(r["home"].get(b, (0, 0, 0))[:3], float) for b in B}; m = np.array(r["mast"], float); bad, looks = {}, 0
 
     def pose(b, f):
         i = min(int(f), n - 2); u = f - i; b_ = "base" if b == "mast" else b; p, q = B[b_][i], B[b_][i + 1]; M = mat(p[:3] * (1 - u) + q[:3] * u, p[3:] * (1 - u) + (q[3:] if p[3:] @ q[3:] >= 0 else -q[3:]) * u); h = np.eye(4); h[:3, 3] = -H[b_]
@@ -160,7 +161,7 @@ def air(r):
     clearance = runpy.run_path(ARM_TABLE)["air"]
     q = {}
     for k in "FR":
-        a, b = (np.array((r.get("bodies") or r["B"])[n], float).reshape(-1, 7)[:, 3:].T for n in ("base", "arm" + k)); w = (a * b).sum(0); y = a[0] * b[2] - a[2] * b[0] + a[1] * b[3] - a[3] * b[1]
+        a, b = (np.array((r.get("B") or r["bodies"])[n], float).reshape(-1, 7)[:, 3:].T for n in ("base", "arm" + k)); w = (a * b).sum(0); y = a[0] * b[2] - a[2] * b[0] + a[1] * b[3] - a[3] * b[1]
         x = np.mod((1 if k == "F" else -1) * 2 * np.arctan2(y, w), 2 * np.pi); q[k] = np.where(x > 5.3, x - 2 * np.pi, x)      # 0 folded in, 4.27 the stop
     n = len(q["F"])
     t = np.arange(10 * (n - 1) + 1) / 10
@@ -189,14 +190,75 @@ def test():
     return wrong
 
 
+def recordings(path):
+    """Two consistent kinematic tracks. FS.load retimes B and mast, but leaves bodies raw."""
+    fingerprint = FS.sha(path)
+    with open(path) as stream:
+        r = json.load(stream)
+    source = {k: r[k] for k in ("bodies", "home", "hz", "mast", "t")}
+    del r
+    film = FS.load(path)
+    if FS.sha(path) != fingerprint:
+        raise ValueError(f"{path} changed while loading")
+    stamps = np.asarray(source["t"], float)
+    n = len(stamps)
+    if (n < 2 or stamps.shape != (n,) or not np.isfinite(stamps).all()
+            or stamps[0] < 0 or np.any(np.diff(stamps) <= 0)
+            or not math.isfinite(source["hz"]) or source["hz"] <= 0):
+        raise ValueError(f"invalid sample times in {path}")
+    if set(film["B"]) != set(source["bodies"]):
+        raise ValueError(f"different body lists in {path}")
+    for bodies, mast in ((source["bodies"], source["mast"]), (film["B"], film["mast"])):
+        if len(mast) != n or not np.isfinite(mast).all() or any(
+                np.size(track) != 7 * n or not np.isfinite(track).all() for track in bodies.values()):
+            raise ValueError(f"incomplete pose samples in {path}")
+    # The unretimed body array cannot be paired with the retimed mast.
+    del film["bodies"]
+    film["t"] = (np.arange(n) / film["hz"]).tolist()
+    return fingerprint, {"source": source, "film": film}
+
+
+def measure(path, name, r, robot):
+    """A fresh spatial cache for each track. Report source times in simulation seconds."""
+    t = time.time()
+    o, looks = report(r, robot.ready())
+    g, when = air(r)
+
+    def seconds(v):
+        if name == "film":
+            return float(v)
+        return float(np.interp(v * r["hz"], np.arange(len(r["t"])), r["t"]))
+
+    bad = [(w, round(d, 5), round(seconds(s), 6)) for w, d, s, _ in o if d > LIMIT]
+    print(f"{path} ({name}): {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm"
+          f" in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
+          f"by the controller's table the arms have {1e3 * g:.2f} mm of air at least,"
+          f" at {seconds(when):.3f} s", flush=True)
+    for w, d, s, at in o[:12]:
+        if d > 1e-4:
+            print(f"   {'FAIL' if d > LIMIT else 'ok  '} {w:50s} {1e3 * d:5.1f} mm at {seconds(s):.3f} s")
+    return dict(samples=len(r["t"]), air=(g, seconds(when)), looks=looks, bad=bad)
+
+
 def main():
-    if (e := test()) or sys.argv[1:] == ["test"]: sys.exit(f"{e} known answers are wrong: nothing is checked with a check that does not see them" if e else 0)
-    if not sys.argv[1:]: sys.exit("nothing named to look at")
-    P = [p if os.path.exists(p) else os.path.join(FS.REC, p + ".json") for p in sys.argv[1:]]; L = [(p, FS.load(p)) for p in P]; robot = Robot(bodies=set().union(*[r["bodies"] for _, r in L])).ready(); f = os.path.join(FS.OUT, "joints.json")
-    for p, r in L:
-        t = time.time(); o, looks = report(r, robot); bad = [x for x in o if x[1] > LIMIT]; g = air(r); e += len(bad) + (not math.isfinite(g[0]) or g[0] <= 0); print(f"{p}: {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
-                                                                                                 + f"by the controller's table the arms have {1e3 * g[0]:.2f} mm of air at least, at {g[1]:.3f} s", flush=True)
-        for w, d, s, at in o[:12]: d > 1e-4 and print(f"   {'FAIL' if d > LIMIT else 'ok  '} {w:50s} {1e3 * d:5.1f} mm at {s:.3f} s")
+    e = test()
+    if e or sys.argv[1:] == ["test"]:
+        sys.exit(f"{e} known answers are wrong: nothing is checked with a check that does not see them" if e else 0)
+    if not sys.argv[1:]:
+        sys.exit("nothing named to look at")
+    paths = [p if os.path.exists(p) else os.path.join(FS.REC, p + ".json") for p in sys.argv[1:]]
+    takes = [(p, *recordings(p)) for p in paths]
+    mesh = os.path.join(FS.ROBOT, "robot.glb")
+    mesh_sha = FS.sha(mesh)
+    robot = Robot(bodies=set().union(*(streams["film"]["B"] for _, _, streams in takes)))
+    f = os.path.join(FS.OUT, "joints.json")
+    for p, stamp, streams in takes:
+        tracks = {name: measure(p, name, r, robot) for name, r in streams.items()}
+        if stamp != FS.sha(p) or mesh_sha != FS.sha(mesh):
+            raise ValueError("recording or mesh changed during checks")
+        for track in tracks.values():
+            g = track["air"][0]
+            e += len(track["bad"]) + (not math.isfinite(g) or g <= 0 or track["looks"] <= 0)
         os.makedirs(FS.OUT, exist_ok=True)
         if os.path.exists(f):
             with open(f) as stream:
@@ -204,11 +266,13 @@ def main():
         else:
             V = {}
         V[os.path.basename(p)[:-5]] = dict(
-            rec=FS.sha(p), robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")),
-            checker=FS.sha(__file__), samples=len(r["t"]), air=g, looks=looks,
-            bad=[(w, round(d, 5), round(s, 3)) for w, d, s, _ in bad])
-        with open(f, "w") as stream:
+            rec=stamp, robot=mesh_sha, checker=FS.sha(__file__), timeline=FS.sha(FS.__file__),
+            samples=tracks["source"]["samples"], tracks=tracks,
+            air=min(t["air"] for t in tracks.values()), looks=sum(t["looks"] for t in tracks.values()),
+            bad=[row for t in tracks.values() for row in t["bad"]])
+        with open(f + ".tmp", "w") as stream:
             json.dump(V, stream, indent=1)
+        os.replace(f + ".tmp", f)
     sys.exit(1 if e else 0)
 
 

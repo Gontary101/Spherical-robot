@@ -40,10 +40,21 @@ class PlanTests(unittest.TestCase):
         for air in (None, [], [0., 0.], [.01, -1.], [float("nan"), 1.], [float("inf"), .1]):
             with self.subTest(air=air):
                 self.assertIn("arm clearance", P.motion(dict(looks=1, air=air)))
-        good = dict(looks=1, air=[.006, 0.], checker=FS.sha(str(Path(__file__).with_name("joints.py"))), samples=16)
+        raw = dict(looks=2, air=[.006, 0.], bad=[], samples=16)
+        film = dict(raw, looks=3, air=[.007, .01])
+        good = dict(raw, looks=5, checker=FS.sha(str(Path(__file__).with_name("joints.py"))),
+                    timeline=FS.sha(FS.__file__), tracks={"source": raw, "film": film})
         self.assertIsNone(P.motion(good, 16))
         self.assertIn("checker", P.motion(dict(good, checker="earlier")))
         self.assertIn("checker", P.motion(dict(looks=1, air=[.006, 0.])))
+        for altered in (dict(timeline="old"), dict(looks=2), dict(air=[.007, .01]), dict(bad=["omitted"])):
+            self.assertIsNotNone(P.motion({**good, **altered}))
+        for label in ("source", "film"):
+            other = "source" if label == "film" else "film"
+            self.assertIsNotNone(P.motion(dict(good, tracks={other: raw})))
+            for altered in (dict(looks=0), dict(samples=15), dict(air=[0., .1]), dict(bad=["omitted"])):
+                replacement = {**good["tracks"][label], **altered}
+                self.assertIsNotNone(P.motion(dict(good, tracks={**good["tracks"], label: replacement})))
         for n in (None, True, 0, 1, 15, 17, 16.):
             self.assertIn("sample coverage", P.motion(dict(good, samples=n), 16))
 
