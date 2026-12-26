@@ -183,6 +183,10 @@ def execute(args):
         trial.enable_guide_wait()
     if args.reverse_support:
         trial.enable_reverse_support()
+    if args.roller_edge:
+        event = dict(event="roller edge", t=0., checks=0, lift_samples=0)
+        trial.sim.ll.foot.roller_guard = event
+        trial.stage.log.append(event)
     if args.slide_round:
         trial.set_landing_slide(.4)
     if args.yield_ball:
@@ -264,6 +268,7 @@ def main():
     parser.add_argument("--guide-pass", action="store_true", help="cooperative guide detour at occupied route points")
     parser.add_argument("--guide-wait", action="store_true", help="cooperative guide waits at blind corners")
     parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
+    parser.add_argument("--roller-edge", action="store_true", help="check for a corroborated lip under one leading roller")
     parser.add_argument("--reverse-support", action="store_true", help="confirm a long-span rise before releasing rear support on descent")
     parser.add_argument("--yield-ball", action="store_true", help="pedestrians avoid the football on the ground")
     parser.add_argument("--wait-throw", action="store_true", help="throw only when pedestrians have room")
@@ -286,8 +291,8 @@ def main():
         parser.error("--hold-merge requires --guard-merge")
     if (args.guide_stride or args.guide_pass or args.guide_wait or args.guide_skate or args.guard_merge or args.turn_landing or args.shadow_search) and args.mission != "follow_me":
         parser.error("guide options require follow_me")
-    if (args.slide_round or args.yield_ball or args.reverse_support) and args.mission != "daily_round":
-        parser.error("--slide-round, --reverse-support and --yield-ball require daily_round")
+    if (args.slide_round or args.yield_ball or args.reverse_support or args.roller_edge) and args.mission != "daily_round":
+        parser.error("--slide-round, --reverse-support, --roller-edge and --yield-ball require daily_round")
     if args.until is None:
         args.until = 230. if args.mission == "follow_me" else 1700.
     if not math.isfinite(args.until) or args.until <= 0 or args.seed < 0 or (args.scans or args.scan_step) and not args.record:
