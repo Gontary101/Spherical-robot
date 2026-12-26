@@ -199,6 +199,7 @@ def check(F, s, every, log):
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
     if s.get("explode") is not None:                             # drawn apart on purpose; but nothing may jump, and no part may go through another one
         L = steps.film(F, s, S, act) + apart.check(F, s) + apart.pairs(); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
+        log.setdefault("coverage", {})[s["id"]] = dict(method="exploded", frames=s["n"])
         log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
     if s["scene"] == "campus":
         for w, k, n, at in unseen.look(F, s, S, act): bad.append(dict(shot=s["id"], frame=k, pair=f"in the picture: {w}", depth=n, limit=0, at=at)); worst.setdefault(f"in the picture: {w}", dict(depth=n, limit=0, at=at, frame=k))
@@ -250,6 +251,7 @@ def check(F, s, every, log):
     ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
     still, tyre, skin, gap = {}, [], [], (9.0, "", 0)
     t0 = time.time()
+    full_frames = 0
     for k in [int(x) for x in BF.opt("only", "").split(",") if x] or range(min(s["n"], BF.opt("frames", s["n"]))):      # --only 0,58: to look at single frames; frame 0 first, it says what the CAD draws into each other
         forget(env); k % every or trim(); full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
@@ -314,9 +316,11 @@ def check(F, s, every, log):
             S.frame_set(k + 1); dg = bpy.context.evaluated_depsgraph_get(); n2 = evaluated(m.ob, dg, "", "").v[:q_["n"]][q_["sole"]]; g2 = L.ground(n2[:, 0], n2[:, 1]) if s["scene"] == "campus" else 0 * n2[:, 0]
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
+        full_frames += int(full)
         print(f"  {s['id']} {k}: {len(bad)} violations so far; {int(open('/proc/self/statm').read().split()[1]) * 4096 / 1e9:.2f} GB, {time.time() - t0:.0f} s", flush=True)
     if s["n"] <= BF.opt("frames", s["n"]) and not sink and not BF.opt("only", ""):         # nothing jumps between the frames looked at: every object, at three moments of every exposure
         for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
+        log.setdefault("coverage", {})[s["id"]] = dict(method="meshes", frames=full_frames)
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
     if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
@@ -324,7 +328,7 @@ def check(F, s, every, log):
 
 
 def amend(s, new, log):
-    """verify.py <shot> --only 0,58 --amend: a whole run found something in these frames only, and a measure of this file has been corrected since. The same frames looked at again take the place of what that run says about
+    """verify.py <shot> --only 0,58 --every 1 --amend: a whole run found something in these frames only, and a measure of this file has been corrected since. The same frames looked at again take the place of what that run says about
     them, all else of it stays. Refused when anything the picture is made of has changed, or when that run found something in other frames too."""
     f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)); v = V[s["id"]]; old = json.load(open(os.path.join(FS.OUT, f"verify_{s['id']}.json"))); had = [x for x in old["violations"] if x["shot"] == s["id"]]; k = [int(x) for x in BF.opt("only", "").split(",")]
     now = {a: b for a, b in FS.inputs(s).items() if a != "world"}; odd = [a for a in now if now[a] != v["made_of"].get(a)]; left = [x for x in had if x["frame"] not in k]
@@ -334,21 +338,42 @@ def amend(s, new, log):
 
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; ids = a[0] if a and not a[0].startswith("--") else "all"; F = FS.film(); log = dict(shots={}); bad = []
+    diagnostic = any(flag in sys.argv for flag in ("--sink", "--frames", "--only"))
+    if "--amend" in sys.argv and ("--sink" in sys.argv or "--frames" in sys.argv or
+                                  not BF.opt("only", "") or BF.opt("every", 6) != 1):
+        sys.exit("amend requires --only and --every 1, with no displacement or frame cap")
     if (n := touch.test() + test()): sys.exit(f"{n} known answers are wrong: nothing is checked with a check that does not see them (touch.test)")
     p = BF.opt("json", os.path.join(FS.OUT, "verify.json")); os.path.exists(p) and os.remove(p); FS.known(ids.split(",") if ids != "all" else [s["id"] for s in F["shots"]], [s["id"] for s in F["shots"]])      # the result of the last run is not the result of this one
     mine = [s for s in F["shots"] if ids == "all" or s["id"] in ids.split(",")]; R = sys.modules.get("robot_shots") or (sys.modules["__main__"] if "robot_shots" in getattr(sys.modules["__main__"], "__file__", "") else None)
     if any("show" in s for s in mine) and not R: sys.stdout.flush(); os.execv(sys.executable, [sys.executable, os.path.join(FS.HERE, "robot_shots.py"), "--", "verify", *a])      # the section about the robot has actors of its own
     for s in mine:
-        log["world"] = None; b = R.proof(s) if {"layout", "build"} & set(s.get("show", ())) else check(F, s, BF.opt("every", 6), log); bad += b      # laid out and put together: every pair was held against each other by tools/robot_layout.py and robot_build.py, proof() asks whether that belongs to these files
+        log["world"] = None
+        if {"layout", "build"} & set(s.get("show", ())):
+            b = R.proof(s)
+            log.setdefault("coverage", {})[s["id"]] = dict(method="pairs", frames=s["n"])
+        else:
+            b = check(F, s, BF.opt("every", 6), log)
+        bad += b
         if "--amend" in sys.argv: amend(s, b, log)
-        if "--frames" in sys.argv or "--only" in sys.argv: continue                      # a part of a shot proves nothing
-        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], unseen=unseen.key(s) if s["scene"] == "campus" else None, made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
-    log["violations"] = bad; json.dump(log, open(p, "w"), indent=1, default=float)
+        if diagnostic: continue
+        f = os.path.join(FS.OUT, "verified.json")
+        V = {}
+        if os.path.exists(f):
+            with open(f) as stream:
+                V = json.load(stream)
+        V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"],
+                          coverage=log["coverage"][s["id"]], unseen=unseen.key(s) if s["scene"] == "campus" else None,
+                          made_of={k: v for k, v in FS.inputs(s).items() if k != "world"})
+        with open(f, "w") as stream:
+            json.dump(V, stream, indent=1)
+    log["violations"] = bad
+    with open(p, "w") as stream:
+        json.dump(log, stream, indent=1, default=float)
     for n, w in log["shots"].items():
         print(n)
         for k, v in list(w["worst"].items())[:12]: print(f"   {'FAIL' if v['depth'] > v['limit'] else 'ok  '} {k:48s} {v['depth']:.4f}  (limit {v['limit']})  frame {v['frame']}  at {v['at']}")
     for k, v in log.get("joined", {}).items(): print(f"   not counted: {k} {v:.4f} (see JOINED)")
-    if ("--frames" in sys.argv or "--only" in sys.argv) and not bad: sys.exit(f"0 violations, but only in frames {BF.opt('only', '') or 'before ' + BF.opt('frames', '0')}; written {p}")
+    if diagnostic and not bad: sys.exit(f"0 violations in diagnostic run only; written {p}")
     print(f"{len(bad)} violations; written {p}"); sys.exit(1 if bad else 0)
 
 

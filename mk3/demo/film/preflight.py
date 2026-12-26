@@ -91,6 +91,18 @@ def motion(receipt):
         return "missing or invalid arm clearance in joints.json"
 
 
+def coverage(shot, receipt):
+    """Every selected frame must be covered by the appropriate geometry check."""
+    method = "pairs" if {"layout", "build"} & set(shot.get("show") or {}) else (
+        "exploded" if shot.get("explode") is not None else "meshes")
+    data = receipt.get("coverage") if isinstance(receipt, dict) else None
+    if (not isinstance(data, dict) or type(data.get("frames")) is not int
+            or data["frames"] != shot["n"] or data.get("method") != method
+            or receipt.get("steps") is not True or type(receipt.get("every")) is not int
+            or receipt["every"] != 1):
+        return "missing or incomplete geometry coverage in verified.json"
+
+
 def inspect(path=None):
     f = FS.plan(path)
     fps = f["fps"]
@@ -154,6 +166,8 @@ def inspect(path=None):
         note(worlds[scene], sid)
         if sid not in verified:
             note("no every-frame verification in verified.json", sid)
+        else:
+            note(coverage(s, verified[sid]), sid)
         if not FS.posed(s):
             note(motion(joints.get(name)), sid)
             c = s["controller"]
