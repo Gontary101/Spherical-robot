@@ -285,6 +285,7 @@ class Params:
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm, n_min = 3.0, 8.0               # arm damping, least force that looks for the ground (N)
     v_land, v_down, v_fall, d_land = 0.22, 0.28, 0.45, 20.0      # m/s a tip comes down with: landing, at most, from which on it cannot be standing; N m s/rad
+    turn_landing = False                 # optional normal descent shaping in low-speed turns
     landing_slide = None                   # optional front skate slip target during normal driving (m/s)
     k_fall = 12.0                         # 1/s, coming down from higher than 12 mm it is that much faster
     v_swing = 5.0                         # rad/s of an arm in the air
@@ -304,6 +305,16 @@ def steer_for_slide(torque, reach, speed, vy, yaw_rate):
     hi = max(0., (speed - vy) / reach)
     k = 0.45 / 0.04  # same equivalent steering inertia as the acceleration term
     return clamp(torque, k * (lo - yaw_rate), k * (hi - yaw_rate))
+
+
+def turn_approach(fall, landing, slip):
+    """Scale normal approach by the normal fraction of the landing velocity.
+
+    The skate cannot roll along its axle. Reduce normal impact speed with
+    increasing lateral slip, while retaining at least half the usual descent
+    speed to recover the support. No change to traction or motor limits.
+    """
+    return fall * max(.5, landing / math.hypot(slip, landing))
 
 
 class WBC:
@@ -514,6 +525,10 @@ class WBC:
                     fall = min(p.v_land + 3.0 * max(r.gap[k] * abs(jn) - 0.035, 0.0), 0.8)
                 else:                                          # (or its own posture on the slope it knows)
                     fall = self.told[k] = 1.0 if self.brake else min(p.v_land + p.k_fall * max(high - 0.012, 0.0), 1.2)
+                if (p.turn_landing and k == 0 and not (self.brake or r.climbing)
+                        and r.hover is not None and abs(vt) <= .30):
+                    slip = s["vy"] + tips[0, 0] * s["w"]
+                    fall = self.told[k] = turn_approach(fall, p.v_land, slip)
                 want = (-fall - v0) / jn if abs(jn) > 0.08 else 0.0
                 self.down[k] = clamp(want, -6.0, 6.0)
                 tt = clamp(p.d_land * (self.down[k] - qd), -40, 40) + grav

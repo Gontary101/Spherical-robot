@@ -39,3 +39,24 @@ def test_single_detection():
 
 def test_many_detections():
     assert not evaluate([[.01,.16],[.09,-.18],[.14,.24]])
+
+
+def test_merged_return_gate():
+    from cluster_gates import merged_return_gate
+    def allowed(cost, age=.1, known=True):
+        tracks = [SimpleNamespace(person=True, seen=1.9, r=.25),
+                  SimpleNamespace(person=known, seen=2.-age, r=.25)]
+        cost = np.asarray(cost)
+        initial = cost < .50
+        out = merged_return_gate(initial, cost, tracks, 2., .1)
+        np.testing.assert_array_equal(initial, cost < .50)
+        assert not (out & ~initial).any()
+        return out.tolist()
+    # The crossing produced two consecutive single centroids. Once two
+    # returns reappear, no prediction is promoted to an observation.
+    assert allowed([[.330], [.332]]) == [[False], [False]]
+    assert allowed([[.367], [.328]], age=.2) == [[False], [False]]
+    assert allowed([[.35], [.17]]) == [[True], [True]]
+    assert allowed([[.33], [.32]], age=.3) == [[True], [True]]
+    assert allowed([[.33], [.32]], known=False) == [[True], [True]]
+    assert allowed([[.33, .11], [.32, .62]]) == [[True, True], [True, False]]

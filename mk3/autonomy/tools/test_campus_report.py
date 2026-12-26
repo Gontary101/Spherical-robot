@@ -42,6 +42,12 @@ class Report(unittest.TestCase):
                           steps=r["score"]["steps"][:4])
         valid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertFalse(valid["concerns"])
+        log.extend([dict(event="merge guard enabled", t=0.), dict(event="turn landing", t=0.)])
+        opts = dict(guide_skate=True, guard_merge=True, turn_landing=True)
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
+        self.assertEqual(invalid["concerns"], ["merge guard enabled", "turn landing"])
+        del log[1:]
         r["info"]["skate_speed"] = None
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertEqual(invalid["concerns"], ["guide skate proposal bound"])
