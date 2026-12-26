@@ -47,6 +47,28 @@ class Report(unittest.TestCase):
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertEqual(invalid["concerns"], ["merge guard enabled", "turn landing"])
+        log.append(dict(event="shadow search", t=0.))
+        self.assertIn("shadow search", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, shadow_search=True, **opts)["concerns"])
+        log.append(dict(event="hold merged pair", t=0.))
+        opts.update(shadow_search=True, hold_merge=True)
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["guide_stride"] = True
+        log.append(dict(event="guide stride", t=0., pauses=0, held=0))
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log.extend([dict(event="lane clearance", t=0.), dict(event="lane passing", t=0., proposals=0)])
+        valid = campus_report.row(r, "hash", "follow_me", 0, lane_clearance=True, lane_pass=True, **opts)
+        self.assertFalse(valid["concerns"])
+        invalid = campus_report.row(r, "hash", "follow_me", 0, lane_pass=True, **opts)
+        self.assertIn("lane passing", invalid["concerns"])
+        log[-1]["proposals"] = 1
+        invalid = campus_report.row(r, "hash", "follow_me", 0, lane_clearance=True, lane_pass=True, **opts)
+        self.assertIn("lane passing", invalid["concerns"])
+        del log[-2:]
+        log[-1]["held"] = 1
+        self.assertIn("guide stride", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["guard_merge"] = False
+        self.assertIn("hold requires merge guard", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         del log[1:]
         r["info"]["skate_speed"] = None
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
@@ -64,6 +86,77 @@ class Report(unittest.TestCase):
         for invalid in [dict(t=.01), dict(checks=0), dict(checks=24), dict(veto_samples=-1)]:
             r["score"]["events"] = [dict(dict(log, checks=600, veto_samples=25), **invalid)]
             self.assertIn("reverse support", concerns())
+
+    def test_paved_support_evidence(self):
+        r = synthetic()
+        log = dict(event="reverse support", t=0., checks=0, veto_samples=0, paved_vetoes=0)
+        r["info"]["options"] = [log]
+        event = dict(log, checks=600, veto_samples=25, paved_vetoes=32)
+        r["score"]["events"] = [event]
+
+        def concerns(active=True, reverse=True):
+            return campus_report.row(r, "hash", "daily_round", 0, reverse_support=reverse, paved_support=active)["concerns"]
+
+        self.assertFalse(concerns())
+        self.assertIn("paved support", concerns(active=False))
+        self.assertIn("paved support", concerns(reverse=False))
+        for value in (None, True, 2.5, -1, 601):
+            r["score"]["events"] = [dict(event, paved_vetoes=value)]
+            self.assertIn("paved support", concerns())
+        del event["paved_vetoes"]
+        r["score"]["events"] = [event]
+        self.assertIn("paved support", concerns())
+
+    def test_barrier_clearance_evidence(self):
+        r = synthetic()
+        log = dict(event="barrier clearance", t=0., standoff_m=.05, stride_m=.35, delays=0, holds=0)
+        lane = dict(event="lane clearance", t=0., holds=0, steers=0)
+        r["info"]["options"] = [log, lane]
+        event = dict(log, holds=6, delays=3)
+        r["score"]["events"] = [event, dict(lane, holds=9), dict(event="way_blocked"), dict(event="way free again")]
+
+        def concerns(active=True):
+            return campus_report.row(r, "hash", "daily_round", 0, barrier_clearance=active, lane_clearance=True)["concerns"]
+
+        self.assertFalse(concerns())
+        self.assertIn("barrier clearance", concerns(active=False))
+        for value in (None, True, 2.5, -1, 10):
+            r["score"]["events"][0] = dict(event, holds=value)
+            self.assertIn("barrier clearance", concerns())
+        r["score"]["events"][0] = event
+        r["score"]["events"].pop()
+        self.assertIn("market closure absent, repeated or unreleased", concerns())
+
+    def test_lane_yield_evidence(self):
+        r = synthetic()
+        log = dict(event="lane yielding", t=0., holds=0, steers=0)
+        lane = dict(event="lane clearance", t=0., holds=0, steers=0)
+        r["info"]["options"] = [log, lane]
+        event = dict(log, holds=6, steers=3)
+        r["score"]["events"] = [event, dict(lane, holds=9, steers=4)]
+
+        def concerns(active=True, clearance=True):
+            return campus_report.row(r, "hash", "daily_round", 0, lane_yield=active, lane_clearance=clearance)["concerns"]
+
+        self.assertFalse(concerns())
+        self.assertIn("lane yielding", concerns(active=False))
+        self.assertIn("lane yielding", concerns(clearance=False))
+        for value in (None, True, 2.5, -1, 5):
+            r["score"]["events"][0] = dict(event, steers=value)
+            self.assertIn("lane yielding", concerns())
+
+    def test_roller_edge_evidence(self):
+        r = synthetic()
+        log = dict(event="roller edge", t=0., checks=0, lift_samples=0)
+        r["info"]["options"] = [log]
+        r["score"]["events"] = [dict(log, checks=600, lift_samples=25)]
+        def concerns():
+            return campus_report.row(r, "hash", "daily_round", 0, roller_edge=True)["concerns"]
+        self.assertFalse(concerns())
+        self.assertIn("roller edge", campus_report.row(r, "hash", "daily_round", 0)["concerns"])
+        for invalid in [dict(t=.01), dict(checks=0), dict(checks=24), dict(lift_samples=-1)]:
+            r["score"]["events"] = [dict(dict(log, checks=600, lift_samples=25), **invalid)]
+            self.assertIn("roller edge", concerns())
 
     def test_round_scenario_options(self):
         r = synthetic()

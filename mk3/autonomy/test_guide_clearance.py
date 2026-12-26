@@ -45,6 +45,70 @@ class GuideCase(unittest.TestCase):
         self.assertEqual(p["wait"], .30)
         self.assertEqual(actors.street_event["holds"], 1)
 
+    def test_preferred_side_still_checks_the_route(self):
+        from lane_clearance import steer
+        actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8)])
+        actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        actors.street_event = dict(holds=0, steers=0)
+        actors.body = 0., False
+        state = actors.dyn[0]
+        robot = np.array([3.35, 4.])
+        toward = np.array([1., 0.])
+        step = .8*toward
+        state["side"] = 1.
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot), step)
+        actors.lane_pass = dict(proposals=0)
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot, street=True), step)
+        for side in (-1., 1.):
+            state["side"] = side
+            direction = steer(actors, state, step, toward, robot)
+            self.assertAlmostEqual(np.linalg.norm(direction), .8)
+            self.assertGreater(direction[1]*side, 0.)
+        state["side"] = 0.
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot), step)
+        self.assertEqual(actors.lane_pass["proposals"], 2)
+        state["side"] = 1.
+        actors.lane_plan.segment = lambda p, q: False
+        np.testing.assert_array_equal(steer(actors, state, step, toward, robot), np.zeros(2))
+        self.assertEqual(actors.lane_event["holds"], 1)
+
+    def test_yield_only_when_the_chosen_corridor_is_closed(self):
+        from lane_clearance import steer
+        actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8),
+                         person("lane1", [(3.5, 3.05), (2., 3.05)], .8)])
+        actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        actors.lane_yield = dict(holds=0, steers=0)
+        actors.body = 0., False
+        state, other = actors.dyn
+        robot = np.array([3.35, 4.])
+        toward = np.array([1., 0.])
+        step = .8*toward
+
+        def propose():
+            return steer(actors, state, step, toward, robot)
+
+        state["side"] = 1.
+        np.testing.assert_array_equal(propose(), step)
+        actors.lane_plan.segment = lambda p, q: max(p[1], q[1]) < 4.6
+        state["side"] = 0.
+        np.testing.assert_array_equal(propose(), step)
+        self.assertEqual(actors.lane_yield, dict(holds=0, steers=0))
+        state["side"] = 1.
+        other["here"] = True
+        other["v"][:] = [-.8, 0.]
+        np.testing.assert_array_equal(propose(), np.zeros(2))
+        self.assertEqual(actors.lane_yield["holds"], 1)
+        other["here"] = False
+        velocity = propose()
+        self.assertLess(velocity[1], 0.)
+        self.assertAlmostEqual(np.linalg.norm(velocity), .8)
+        self.assertEqual(actors.lane_yield, actors.lane_event)
+        actors.lane_plan.segment = lambda p, q: False
+        np.testing.assert_array_equal(propose(), np.zeros(2))
+        self.assertEqual(actors.lane_yield, dict(holds=1, steers=1))
+
     def test_wait_before_reversing_a_stride(self):
         for name in ("lane0", "person1"):
             actors = Actors([person(name, [(2., 4.), (3., 4.)], .8)])
@@ -169,6 +233,19 @@ class GuideCase(unittest.TestCase):
         self.assertTrue(p.allow(np.array([1., 1.]), np.array([1.02, 1.])))
         self.assertFalse(p.allow(np.array([4., 4.]), np.array([6., 4.])))
         self.assertEqual(p.holds, 1)
+
+    def test_guide_reversing_stride(self):
+        plan = GuidePlan(fixture(), .24)
+        plan.stride = dict(pauses=0, held=0)
+        a, b = np.array([1., 1.]), np.array([1.015, 1.])
+        self.assertTrue(plan.allow(a, b))
+        self.assertFalse(plan.allow(b, a))
+        self.assertFalse(plan.allow(np.array([4., 4.]), np.array([6., 4.])))
+        for _ in range(14):
+            self.assertFalse(plan.allow(b, a))
+        self.assertTrue(plan.allow(b, a))
+        self.assertEqual(plan.stride, dict(pauses=1, held=15))
+        self.assertEqual(plan.holds, 1)
 
     def test_no_shortcut(self):
         a, b, c = np.array([[4.1, 4.], [4.01, 4.], [4.4, 5.]])

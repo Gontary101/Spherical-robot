@@ -123,6 +123,8 @@ class Footing:
         self.joints = int((np.diff(j) > 2).sum()) + (len(j) > 0)
         if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)
+        roller = getattr(self, "roller_guard", None)
+        extra_lift = False
         for k, (rows, (qk, fr)) in enumerate(((h[4:6], ("qF", True)), (h[6:8], ("qR", False)))):
             x, zb = W.tip_xz(s[qk], fr)
             cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
@@ -167,15 +169,61 @@ class Footing:
             # (the tip ahead hits a sharp edge of 10 mm with 300 N at 0.6 m/s and 450 N at 1.0 m/s, one of 5 mm with 110 and 150 N)
             tip = self.TIP if self.high else self.LOW_TIP if self.paved else clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             threshold = (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
+            if (check and "paved_vetoes" in guard and self.paved and 0. < angle < ROLL
+                    and abs(s["v"]) <= .30 and not (self.up[k] or self.felt[k])
+                    and threshold < step <= self.TIP and rise80[near].min() >= 0.
+                    and hasattr(height, "steps")):
+                # The paving flag persists after a rough stretch. Require an
+                # independent look before using the slow-speed threshold here.
+                # Preserve raw local rises and planner-map edges at either
+                # roller, including the same 8 cm registration slack as RD.seen.
+                raw40 = min(float(_rise(r)[near].min()) for r in rows)
+                wide = np.convolve(near, np.ones(9, dtype=int), mode="same") > 0
+                coarse = height.steps(X[6:8, wide], Y[6:8, wide])
+                if raw40 >= -RD.AGREE * self.LOW_TIP and 0. < coarse.max() < RD.AGREE * self.LOW_TIP:
+                    # An isolated map return can be wrong even over 80 mm.
+                    # Compare the ground 200 mm either side of the loaded
+                    # tip with its measured tangent. Average seven samples
+                    # as for _slope, on each tyre and the rear rollers.
+                    j = int(np.argmin(np.abs(self.XS - xt)))
+                    if j >= 13 and j + 13 < len(self.XS):
+                        band = h[[0, 1, 2, 3, 6, 7]]
+                        a = band[:, j - 13:j - 6].mean(1)
+                        b = band[:, j + 7:j + 14].mean(1)
+                        change = (a - b) + .40 * math.tan(angle)
+                        by_pair = change.reshape(3, 2).mean(1)
+                        if (np.max(np.abs(change)) < self.LOW_TIP
+                                and np.max(np.abs(by_pair)) < RD.AGREE * self.LOW_TIP):
+                            threshold = self.TIP
+                            guard["paved_vetoes"] += 1
             self.up[k] = step > threshold
             if check and prior > threshold and not self.up[k]:
                 guard["veto_samples"] += 1
             if self.fast and fr:
                 self.up[k] = step > self.ROUGH
+            if fr and roller is not None:
+                roller["checks"] += 1
+                if (d > 0 and not self.fast and not self.up[0] and not any(self.felt)
+                        and 0. < s["v"] <= .30 and 0. < step <= self.TIP and self.edge > self.gate
+                        and self.dist is None and self.low is None and hasattr(height, "steps")):
+                    # The 40/80 mm differences can miss a lip smeared by
+                    # the map. A roller meets it before its neighbour on
+                    # oblique approaches. Compare the longer signed rise
+                    # of each roller to the planner map separately, at a
+                    # local crest in the same early-lift distance.
+                    pair = [4, 4, 5, 5]
+                    rise = RD.steps(h[pair])
+                    crest = (rise >= np.roll(rise, 1, 1)) & (rise > np.roll(rise, -1, 1))
+                    span = (self.XS > xt-.03) & (self.XS < xt+.03+self.EARLY*s["v"])
+                    match = RD.seen(h[pair], height, X[pair], Y[pair])
+                    extra_lift = bool(np.any(span & crest & (rise > self.gate) & (match > self.gate)))
             self.raw[k] = rows.max(0)
             here = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max())
             self.under[k], self.floor[k] = here - w[self.AXLE], here - z[self.AXLE]
             self.zt[k] = max(float(self.raw[k][near].max()), high if step == 1.0 else -9.0) + W.TR + 0.03
+        if extra_lift and not self.up[1]:
+            self.up[0] = True
+            roller["lift_samples"] += 1
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
 

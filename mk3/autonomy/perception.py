@@ -667,6 +667,8 @@ class Track:
 class Tracker:
     guard_split_clusters = False
     guard_merged_clusters = False
+    shadow_search = False
+    hold_merged = False
     COAST, STAND = 1.2, 20.0       # s a track lives without being seen; if it stood and the place has not been seen empty
     FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map, unless it has been seen to walk
 
@@ -700,15 +702,27 @@ class Tracker:
         self.settled = [q for q in self.settled if q[2] > t]
         for x, y, _ in self.settled:
             fresh &= np.hypot(L[:, 0] - x, L[:, 1] - y) > 0.5
+        shadow = {}
         near, b = np.zeros(len(L), bool), born.ravel()[c]
         stood = (b > NEVER / 2) & (b < t - 2.0)                                # where something has been for more than 2 s: not somebody who walks past it
         for k in self.tracks:
             if k.hits >= 3:
                 d = np.hypot(L[:, 0] - k.x[0], L[:, 1] - k.x[1])
-                near |= (d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)) & ~(stood & (math.hypot(*k.x[2:]) > 0.4))
+                width = .25 + .15 + .5 * min(math.sqrt(k.P[0, 0]), .4)
+                near |= (d < width) & ~(stood & (math.hypot(*k.x[2:]) > .4))
+                if self.shadow_search and t - k.seen > .35 and not np.any(body & (d < width)):
+                    from cluster_gates import stopped_in_shadow, vertical_patch
+                    stop = stopped_in_shadow(k, self.tracks, o, t, self.COAST)
+                    if stop is not None:
+                        patch = body & ~stood & (np.hypot(L[:, 0] - stop[0], L[:, 1] - stop[1]) < width)
+                        if vertical_patch(L[patch], k.r):
+                            near |= patch
+                            shadow[k.id] = patch
         cand = body & (fresh | near)
         up = self._stands_out(L, h, corner, n)
         Z = [q for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]
+        if shadow:
+            members = [q[1] for q in Z]
         Z, new = [q[0] for q in Z], [float(fresh[q[1]].mean()) for q in Z]
         self._suspect(t, dt, L, body & ~cand, o, corner, n, c, born, up, thru)
         T = self.tracks
@@ -722,10 +736,12 @@ class Tracker:
                 admissible = observed_pair_gate(C, gate, T, Z, t, dt)
             if self.guard_merged_clusters:
                 from cluster_gates import merged_return_gate
-                admissible = merged_return_gate(admissible, C, T, t, dt)
+                admissible = merged_return_gate(admissible, C, T, t, dt, self.COAST if self.hold_merged else 0.)
             a, b = linear_sum_assignment(np.where(admissible, C, 1e3))
             for i, j in zip(a, b):
                 if admissible[i, j]:
+                    if T[i].id in shadow and shadow[T[i].id][members[j]].all() and vertical_patch(L[members[j]], T[i].r):
+                        T[i].shadow_seen = t
                     T[i].correct(Z[j], t, dt, new[j])
                     used.add(j)
         for j, z in enumerate(Z):

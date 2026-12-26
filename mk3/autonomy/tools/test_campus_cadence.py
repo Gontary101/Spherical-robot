@@ -1,5 +1,7 @@
 """A 50 Hz velocity reversal is not a camera-clock duplicate."""
+import hashlib
 import json
+import campus_clock
 from pathlib import Path
 import tempfile
 import unittest
@@ -19,6 +21,39 @@ class Cadence(unittest.TestCase):
         self.actors[[2, 4], 5, 3] = 3.142
         self.names = ["person0", "person1", "person2", "person3", "person4",
                       "lane0", "lane1", "lane2", "car", "barrier", "dogball"]
+
+    def test_pair_and_provenance(self):
+        r = dict(hz=60, info=dict(mission="daily_round"), law={},
+                 bodies={"base": [0.]*49}, t=self.t.tolist(), people=self.actors.tolist())
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            first, replay = (root/name for name in ("first", "second"))
+
+            def record(key, path):
+                data = json.dumps(r, separators=(",", ":")).encode()
+                path.write_bytes(data)
+                evidence = dict(source_sha256=hashlib.sha256(data).hexdigest(), frames=len(self.t))
+                (root/(key+".json")).write_text(json.dumps(evidence))
+
+            record("original", first)
+            record("replay", replay)
+            pair = campus_clock.compare(first, replay, root)
+            self.assertEqual(pair["duplicate_rows"], 2)
+            self.assertEqual(pair["review_reversals"], {"lane0": 3})
+            with self.assertRaisesRegex(ValueError, "independent"):
+                campus_clock.compare(first, first, root)
+            replay.write_bytes(replay.read_bytes()+b" ")
+            with self.assertRaisesRegex(ValueError, "source"):
+                campus_clock.compare(first, replay, root)
+            for row in r["people"]:
+                row[1][0] += .01
+            record("replay", replay)
+            with self.assertRaisesRegex(ValueError, "telemetry"):
+                campus_clock.compare(first, replay, root)
+            r["people"][1][1][0] += .001
+            record("replay", replay)
+            with self.assertRaisesRegex(ValueError, "50 Hz"):
+                campus_clock.compare(first, replay, root)
 
     def test_extract(self):
         r = dict(hz=60, info=dict(mission="daily_round"), law={},

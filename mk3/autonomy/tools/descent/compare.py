@@ -13,6 +13,7 @@ opt.add_argument('--slide',type=float)
 opt.add_argument('--skate',type=float)
 opt.add_argument('--save-every',type=float)
 opt.add_argument('--guard',action='store_true')
+opt.add_argument('--roller-edge',action='store_true')
 args=opt.parse_args()
 trial=play.Play.load(args.checkpoint)
 sim=trial.sim
@@ -82,13 +83,17 @@ if args.guard:
     spec.loader.exec_module(module)
     if type(sim.ll.foot) is not climb.Footing: raise TypeError('unexpected foot controller')
     climb.Footing.look = module.Footing.look
-    sim.ll.foot.descent_guard = dict(checks=0,veto_samples=0)
+    if args.roller_edge:
+        sim.ll.foot.roller_guard = dict(checks=0,lift_samples=0)
+    else:
+        sim.ll.foot.descent_guard = dict(checks=0,veto_samples=0)
 import platform
 baseline=dict(state_sha256=digest(args.checkpoint),code_sha256=digest(__file__),foot_sha256=original_sha,
+              option='roller edge' if args.roller_edge else 'reverse support',
               module_sha256=digest(patch_file) if args.guard else None,
               core=os.getenv('OPENBLAS_CORETYPE'),python=platform.python_version(),
               cpu=next((x.split(':',1)[1].strip() for x in Path('/proc/cpuinfo').read_text().splitlines() if x.startswith('model name')),None))
-measure=dict(steps=0,max_speed_m_s=0.,max_magnitude_N=0.,max_front_N=0.,max_rear_N=0.,rear_lift_steps=0)
+measure=dict(steps=0,max_speed_m_s=0.,max_magnitude_N=0.,max_front_N=0.,max_rear_N=0.,rear_lift_steps=0,front_lift_steps=0)
 
 stream=args.out.with_suffix('.jsonl').open('x')
 
@@ -106,6 +111,7 @@ with trial._without_recorder():
     measure['max_front_N']=max(measure['max_front_N'],float(abs(m.fast[0,2])))
     measure['max_rear_N']=max(measure['max_rear_N'],float(abs(m.fast[1,2])))
     measure['rear_lift_steps']+=int(sim.ll.foot.up[1])
+    measure['front_lift_steps']+=int(sim.ll.foot.up[0])
     if sim.t>=627 and (sim.k%10==0 or abs(sim.s['v'])>.30 or any(sim.ll.foot.up) or m.touch):
         state=dict(snap,t=sim.t,contacts=m.touch,filtered=m.fast,ratio=m.detail.get('ratio',0.))
         print(json.dumps(state,default=encode,separators=(',',':')),file=stream)
@@ -120,7 +126,7 @@ diag=dict(window=[start,sim.t],slide=getattr(sim.ll.wbc.p,"landing_slide",None),
           elapsed_s=score['wall'],loads_since_zero=score['loads'],touches=score['touches'],overlaps=score['ways_mm'],
           error=score['recorded_load_error'],events=score['events'])
 stream.close()
-diag.update(comparison=baseline,guard=getattr(sim.ll.foot,"descent_guard",None),measure=measure,trace_sha256=digest(stream.name))
+diag.update(comparison=baseline,guard=getattr(sim.ll.foot,"roller_guard" if args.roller_edge else "descent_guard",None),measure=measure,trace_sha256=digest(stream.name))
 assert measure['steps']==round((sim.t-start)*500.)
 args.out.write_text(json.dumps(diag,indent=2,default=encode))
 print('peak',m.detail,'error',diag['error'])

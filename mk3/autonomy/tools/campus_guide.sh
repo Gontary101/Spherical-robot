@@ -7,16 +7,37 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
 fi
 py=${PYTHON:-python}
 archive=$(realpath "$1")
-test "$(sha256sum "$archive" | cut -d" " -f1)" = "74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7"
-test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "5bff139b8ee6018169b57f6d9868d87c7c85616c03e005e482a43441dc03601e"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
 export PYTHONPATH=$PWD/mk3/autonomy
 options=(--guide-pass --lane-clearance --street-clearance --aisle-priority --guide-skate)
-case "${2-}" in
-    "") options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate) ;;
-    --default-corners) ;;
-    *) echo "Invalid corner option" >&2; exit 2 ;;
+case "$(sha256sum "$archive" | cut -d" " -f1)" in
+    74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7)
+        index=5bff139b8ee6018169b57f6d9868d87c7c85616c03e005e482a43441dc03601e
+        case "${2-}" in
+            "") options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate) ;;
+            --default-corners) ;;
+            *) echo "Invalid corner option" >&2; exit 2 ;;
+        esac ;;
+    0a56120b82a826063f0a6d756eede32d130ed3df562e64d3688eaa698ed23901)
+        index=3cb868dbefcc213ed6babeb19f720c94c1d8d16929269af51270ce07404a7292
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing) ;;
+    f74f30c9cb4f2f683eee7affd36d00e52bda0ff6a2e560a768c706415404b666)
+        index=c0bf1e6609ef73a77c334b301a9d170119fb8f2b3fe5b303dd87adeb0030f9d4
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search) ;;
+    daba93724d4fa987f8370dc8030cc2142717fbca46cb7b3b984fc1b7ee68dc44)
+        index=6e572ce4b41cb8f56cd32602d61720935c1c8de3444425767a28cea0f6d7fba5
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride) ;;
+    99f91ff5fbf1c6362e1ab667d23cb709c4bef61ee6544abcd8918fc73ea47b5c)
+        index=c607d1527b78c0e3f966c5c9e3426c85f53136c0e4cedcfee13e7dde810f32b9
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass) ;;
+    *) echo "Unknown guide package" >&2; exit 2 ;;
 esac
+test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "$index"
+sha256sum --quiet -c SHA256SUMS
 mkdir panel
 out=panel/follow_me-0
 run_check() {
