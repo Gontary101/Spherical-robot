@@ -59,6 +59,20 @@ class TestShaft(unittest.TestCase):
         finally:
             del C.ROWS[i:]
 
+    def test_screw_mass_counts_shank_through_washer(self):
+        for d, length, grip in ((4, 12, 4.2), (3, 20, 12.5)):
+            for washer in (False, True):
+                with self.subTest(d=d, washer=washer):
+                    t = B.kernel.WASHER[d][2] if washer else 0.
+                    parts = {n: B.Part(n, B.box(-8, 8, -8, 8, lo, hi), "base", "alu", rho="al7075")
+                             for n, lo, hi in (("cap", 0., grip), ("base", -10., 0.))}
+                    joint = B.Joint("bolt", d, (0, 0, grip), (0, 0, -1), ["cap", "base"],
+                                    washer=washer, L=length-t)
+                    fast = {p.name: p for p in B.kernel.apply_joints(parts, [joint])}
+                    self.assertAlmostEqual(joint.info["engagement"], length-t-grip)
+                    self.assertAlmostEqual(fast["bolt"].mass, B.kernel.screw_mass("SHCS", d, length), places=10)
+                    self.assertEqual("bolt_washer" in fast, washer)
+
     def test_washer_mass(self):
         for d in B.kernel.WASHER:
             with self.subTest(d=d):

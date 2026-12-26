@@ -481,8 +481,10 @@ def apply_joints(parts: dict, joints: list[Joint]) -> list[Part]:
             new.append(Part(f"{j.name}_washer", washer_solid(d, head_seat, n), mem[0].body, "steel",
                             mass=washer_mass(d), kind="fastener",
                             spec=dict(type="washer", std="ISO 7089", d=d, joint=j.name)))
-        s = screw_solid(j.head, d, j.info["L"] + washer_t, head_seat, n)
-        new.append(Part(j.name, s, mem[0].body, "steel", mass=screw_mass(j.head, d, j.info["L"]), kind="fastener",
+        # L is measured from the clamped part. The shank also traverses the washer.
+        shank_length = j.info["L"] + washer_t
+        s = screw_solid(j.head, d, shank_length, head_seat, n)
+        new.append(Part(j.name, s, mem[0].body, "steel", mass=screw_mass(j.head, d, shank_length), kind="fastener",
                         spec=dict(type="screw", std=STD[j.head], head=j.head, d=d, L=j.info["L"], grade=j.grade,
                                   torque_Nm=j.T if j.T is not None else (TORQUE[j.grade][d] if mat not in ("pa12", "insert") else None),
                                   threadlocker="Loctite 243" if mat not in ("pa12",) else None,
