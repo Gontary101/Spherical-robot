@@ -41,7 +41,13 @@ SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="7075-T651 billet, certified yield >=430 MPa and tensile >=490 MPa in service directions, 27 mm finished depth", process="CNC mill both faces, 5 mm web with 20 mm integral ribbed arch, 15 mm at panel seats, 5 mm cutter R0.4, R3 at spoke roots and R1.25 end roots, finish two 1.20 mm insulated feed bores before anodising, drill and tap per side including four M4 through 7 mm integral lands for the battery", finish="black anodise, mask threads and fits", fit="2 x 8 N7 for the arm detent pins", qty_note="one L and one R, different drilling patterns, machining quotation required"),
-    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(material="7075-T651, require certified yield >=430 MPa and tensile >=490 MPa in service directions", process="mill channel from stress-relieved plate, alternate faces, R4 inside and R7 outside, tap 14 M4 through", finish="black anodise, mask threads", price=180.0, note="Budget estimate only, obtain quote and flatness report"),
+    "belly_pan": dict(
+        material="6061 sheet 1.5 mm, T6 after forming, certified proof >=230 MPa and tensile >=260 MPa",
+        process="Form O sheet, bend R1.5 across grain, solution treat, quench in fixture, age to T6, finish holes",
+        finish="black anodise, mask nut sites, press M4 PEM nuts after ageing and coating",
+        note="Quote needed. Check bend coupons and temper, reject cracks or bow. Verify hardness for inserts.",
+        price=120.0),
+    "deck": dict(material="7075-T651, require certified yield >=430 MPa and tensile >=490 MPa in service directions", process="mill channel from stress-relieved plate, alternate faces, R4 inside and R7 outside, tap 14 M4 through", finish="black anodise, mask threads", price=180.0, note="Budget estimate only, obtain quote and flatness report"),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
 
