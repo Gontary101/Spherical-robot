@@ -1,0 +1,92 @@
+"""The scripted strike is counted even when it is the only contact."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import campus_replay as cr
+
+
+class Replay(unittest.TestCase):
+    def test_digest(self):
+        for n in (0, 12, 1024, 1025, 20000):
+            v = [{"z": i, "a": None} for i in range(n)]
+            self.assertEqual(cr.canonical(v), hashlib.sha256(cr.encoded(v)).hexdigest())
+
+    def test_benchmark(self):
+        r = dict(score=dict(ms=2, wall=5., physics="full"), forces=1.)
+        digest = cr.verdict(r)
+        r["score"].update(ms=1, wall=10.)
+        self.assertEqual(digest, cr.verdict(r))
+        r["forces"] = 1.01
+        self.assertNotEqual(digest, cr.verdict(r))
+
+    def test_separate_run(self):
+        info = dict(case="trial", manifest_sha256="index", reference_sha256="reference",
+                    columns=dict(tau="command"), verdict_sha256="verdict", ball_hits=None,
+                    unintended_touches=[], actor_overlaps={}, ball_geometry={}, issues=[],
+                    metrics_sha256="m", source_sha256="source",
+                    recording_file=dict(inode=[1, 2], path="a"), metrics_file=dict(inode=[1, 3], path="b"))
+        self.assertTrue(cr.compare(info, info))
+        replay = dict(info, metrics_sha256="n", recording_file=dict(inode=[1, 4], path="c"),
+                      metrics_file=dict(inode=[1, 5], path="d"))
+        self.assertFalse(cr.compare(info, replay))
+        replay["columns"] = dict(tau="different")
+        self.assertEqual(cr.compare(info, replay), ["columns"])
+
+    def test_proof_links(self):
+        hit = dict(thing="ball0_0", t=432.54, part="capL", kind="loose")
+        score = dict(touches=[hit], events=[dict(event="ball_hits", t=431.8, zone="square")])
+        key = "capL / ball0_0"
+        metrics = dict(score=score)
+        start = dict(manifest_sha256="hash", seed=0)
+        master = dict(info=start, touch={key: [432.54, 432.56, .01]},
+                      onsets={key: [[432.54, 432.56, 20., .3]]}, tau=[[1, 2, 3, 4]])
+        mission = dict(on=[dict(event="ball_hits", zone="square", speed=5., mass=.43)])
+        ball, _ = cr.ball_contacts(score, master["touch"], master["onsets"], mission)
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d)
+            ref = proof / "manifest.json"
+            ref.write_text(json.dumps(dict(starts=dict(test=start), mission=mission)))
+            first = dict(case="test", manifest_sha256="hash", reference_sha256=cr.sha(ref),
+                         columns={k: cr.canonical(v) for k,v in master.items()}, verdict_sha256=cr.verdict(metrics),
+                         ball_hits=ball, unintended_touches=[], official_touches=1, actor_overlaps={},
+                         ball_geometry={}, issues=[], metrics_sha256="m", source_sha256="source",
+                         original_sha256=None, replay_exact=None, recording_file=dict(inode=[1, 2], path="a"),
+                         metrics_file=dict(inode=[1, 3], path="b"))
+            second = dict(first, metrics_sha256="n", recording_file=dict(inode=[1, 4], path="c"),
+                          metrics_file=dict(inode=[1, 5], path="d"), replay_exact=True,
+                          original_sha256="source", differences=[])
+            (proof / "original.json").write_text(json.dumps(first))
+            (proof / "replay.json").write_text(json.dumps(second))
+            self.assertEqual(cr.verified(proof, "source", "m", master, metrics)["ball_hits"], ball)
+            master["tau"][0][2] += .1
+            with self.assertRaises(ValueError):
+                cr.verified(proof, "source", "m", master, metrics)
+
+    def test_ball(self):
+        launch = dict(event="ball_hits", zone="square", speed=5., mass=.43)
+        hit = dict(thing="ball0_0", t=432.54, part="capL", kind="loose")
+        score = dict(touches=[hit], events=[dict(event="ball_hits", t=431.8, zone="square")])
+        key = "capL / ball0_0"
+        touch = {key: [432.54, 432.56, .01]}
+        pulses = {key: [[432.54, 432.56, 20., .3]]}
+
+        def strike():
+            return cr.ball_contacts(score, touch, pulses, dict(on=[launch]))
+
+        report, other = strike()
+        self.assertTrue(report["verified"])
+        self.assertFalse(other)
+        self.assertEqual(score["touches"], [hit])
+        extra = dict(thing="person1")
+        score["touches"].append(extra)
+        self.assertEqual(strike()[1], [extra])
+        score["touches"].remove(extra)
+        for t in (400., 432.24, 433.21):
+            hit["t"] = t
+            self.assertEqual(strike()[1], [hit])
+        hit["t"] = 432.54
+        pulses.clear()
+        self.assertFalse(strike()[0]["verified"])

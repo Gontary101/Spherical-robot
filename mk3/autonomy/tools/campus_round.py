@@ -135,10 +135,17 @@ def main():
     parser.add_argument("metrics", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--guide", action="store_true")
+    parser.add_argument("--proof", type=Path, help="directory with the daily manifest, original and replay reports")
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     args = parser.parse_args()
     evidence = sources(args.archive, args.root)
+    if args.proof:
+        package = json.loads((args.proof / "manifest.json").read_bytes())["packages"]
+        current = evidence["files"].get("SHA256SUMS")
+        if (args.guide or current not in package
+                or any(package[current][k] != v for k, v in evidence.items())):
+            raise ValueError("source archive differs from the frozen daily release")
     # Both inspected versions of Sim.advance update actors on the first
     # 2 ms integration step of every 20 ms. Keep whole 100 ms periods.
     known = {"017864a5aab897e0da9fcb076cfb7de848fc4d9da650a3590e7e4eb8aae2a2fa",
@@ -152,7 +159,7 @@ def main():
             raise ValueError("use complete actor clock periods")
         return windows
 
-    status = extract(args.source, args.metrics, args.output, cuts, slim_except={"round_sense"})
+    status = extract(args.source, args.metrics, args.output, cuts, slim_except={"round_sense"}, proof=args.proof)
     (args.output / "sources.json").write_text(json.dumps(evidence, indent=2))
     (args.output / "metrics.json").write_bytes(args.metrics.read_bytes())
     with zipfile.ZipFile(str(args.output)+".zip", "x", zipfile.ZIP_DEFLATED, compresslevel=3) as z:

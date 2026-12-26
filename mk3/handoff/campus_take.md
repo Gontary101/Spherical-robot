@@ -189,3 +189,32 @@ The 520 s development run completed the first 12 of 20 stops with 261,687 accept
 | sense | 346.8–355.8 | 347.400–352.400 |
 | cafe | 477.4–489.4 | 480.417–486.417 |
 | desk | 501.7–510.8 | 502.600–508.800 |
+
+## A distinct controller for daily-round replay
+
+In the comparison against the `c6_guided` reference, 13 of the original 14 model and controller files match byte for byte. `control/wbc.py` has the steering option described above, with SHA-256 `2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a`. The current packages also include `free_roll.py`. All 15 files are identical across the three development packages below. The reference wheel law is `918d68e24264` and the controller reports WBC `ccaf3d38cbd0`. Keep this reference separate from the earlier WBC `cb1498e0a0d8`. The optional builder switch `--control REVISION` selects all controller sources and their matching arm table together. Omitting it uses the navigation revision.
+
+| Run | Navigation | Further options after `--yield-ball --slide-round` | Host |
+| --- | --- | --- | --- |
+| daily34B | 852756f | none | Intel |
+| daily34C | 852756f | none | AMD |
+| daily35C | f5c28c6 | `--lane-clearance` | AMD |
+| daily36B | 3eb821f | `--lane-clearance --street-clearance` | Intel |
+
+The world commit is 29ed3ab, seed 0, on the 35.580 kg model. The `daily_guided/proof/manifest.json` reference SHA-256 is `2007254fa52b96ab2c63b6088efa412309d44e7d7dcda9397f709138f08160aa`. It includes the three archive hashes and every bundled file digest, the recorded start metadata for each run, the simulator table and compiled mass properties, and the original scenario. These are development records. A successful replay alone does not establish a mechanical release.
+
+From the extracted package directory, keep the same Python environment, host and options. For example, with `P` pointing to a fresh directory holding that manifest and `TOOLS` pointing at the current review scripts, the following commands compare daily36B. Retain the original recording under `tour`. Run each verification even if earlier commands flag a failure.
+
+```sh
+python "$TOOLS/campus_replay.py" tour --case daily36B --reference "$P/manifest.json" --out "$P/original.json"
+bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --street-clearance \
+    --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output replay
+python "$TOOLS/campus_replay.py" replay --case daily36B --reference "$P/manifest.json" \
+    --original "$P/original.json" --out "$P/replay.json"
+python "$TOOLS/campus_round.py" tour/daily_round.json tour/metrics.json checked \
+    --archive "$ZIP" --proof "$P"
+```
+
+The check requires distinct file paths and inodes, different benchmark files and matching SHA-256 values for every canonical recording column. The canonical mission result omits only elapsed processing time and profiling data (`score.wall` and `score.ms`). Retain the unchanged raw hashes and both run logs. The recorded torque columns contain four applied torques at 60 Hz with 0.1 N m quantization. The recorder also retains the force summaries and contact onsets over accepted physics steps. Unrecorded internal 500 Hz commands cannot be compared. File evidence alone cannot prove how a process was started.
+
+A scripted strike remains in the raw mission count, score and contact data. The separate film review requires the original and the replay to agree on a single `ball_hits` launch and one corresponding `ball0_0` strike in the prescribed flight window. Each onset retains start and end times, peak normal force and normal impulse over its first 40 ms. The velocity and translational energy estimate uses the last two ball-centre samples before the first refined contact. The independent walker screen uses the recorded sphere centre and the eight vertical pedestrian cylinders at camera times. It excludes other props and inter-frame motion. No other contact, actor overlap, failed mission, load issue or scrape is excused by the launch. Without a verified replay the original strict parent verdict remains in force.
