@@ -62,3 +62,23 @@ ffmpeg -i master.wav -af ebur128=peak=true -f null -
 The gain above applies to this cut only. The floating-point mix is accompanied
 by mix.json with the source digests, shot lengths, contact cues, early
 reflections and take hashes. Retain both files alongside the approved edit.
+
+## Listening page
+
+The offline player for Gravité uses the 24-bit master, its matching mix
+journal and FFmpeg with libmp3lame. To build it alongside the audio files,
+run the following commands at the repository root.
+
+```sh
+python mk3/demo/film/tools/test_sound_edition.py
+python mk3/demo/film/tools/sound_edition.py master.wav mix.json Gravite.html
+```
+
+The embedded 320 kb/s MP3 is encoded directly from the WAV and decoded
+again to check sample count and peak. The eight chapter starts come from
+the shot list. The ten cue buttons seek 0.8 s before the events in the
+journal. For the circular spectrum the player builder averages channel
+power on a 4,096-sample Hann window centred at each frame. The waveform
+uses peaks in half-frame windows. These display scales do not process the
+sound. Browser seek times are approximate. Use the PCM file and the sample
+indices in the journal to conform the edit.
