@@ -7,16 +7,25 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
 fi
 py=${PYTHON:-python}
 archive=$(realpath "$1")
-test "$(sha256sum "$archive" | cut -d" " -f1)" = "74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7"
-test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "5bff139b8ee6018169b57f6d9868d87c7c85616c03e005e482a43441dc03601e"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
 export PYTHONPATH=$PWD/mk3/autonomy
 options=(--guide-pass --lane-clearance --street-clearance --aisle-priority --guide-skate)
-case "${2-}" in
-    "") options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate) ;;
-    --default-corners) ;;
-    *) echo "Invalid corner option" >&2; exit 2 ;;
+case "$(sha256sum "$archive" | cut -d" " -f1)" in
+    74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7)
+        index=5bff139b8ee6018169b57f6d9868d87c7c85616c03e005e482a43441dc03601e
+        case "${2-}" in
+            "") options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate) ;;
+            --default-corners) ;;
+            *) echo "Invalid corner option" >&2; exit 2 ;;
+        esac ;;
+    0a56120b82a826063f0a6d756eede32d130ed3df562e64d3688eaa698ed23901)
+        index=3cb868dbefcc213ed6babeb19f720c94c1d8d16929269af51270ce07404a7292
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing) ;;
+    *) echo "Unknown guide package" >&2; exit 2 ;;
 esac
+test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "$index"
+sha256sum --quiet -c SHA256SUMS
 mkdir panel
 out=panel/follow_me-0
 run_check() {
