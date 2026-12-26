@@ -47,6 +47,9 @@ class Report(unittest.TestCase):
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertEqual(invalid["concerns"], ["merge guard enabled", "turn landing"])
+        log.append(dict(event="shadow search", t=0.))
+        self.assertIn("shadow search", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, shadow_search=True, **opts)["concerns"])
         del log[1:]
         r["info"]["skate_speed"] = None
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)

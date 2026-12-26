@@ -56,3 +56,42 @@ def merged_return_gate(allowed, cost, tracks, t, dt):
             continue
         result[:, j] = False
     return result
+
+
+def stopped_in_shadow(k, tracks, origin, t, coast):
+    """Where a slow pedestrian could have stopped behind a nearer walker.
+
+    Apply the standing track's 350 ms stopping model only to a secondary
+    search for measured returns. Predictions, covariance and gates stay
+    unchanged, including those used by avoidance.
+    """
+    # Require at least two stopping intervals in the stationary spot.
+    # Longer than 1 s already invokes Tracker.update's native pause.
+    age = t - k.seen
+    if not (k.person and k.far > .5 and .35 < age <= coast + 1.e-9 and .70 <= k.still <= 1.):
+        return None
+    if np.linalg.norm(k.x[2:]) > .4:
+        return None
+    stop = k.x[:2] - (age - .35) * k.x[2:]
+    delta = stop - origin[:2]
+    distance = np.linalg.norm(delta)
+    if distance < 2 * k.r:
+        return None
+    axis = delta / distance
+    blocked = False
+    for other in tracks:
+        if other is k:
+            continue
+        if np.linalg.norm(other.x[:2] - stop) < .8:
+            return None
+        if other.person and t - other.seen <= .15:
+            r = other.x[:2] - origin[:2]
+            if other.r < r @ axis < distance - k.r - other.r and abs(r @ [-axis[1], axis[0]]) < other.r:
+                blocked = True
+    return stop if blocked else None
+
+
+def vertical_patch(points, radius):
+    """Require a compact upright return, even if only its edge is exposed."""
+    return (len(points) >= 6 and np.ptp(points[:, 2]) >= .45
+            and np.linalg.norm(np.ptp(points[:, :2], axis=0)) <= 2 * radius)
