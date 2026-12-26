@@ -181,6 +181,13 @@ class Actors:
         return False
 
     def _walk(self, a, o, dt, robot):
+        steering = None
+        if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
+            steering = self.lane_event
+        elif hasattr(self, "street_event") and a["name"].startswith("person"):
+            steering = self.street_event
+        if steering is not None:
+            previous = o["v"].copy()
         o["v"][:] = 0
         if o["wait"] > 0:
             o["wait"] -= dt
@@ -230,12 +237,16 @@ class Actors:
             if b is not o and b["here"] and 0 < m < 0.7 and u @ e > 0:
                 u = u - 1.2 * e / m * (u @ e / m) + 0.4 * np.array([e[1], -e[0]]) / m
         u = self._past_ball(o, u, robot, a["v"])
-        if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
+        if steering is not None:
             from lane_clearance import steer
-            u = steer(self, o, u, d / r, robot)
-        elif hasattr(self, "street_event") and a["name"].startswith("person"):
-            from lane_clearance import steer
-            u = steer(self, o, u, d / r, robot, street=True)
+            u = steer(self, o, u, d / r, robot, street=a["name"].startswith("person"))
+            # A side selected on one tick can be blocked on the next.
+            # Stop and look again before reversing a moving stride.
+            if previous @ (a["v"] * u) < -.1:
+                o["wait"] = .30
+                steering["holds"] += 1
+                steering["reversals"] = steering.get("reversals", 0) + 1
+                return
         if a["name"] not in self.phones:                    # nor, out of somebody's way, into the robot
             near = self._off(o["p"] + 0.05 * u, robot)
             if near < 0 and near < self._off(o["p"], robot):
