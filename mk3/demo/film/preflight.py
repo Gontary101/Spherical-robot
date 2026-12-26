@@ -5,6 +5,7 @@ blockers, 1 for blockers, 3 for an incomplete check. No render, recording,
 asset generation, archive extraction or hardware validation.
 """
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -77,6 +78,19 @@ def controller(name):
         return daily_check.check(home, compiled=snapshot)
 
 
+def motion(receipt):
+    """Both the mesh and the independent controller table must cover a moving shot."""
+    if receipt is None:
+        return "no motion proof in joints.json"
+    if not isinstance(receipt, dict) or type(receipt.get("looks")) is not int or receipt["looks"] <= 0:
+        return "missing mesh checks in joints.json"
+    values = receipt.get("air")
+    if (not isinstance(values, list) or len(values) != 2 or
+            not all(type(v) in (float, int) and math.isfinite(v) for v in values) or
+            values[0] <= 0 or values[1] < 0):
+        return "missing or invalid arm clearance in joints.json"
+
+
 def inspect(path=None):
     f = FS.plan(path)
     fps = f["fps"]
@@ -141,8 +155,7 @@ def inspect(path=None):
         if sid not in verified:
             note("no every-frame verification in verified.json", sid)
         if not FS.posed(s):
-            if name not in joints:
-                note("no motion proof in joints.json", sid)
+            note(motion(joints.get(name)), sid)
             c = s["controller"]
             if c not in controls:
                 controls[c] = check(c, lambda: controller(c))
