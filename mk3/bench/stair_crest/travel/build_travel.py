@@ -36,6 +36,14 @@ STAGES = {
         "windowed",
         "d01156841f347bebea1ef2426471a29cb966629606a59402077af5a142300f33",
     ),
+    34: (
+        "headroom",
+        "4e85e5c7b0006c365b238cc3f8a3dfd612e2791e5a47ce16cec7a0f1d0e13e9e",
+    ),
+    35: (
+        "braked",
+        "9e0d624c2e10571f6ff00ab6fa8ae63a33de2814e75a1454be4362d9c01c28f8",
+    ),
 }
 DEFAULT = 30
 

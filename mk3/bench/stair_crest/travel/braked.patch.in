@@ -1,0 +1,19 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -696,8 +696,15 @@
+     # swing. Only guard a lowering command inside the 18 mm landing
+     # band used by soft(). A detected extra delay still needs the
+     # wider approach band, including a tip that falls in retraction.
+-    if mem[39]!=1. and (mem[2]!=1. or gap>.018):return
+     v=s[5]+down+J*(om-s[14])
++    if mem[39]!=1.:
++        if mem[2]!=1. or gap>.018 or v>=-VD:return
++        # Reserve one rise-error scale, a command delay plus one
++        # control tick, and the distance needed to reach VD under
++        # the same free-arm braking budget as _pending.
++        horizon=.006 if mem[111]>=2. else .008
++        brake=(v*v-VD*VD)/(2.*J*40./.14)
++        if gap>SR-horizon*v+brake:return
+     g=-G*ARM_G*math.cos(a)
+     tau[2]=min(tau[2],max(-40.,g+12.*(v+.2)/J))
+@SPACE@
