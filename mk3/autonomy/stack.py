@@ -44,6 +44,7 @@ def mode_climb(p):
 
 class Autonomy:
     guard_split_clusters = False
+    guard_merged_clusters = False
     STAND = 25          # ticks without driving after switching on: a drop beside it shows only after 6 looks, and the LiDAR odometry takes the vertical from a standstill
 
     def __init__(self, prior=None, odometry=None, seed=0):
@@ -285,6 +286,7 @@ class Autonomy:
             if self.tracker is None:
                 self.tracker = Tracker()
                 self.tracker.guard_split_clusters = self.guard_split_clusters
+                self.tracker.guard_merged_clusters = self.guard_merged_clusters
             self.terrain, self.askew = Terrain(self.map), False
             self.field = GlobalPlanner(self.terrain, self.prior)
             self.field.learner = self.learner

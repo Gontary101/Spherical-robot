@@ -790,6 +790,23 @@ class Play:
                 self.nav.tracker.guard_split_clusters = True
             self.stage.log.append(dict(event="split guard enabled", t=round(float(self.sim.t), 3)))
 
+    def enable_merge_guard(self):
+        """Keep both recent tracks when one centroid is shared."""
+        if not self.nav.guard_merged_clusters:
+            self.nav.guard_merged_clusters = True
+            if self.nav.tracker is not None:
+                self.nav.tracker.guard_merged_clusters = True
+            self.stage.log.append(dict(event="merge guard enabled", t=round(float(self.sim.t), 3)))
+
+    def enable_turn_landing(self):
+        """Shape normal landing speed using the measured lateral skate speed."""
+        if not self.full or not hasattr(self.sim.ll.wbc.p, "turn_landing"):
+            raise ValueError("a compatible WBC and full physics are required")
+        p = self.sim.ll.wbc.p
+        if not p.turn_landing:
+            p.turn_landing = True
+            self.stage.log.append(dict(event="turn landing", t=round(float(self.sim.t), 3)))
+
     def set_landing_slide(self, speed):
         """Experimental lateral speed target in m/s, full WBC only."""
         if not self.full or not math.isfinite(speed) or not 0. < speed <= 1.:
@@ -798,6 +815,16 @@ class Play:
             raise ValueError("selected controller lacks landing slide support")
         self.sim.ll.wbc.p.landing_slide = speed
         self.stage.log.append(dict(event="landing slide target", t=round(float(self.sim.t), 3), m_s=speed))
+
+    def enable_reverse_support(self):
+        """Check a descending long-span return before retracting the rear tip."""
+        if not self.full:
+            raise ValueError("reverse support requires full physics")
+        foot = self.sim.ll.foot
+        if getattr(foot, "descent_guard", None) is None:
+            foot.descent_guard = dict(event="reverse support", t=round(float(self.sim.t), 3),
+                                      checks=0, veto_samples=0)
+            self.stage.log.append(foot.descent_guard)
 
     def enable_drop_inspection(self):
         """Enable the experimental bounded viewpoint request on this run only."""
@@ -1314,6 +1341,8 @@ def main():
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
     ap.add_argument("--cooperative-guide", action="store_true", help="separate scene with the guide starting towards the destination and waiting around corners")
     ap.add_argument("--kin-ride-limits", action="store_true", help="report the directional ride speed bound in fresh KinSim trials")
+    ap.add_argument("--guard-merge", action="store_true", help="reject a centroid shared by two close tracks")
+    ap.add_argument("--turn-landing", action="store_true", help="moderate normal approach in a slow turn")
     ap.add_argument("--guard-split", action="store_true", help="veto assigning split returns to a second, missed track")
     ap.add_argument("--landing-slide", type=float, help="front tip lateral speed target in m/s, full physics only")
     ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
@@ -1332,6 +1361,10 @@ def main():
         if a.kin_ride_limits:
             r.sim.report_ride_limits = True
             r.stage.log.append(dict(event="kinematic ride limit reporting", t=0.))
+        if a.guard_merge:
+            r.enable_merge_guard()
+        if a.turn_landing:
+            r.enable_turn_landing()
         if a.guard_split:
             r.enable_split_guard()
         if a.landing_slide is not None:

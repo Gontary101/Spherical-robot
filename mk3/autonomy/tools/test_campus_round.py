@@ -78,6 +78,30 @@ class Round(unittest.TestCase):
             for path in proof.iterdir():
                 self.assertEqual((root/path.name).read_bytes(), path.read_bytes())
 
+    def test_two_impact_observations(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            proof = root/"proof"
+            proof.mkdir()
+            expected = {}
+            first, second = proof/"original_impact.json", proof/"impact.json"
+            first.write_bytes(b'{"metrics_sha256":"a"}')
+            second.write_bytes(b'{"metrics_sha256":"b"}')
+            payload = dict(original_impact_sha256=cr.digest(first),
+                           ball_geometry=dict(trace_sha256=cr.digest(second)))
+            for name in ("manifest", "original", "replay", "metrics"):
+                path = (root if name == "metrics" else proof)/(name+".json")
+                path.write_bytes(json.dumps(payload).encode())
+                expected[name+"_sha256"] = cr.digest(path)
+            (root/"audit.json").write_text(json.dumps(dict(daily_proof=expected)))
+            raw = first.read_bytes()
+            first.write_bytes(second.read_bytes())
+            with self.assertRaisesRegex(ValueError, "original impact trace"):
+                cr.include_proof(root, proof)
+            first.write_bytes(raw)
+            cr.include_proof(root, proof)
+            self.assertEqual((root/first.name).read_bytes(), raw)
+
     def test_different_sources(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

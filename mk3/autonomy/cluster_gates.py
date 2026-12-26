@@ -33,3 +33,26 @@ def observed_pair_gate(cost, gate, tracks, centres, t, dt):
             if (cost[k, js] > .45).all() and (cost[k, js] - cost[i, js] > .35).all():
                 ok[k, js] = False
     return ok
+
+
+def merged_return_gate(allowed, cost, tracks, t, dt):
+    """Withhold a lone midpoint between two recently observed pedestrians.
+
+    A single centroid cannot place both people. Reject its assignment only
+    when both tracks have no other centre nearby and it lies outside the
+    inner core of each person (radius minus 5 cm range uncertainty).
+    Retain both predictions for avoidance, with their ordinary timeouts.
+    """
+    if len(tracks) < 2:
+        return allowed
+    recent = np.asarray([k.person and t-k.seen <= min(.25, 2*dt)+1.e-6 for k in tracks])
+    close = cost < .45  # duplicate-birth distance in Tracker.update
+    result = allowed.copy()
+    for j in np.flatnonzero(close.sum(axis=0) == 2):
+        pair = np.flatnonzero(close[:, j])
+        if not (recent[pair].all() and allowed[pair, j].all()):
+            continue
+        if any(close[i].sum() != 1 or cost[i, j] <= tracks[i].r-.05 for i in pair):
+            continue
+        result[:, j] = False
+    return result
