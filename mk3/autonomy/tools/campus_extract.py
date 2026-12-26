@@ -50,9 +50,10 @@ def parent(master, metrics, *, replay=None):
         if (len(score["touches"]) > 1 or score["touches"] != info["daily_proof"]["ball_hits"]["touches"]
                 or score["mission"] != "daily_round" or "info" not in metrics):
             raise ValueError("unexpected contacts during the scripted throw")
-        if score["touches"]:
+        if info["daily_proof"]["ball_hits"]["touch"]:
             concerns = [s for s in concerns if s != "contact"]
-    if not score["passed"] or score["falls"] or (score["touches"] and not replay) or score["ways_mm"]:
+    if not score["passed"] or score["falls"] or ((score["touches"] or score.get("refined_touches"))
+                                                  and not replay) or score["ways_mm"]:
         concerns.append("mission, loads, contacts or actor overlaps")
     info["loads"] = score["loads"]
     if "who" not in info and info["mission"] == "follow_me":
