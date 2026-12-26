@@ -1,0 +1,1454 @@
+{
+  "control": {
+    "arms.py": "ef7ef3cfbfd2",
+    "climb.py": "1c618b06d225",
+    "estimator.py": "1000fb307624",
+    "free_roll.py": "91388f06801e",
+    "gait.py": "abe4ef39a593",
+    "lowlevel.py": "76fc2741973b",
+    "recover.py": "fe44949cf594",
+    "ride.py": "317ed026c1ec",
+    "wbc.py": "ccaf3d38cbd0",
+    "weigh.py": "feb8c4e84cbb"
+  },
+  "files": {
+    "control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+    "control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+    "control/climb.py": "23534161af49786e41aad12a9fc3751b4028a396aeb588a17ac0714cf2a21d53",
+    "control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
+    "control/free_roll.py": "61025ab14e7deb891faa140ffc4e877dd0aa5fa6ef6eef1c215509808264c340",
+    "control/gait.py": "1f2e458bb4f3cb8fa0cfffeda9ec9c70c42b779960f18726e6a8a2e22a797aa0",
+    "control/lowlevel.py": "2d8753ad995a19c90d758b9798801492e5fd3509d5f85178268b45948d7801e7",
+    "control/recover.py": "5fda32a9473c7ea7fc0773411f95bf867c1c808940dfb1ce49dc682c8aca895b",
+    "control/ride.py": "d2a98167d71bb0d9fe3c69386fd97159bf8ced4249da578bb52aececf65065bb",
+    "control/wbc.py": "2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a",
+    "control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
+    "sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+    "sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
+    "sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+    "spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3"
+  },
+  "law": "918d68e24264",
+  "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+  "masses": {
+    "armF": [
+      0.617,
+      0.0134,
+      0.0134,
+      0.0001,
+      -0.1648,
+      -0.0054,
+      0.079
+    ],
+    "armR": [
+      0.617,
+      0.0134,
+      0.0134,
+      0.0001,
+      0.1648,
+      0.0054,
+      0.079
+    ],
+    "base": [
+      22.4155,
+      0.6039,
+      0.4354,
+      0.4024,
+      0.0,
+      0.0032,
+      -0.0448
+    ],
+    "tipF": [
+      0.4745,
+      0.0004,
+      0.0004,
+      0.0002,
+      0.0,
+      -0.0336,
+      0.0
+    ],
+    "tipR": [
+      0.2394,
+      0.0001,
+      0.0001,
+      0.0001,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "tipRi": [
+      0.2394,
+      0.0001,
+      0.0001,
+      0.0001,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wheelL": [
+      5.4888,
+      0.2422,
+      0.1405,
+      0.1405,
+      0.0,
+      0.1523,
+      0.0
+    ],
+    "wheelR": [
+      5.4888,
+      0.2422,
+      0.1405,
+      0.1405,
+      0.0,
+      -0.1523,
+      0.0
+    ]
+  },
+  "mission": {
+    "id": "daily_round",
+    "kind": "main",
+    "name": "The daily round",
+    "on": [
+      {
+        "chance": 1.0,
+        "event": "car_passes",
+        "zone": "street"
+      },
+      {
+        "count": 4,
+        "event": "people_cross",
+        "zone": "square"
+      },
+      {
+        "event": "ball_hits",
+        "mass": 0.43,
+        "speed": 5.0,
+        "zone": "square"
+      },
+      {
+        "event": "door_swings",
+        "zone": "library"
+      },
+      {
+        "event": "dog_ball_rolls_by",
+        "zone": "park"
+      },
+      {
+        "event": "way_blocked",
+        "until": "robot has looked for another way",
+        "zone": "lane"
+      }
+    ],
+    "start": "home",
+    "steps": [
+      {
+        "do": "wait",
+        "place": "home",
+        "seconds": 4,
+        "text": "Leaves the charger, checks itself"
+      },
+      {
+        "do": "goto",
+        "place": "passage_west",
+        "text": "Through the passage, past the building site"
+      },
+      {
+        "do": "goto",
+        "place": "crossing_east",
+        "text": "Waits at the crossing until the car has stopped"
+      },
+      {
+        "do": "goto",
+        "place": "crossing_west"
+      },
+      {
+        "do": "take",
+        "item": "bread",
+        "kg": 0.8,
+        "place": "bakery",
+        "text": "The baker puts a loaf into the drawer"
+      },
+      {
+        "do": "goto",
+        "place": "crossing_west"
+      },
+      {
+        "do": "goto",
+        "place": "crossing_east"
+      },
+      {
+        "do": "take",
+        "item": "books",
+        "kg": 1.9,
+        "place": "bookshop",
+        "text": "Three books for the library"
+      },
+      {
+        "do": "goto",
+        "place": "stairs",
+        "text": "Stairs or ramp: it decides by load and people"
+      },
+      {
+        "do": "goto",
+        "place": "cafe",
+        "text": "Between tables, chairs and guests"
+      },
+      {
+        "do": "give",
+        "item": "books",
+        "place": "library_desk",
+        "text": "Delivers books and bread"
+      },
+      {
+        "do": "give",
+        "item": "bread",
+        "place": "library_desk"
+      },
+      {
+        "do": "goto",
+        "place": "back_door"
+      },
+      {
+        "do": "goto",
+        "place": "bridge",
+        "text": "Across the brook"
+      },
+      {
+        "do": "look",
+        "place": "hill",
+        "seconds": 5,
+        "text": "Up the hill, looks over the quarter"
+      },
+      {
+        "do": "goto",
+        "place": "culvert"
+      },
+      {
+        "do": "goto",
+        "place": "market",
+        "text": "The lane is full of people"
+      },
+      {
+        "do": "goto",
+        "place": "lane_west"
+      },
+      {
+        "do": "goto",
+        "place": "passage_west"
+      },
+      {
+        "do": "dock",
+        "place": "home",
+        "text": "Home, on the charger"
+      }
+    ],
+    "story": "One afternoon after the rain: a book order for the library, a loaf for the desk, and home before the light goes."
+  },
+  "packages": {
+    "35e7e1bf2f3b68348112acc58e33127dc048cfaf7264e40de0534db86669de1b": {
+      "archive_sha256": "66c3d7255feccea0aadad0acba9401cb4e2781980fcf2747ebd27ee1cc14c2eb",
+      "files": {
+        "SHA256SUMS": "35e7e1bf2f3b68348112acc58e33127dc048cfaf7264e40de0534db86669de1b",
+        "mass_properties.json": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "mk3/autonomy/bench.py": "e52d15a1dde41746f1d52c56b8f729d9a9634c05632a165520afad14a87e4d16",
+        "mk3/autonomy/campus_take.py": "c2cfbfe603c61d06d4b81bfb530ac65e82685391a7efcae01c7b58bd6698c9d6",
+        "mk3/autonomy/check_guide_clearance.py": "ad4406b8116529f5f8da3d9ba89146f8794a046aa9324a81926fcaad9537b226",
+        "mk3/autonomy/cloudpickle/LICENSE": "3029ea34173e9fdc233ad315dc6b100bd1ea71f529b1c1af97664a272fdc55f5",
+        "mk3/autonomy/cloudpickle/__init__.py": "12b2b2beaa8012b3a46c2a30ae2ce11a937d0cdf93683db642da88f4243db03c",
+        "mk3/autonomy/cloudpickle/cloudpickle.py": "29c2c0fee031a762ae3096fdbda4d5bdeec52c5510bbb998903ddd0ac7317917",
+        "mk3/autonomy/cloudpickle/cloudpickle_fast.py": "008e5929fd806cb3710fc957c8b0e9299cb3799da87c5b5d2b565616afde7357",
+        "mk3/autonomy/cluster_gates.py": "a2973f844c0e22ce09c0bd75f75340ad12dcb915fe016bced3df635a6bc508a1",
+        "mk3/autonomy/fast.py": "ce0d43bcf19275e5285dcd54056d3767e239498451d486d70ba14faa459e1d1c",
+        "mk3/autonomy/follow_air.py": "8fcb9ea543f757f047292e2cc48b6727739ef1e882aea8540a2f82f5bfc0cf83",
+        "mk3/autonomy/follow_association.py": "5ddb2511a01f63d19bcc0750918ebf494719bd164df53ed31be86223e95baf20",
+        "mk3/autonomy/follow_confirmation.py": "daf61af32d9c6e50b9bb972fd73e7d23c83c9ac281a10db535b8f8dd45ef3d0b",
+        "mk3/autonomy/follow_heading.py": "d943d696a8326892dc4234396608b681d6172e4e48ed195c6430c185907b4825",
+        "mk3/autonomy/follow_safe.py": "15a2cb50011970c5f30d5f2d95f48c113873c9c027e7ab819706229656e7d02f",
+        "mk3/autonomy/follow_safe_bench.py": "8d626b7ebed32366cd3532ba2c3bb542730c83236a3513ef6d9af11eec261e59",
+        "mk3/autonomy/follow_visibility.py": "a2122f68096e1f788978b6951535a81644a16e2aeec47841a7705d10274c856b",
+        "mk3/autonomy/guide_clearance.py": "8ba8f8e7a19103c5905d517dd7eecc779070022e64e2a646e45072df51eeed67",
+        "mk3/autonomy/health.py": "3edcde59ed43d39ee2fb33c5e49d187504713da7de8f1fe27a1f4db9d4f56401",
+        "mk3/autonomy/inspect_drop.py": "0d1632cd02f448da565cabcd24844619baaedbe3c2ae808e37f1a803dbe38ae3",
+        "mk3/autonomy/lane_clearance.py": "4006bc10e0553f63da4cb5ab6f170fae779b6f6b68e4a23211bd998fa8b19f35",
+        "mk3/autonomy/local_planner.py": "0790d323e9d416cf1bc52ed2ff8a58f783ec46c84c6eb244db25bdb0f656d1a2",
+        "mk3/autonomy/match.py": "a62e6f42f40780efad9f653157e281c85e473c174ab7678f2bd996022a56cea5",
+        "mk3/autonomy/mission.py": "5413d5e8b0ec2447c7063a8dd9b1742aefb2329c238fb07436687ae9de0d85e5",
+        "mk3/autonomy/mission_floor.py": "ac6f21897d2efc975a039e612dfee01009ac9dcca81e5594d8a9f3c425d73457",
+        "mk3/autonomy/navworlds.py": "de15172f135a9d5d69207119f947daf1656943139f6f5e39f0533dd0d439f053",
+        "mk3/autonomy/paths.py": "4f5825ca88858b18512a3cc3f86ef144b8e255797d2bdea16095b2c894ef7574",
+        "mk3/autonomy/perception.py": "e55f44dbc7bb14eade31e30605081e0cc09ae8ac6901418da8ca4cb0c5db12c6",
+        "mk3/autonomy/planner.py": "e455461f267410319c8aa1f9a3b03872e007779b8c2a12c78c3cc8e76aa4123b",
+        "mk3/autonomy/play.py": "9660da55058c956fba620b33e4c8e692ae9be70416a21581a165318032800dda",
+        "mk3/autonomy/probe_skate_speed.py": "d106dcc99d5f4b86dd57847826a832c1f4957de370ea08cd874daf53fff5a201",
+        "mk3/autonomy/quarterworld.py": "7538cca0dfc0970a492c07df06a036a24c8cea80e450133a69c0f7a4edf42e80",
+        "mk3/autonomy/rim_sweep.py": "523d0fd0a871fbf080d1018c8270f7c3f34073f251e345566ffa71217fbd3e70",
+        "mk3/autonomy/simworld.py": "017864a5aab897e0da9fcb076cfb7de848fc4d9da650a3590e7e4eb8aae2a2fa",
+        "mk3/autonomy/stack.py": "d332a021c58cc5299100e72d2b760faac6be11e0239f01cc782195d18ddac5bb",
+        "mk3/autonomy/stair_survey.py": "4f0687e7a72fff7fe27fa1c1b6e04dce42fa7fa207d19c45b1a64868ee5e58d2",
+        "mk3/autonomy/stair_viability.py": "f3e94e654b6719801f1a2f33e829866fcf285c229d0027d00e421fcda197547a",
+        "mk3/autonomy/stair_viability_replay.py": "0f36fc8d57c81e06f22111e768f5bd34d92314001e7065ae5f21b54461501820",
+        "mk3/autonomy/test_campus_take.py": "be4caef6be24524a5a45ce7ccbae13a3ea43985514d922d0ffc81bd6cf91140b",
+        "mk3/autonomy/test_cluster_gates.py": "795c0600b8ce36a0e3c5bc0a12c3c677f1a866de683d10e8e58dc2263a38801b",
+        "mk3/autonomy/test_continuous_follow.py": "f71da35a6b1d7c58b4001bfe43b2687b716337408703a06e742a999c4ae22e9e",
+        "mk3/autonomy/test_cooperative_guide.py": "003af3602181956ccec3bf8e2d05b47305eb14f2d1edf595f13aeab36811413e",
+        "mk3/autonomy/test_drive_loads.py": "706e08c820938e85d1254bf5a3fa60aac2d434a7e63d26e782ef6c8c010ecadf",
+        "mk3/autonomy/test_follow_age.py": "cb7c17f2e52e91ebd86902cb65488f6b8e36095302a92411a25ba99a6629eccc",
+        "mk3/autonomy/test_follow_association.py": "720512bc9decf5652a53b93dd290dbb502c53624cb4353e4563ff5a19f5b37a0",
+        "mk3/autonomy/test_follow_confirmation.py": "1f49001d0d4378352d7f4b682db3a7f4847bac97b0c2e60293170c08e8e1d3d8",
+        "mk3/autonomy/test_follow_heading.py": "1dec40e70251626b26261545cea2cc79f28f34df14593cffe2539cb21c33f852",
+        "mk3/autonomy/test_follow_map.py": "3a604ab79acae5d475647a9b2a77df78644b571b08b4c03f010d970ac5320013",
+        "mk3/autonomy/test_follow_safe.py": "ed7adedcdab19f2d245cad8a1fc993d9f7a0c231b872a3b01236533a979424e4",
+        "mk3/autonomy/test_follow_visibility.py": "1bcb07a3557f459a35d92aff9f2943183a5ab6dd0889b9a022bb8f5d8187f8ef",
+        "mk3/autonomy/test_ground_ball.py": "38f80b54a1db73b7672411b31f98237a68bc683e1bdaa36550f2b0af0d33ff72",
+        "mk3/autonomy/test_guide_clearance.py": "b37d67a8530caf2c29835ebbfe8b567abe2c5e4e1b3d21d2c4ae58e89c751cb6",
+        "mk3/autonomy/test_inspect_drop.py": "230ca22aa930e0675acedcedfb712ed30c8da7a8d4d741e886015bd405e4c462",
+        "mk3/autonomy/test_landing_slide.py": "7d6a3121a66a741cc049c8b09068bad4fce56199432a3259df29f96a10afbcb3",
+        "mk3/autonomy/test_lidar_visibility.py": "b8df338b9ca8adb48d79fa1daed3813effe63ac3f7c1bfb8d866c7aa936dbc76",
+        "mk3/autonomy/test_mission.py": "869bcb3249086bb5bf2f3a9f40c40c764867dfa81a35ea1b05a7af43c8b24a68",
+        "mk3/autonomy/test_mission_floor.py": "eb60a467fdcbb2b1a38ad17d200fe4b5cee3a65dfec6e00842153a3833fa2a9e",
+        "mk3/autonomy/test_mount_gate.py": "061a4a0f3f688b40fb55d3100949db68ee4e0ab0939324fbf7d5d8ef186c515a",
+        "mk3/autonomy/test_play_recording.py": "81e77c2294baf48d3f8db1f907ec032bad8020b495aaee3831b00c9cf5949b59",
+        "mk3/autonomy/test_recovery_map.py": "5720920cc3b26ce471365cbedd1e792a3b52e3c8e9b3bd98625eb49cc7c2f6d9",
+        "mk3/autonomy/test_ride_feedback.py": "b9528b59e24529c9d780ef12c4e148ef4dbf7028d8a009b93da795a20fe09f71",
+        "mk3/autonomy/test_rim_sweep.py": "af91bb7edb0ca40abfe7282c4a286d76dc7e5f1186d3e0416e8d46e2621ff7b8",
+        "mk3/autonomy/test_skate_speed.py": "2e2331106a76845079a990c1f629fd5f9cf3de030861d0f538f49428ca703c21",
+        "mk3/autonomy/test_stair_survey.py": "0fad32225eb55193c0fc58cc92cbbcb154620a0c949c9d0051cc7d9f22c15bdd",
+        "mk3/autonomy/test_stair_viability.py": "f8c86f5b4d14717770da4388afc77587ec35fa2e7cae3c5a62f73e62d3375418",
+        "mk3/autonomy/tools/campus_bundle.py": "f3a4db03827926b7cc9967cdcb2194c885a3290bf9d53c8d4a175a1a6c92540d",
+        "mk3/autonomy/tools/campus_contacts.py": "88c813a4ad9ed4c79455c0e092c840821b09cbe217a273af98a563c3f6da683b",
+        "mk3/autonomy/tools/campus_extract.py": "a2339ceef325acbaffd04c5176e640eb69f42f684ff434b80e9c16f113f86856",
+        "mk3/autonomy/tools/campus_focus.py": "06d0e9bc8e6e7408b36d0deabb5505b0c9ca36b2f403c2e57362a7276b0bb5f3",
+        "mk3/autonomy/tools/campus_panel.sh": "c560ac63199e921e6d054bbbae4d33ec19db63962f0ac43f073a2eb04b91a980",
+        "mk3/autonomy/tools/campus_report.py": "e89ad4e9cab5c7f797d22203e55c5e9527036fbe08c17fb96bf577d4154aaae3",
+        "mk3/autonomy/tools/campus_round.py": "448ef419b6ecc0d8b482091023b28459cb38b6db3b043f1c0eb696d33cfe3c4f",
+        "mk3/autonomy/tools/cutrec.py": "f4ae4e516f9a349f65e709e42c952dfa52ebf474352c4675f7d118e6638e0b92",
+        "mk3/control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+        "mk3/control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+        "mk3/control/climb.py": "23534161af49786e41aad12a9fc3751b4028a396aeb588a17ac0714cf2a21d53",
+        "mk3/control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
+        "mk3/control/free_roll.py": "61025ab14e7deb891faa140ffc4e877dd0aa5fa6ef6eef1c215509808264c340",
+        "mk3/control/gait.py": "1f2e458bb4f3cb8fa0cfffeda9ec9c70c42b779960f18726e6a8a2e22a797aa0",
+        "mk3/control/lowlevel.py": "2d8753ad995a19c90d758b9798801492e5fd3509d5f85178268b45948d7801e7",
+        "mk3/control/recover.py": "5fda32a9473c7ea7fc0773411f95bf867c1c808940dfb1ce49dc682c8aca895b",
+        "mk3/control/ride.py": "d2a98167d71bb0d9fe3c69386fd97159bf8ced4249da578bb52aececf65065bb",
+        "mk3/control/wbc.py": "2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a",
+        "mk3/control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
+        "mk3/demo/campus.py": "52efd8bf24d8d8d563988387d594fdd95087ad878b91809f011df96221c42d41",
+        "mk3/demo/film/film.json": "076c627f042925f8f39c1a790de3098638796b3732b8c72b409b88e20353f292",
+        "mk3/demo/film/filmspec.py": "afc5246ddf6b106aae66df1408d172d762d780cfb485210caee55b0858cc6144",
+        "mk3/demo/film/tools/film_robot.json": "7b8041228748a557d286d9f1a7a6aa1bae8d00a7fa3e3a989681c1e4e5799236",
+        "mk3/demo/film/unseen.py": "36f665cf1bf6ebcb2dcdbc1e385317e970f525f5549bd45468c06a8b17aa9a4c",
+        "mk3/demo/record.py": "f2074d5764c411cddf70fddaaab083290e39c9a694347c7ccf18190739a06698",
+        "mk3/demo/world/actor_clearance.py": "aef4c473f192421d096a1b3f21a7463a7f03c4b5a8930783f0f52a66b5f94e8c",
+        "mk3/demo/world/actor_clearance_check.py": "e3bae0f283130d13b410019122ad78a11d2882c40dd10bcd53ce9a3c005a4b9e",
+        "mk3/demo/world/actor_clearance_test.py": "2bd0b9bdabfb42b9bdff4c05cec1c74f7373ad3526764a742063165418afa2e5",
+        "mk3/demo/world/air.py": "db32413104fa72ce64e79125d77ec430b4b818bea0554ee1650f36f67a815dfb",
+        "mk3/demo/world/air_shots.py": "e0d7858e9d46be40d951d6ff18d7fd3d1a52d1f7ad47c477b5e5ad7190273f75",
+        "mk3/demo/world/assets.py": "1d669d5800b0cf0d554281a4a4db83e65490aa0057ac0d3d75f0048cdd656c84",
+        "mk3/demo/world/bl.py": "355a1e5389aa6fb87d51521d9a899d4a2d0e69e75f3525ed7b103ef8f5dbfc21",
+        "mk3/demo/world/build_scene.py": "effdb718b8bacec9910f6826c1180d7c7d00619abb09fd83205fdac66b1f0840",
+        "mk3/demo/world/check_ball.py": "ea3473431489d3bf8a1c7718bb86f7346f009c35e869aec620592d95f33c2542",
+        "mk3/demo/world/check_depth.py": "f4ee3a4ee767840d40cc8b0be72f1ac74d603260e3f11fbc0a41d4652899c388",
+        "mk3/demo/world/check_holes.py": "9cb83f7896c70d774bd7e316c4ae45096da88c9e465792194aae07852cee8e5e",
+        "mk3/demo/world/check_loose.py": "07a7ea3d5ccefc412f8ffbad571f4cb2e3a4b02230904f221d0a4176d000872f",
+        "mk3/demo/world/check_overlap.py": "239bcf5b66c1000d1f98a4dc594de2dea0d4daa1f0233218ed56108c9c2577b8",
+        "mk3/demo/world/check_pairs.py": "a29dacd5427866e929332eb9ef07f8b55a4b4c1044a6d42c3c9118376e4655f7",
+        "mk3/demo/world/check_pieces.py": "f4d600df552749dc26298fe127fcaf46f6d1efd830f4a5feb0f29c11a523f345",
+        "mk3/demo/world/check_reach.py": "affa356f186774bdc1c49f74eb71b277cd3b5a6e4f64a53529663abfd548ba91",
+        "mk3/demo/world/check_selfcut.py": "53ab000cc51cdb81b497cd18c84a3abd46e31fe189c3e88a4c65b591fc8904a9",
+        "mk3/demo/world/check_workshop.py": "afaa0d20069c4ff73889393bddc4dfa796b2ccb6d61700341edb03d9c90f8afb",
+        "mk3/demo/world/cloth.npz": "857b6808225469d3c3307de2ba6682e74d4f76b24c89801592894e6d1542fbc3",
+        "mk3/demo/world/drape.npz": "437263c49464280dad7e31bdd6d5de5499dc5d88bb3f325425c5ed77f6c4dcde",
+        "mk3/demo/world/drape.py": "77f3dfabb7b318e391780d924e5c8dfdb772204b3a35bef40f0976a7a6e2b3f5",
+        "mk3/demo/world/dressing.json": "75e4499a3086a74a5eb9f7280794ed62e92de0a53fd8de29ace6d53ec55a3265",
+        "mk3/demo/world/export_visible.py": "e00bde033f2448d9aa1d5ff68bbbb80009b8f468c39dacf6b01adae9b2f38c6e",
+        "mk3/demo/world/facades.py": "e616dccea1fc49e91c85bf73844e8661da9bf2874a87dc23cfdd2b0e7153122e",
+        "mk3/demo/world/fall_out.json": "38ef116e87b7227bb4f769e4e9dbbf27b87f819e56e24a24b5673b76315fdbc9",
+        "mk3/demo/world/garden.py": "4bb3f4f6c9c8c9cc8f5d8e2bb3535e738948a28b5db5f403cd076f8694d3100b",
+        "mk3/demo/world/green.py": "6f0ec21748723fba44ac53f5f2962c7620da9d311664711e81de72f6a6d86cda",
+        "mk3/demo/world/ground.py": "85446de0ae217e105ec40b8eb9af6d932c8204d32d25f57a4a74a9968dcfb574",
+        "mk3/demo/world/layout.py": "844c522c4bb30f0ea6917a796909e1a11139ca8e3d814a7513503204a1ef1163",
+        "mk3/demo/world/litter.py": "e99fd5fd5700e62b5b69866c1faee61d69ca30b94d5b4b8625f7edbb5cffb4a2",
+        "mk3/demo/world/lobby.py": "99fdc35198d8f26808167c9cd9417f105efb2fbba976006d12db4df0be2cf37f",
+        "mk3/demo/world/measure_front.py": "3e88b349646215e3f6afe4ba8aa5cde10398e935eebadff8ddce911736875cb5",
+        "mk3/demo/world/mend.py": "30731efecf7c8d079af35f7bd0e4fd92f36d038eefe7bbdacbd96d64eb5a29c6",
+        "mk3/demo/world/missions.json": "fb1f11d3c3e68fdf5b694d26692ba2e9dd0b85817cb71adcb3d317b3654ec753",
+        "mk3/demo/world/oldwall.py": "437d71c1ad35ca5d20a0d771a9aff9ac75d17a0b96a4833690cdae7b419e699f",
+        "mk3/demo/world/prep.py": "60965feb8fe7b7e4607922426352a97d706a56e0e092163b393da99e8b78f84c",
+        "mk3/demo/world/props.py": "a4de7c2b5532e885d29d55a30762860f6ceb6ba601985e0a9a0e87a221a0b3fb",
+        "mk3/demo/world/props_art.py": "c6c2e53631dd1e671207a7f9496bcae1926d70a2b6e8795a219c1b28e66626fc",
+        "mk3/demo/world/quarter.json": "4ce10173d83b3bb2c97ce9b52d4ad13f672be9e016569c48bb2ea551bcec7c62",
+        "mk3/demo/world/quarter.py": "3c146a4e20ba362505d8ab71bb6f61bf96d6e3d89cd1536d47a90328bc40cfa4",
+        "mk3/demo/world/settled.json": "fb7268192edc6782531d69539da9bd70b269b8b0692f4c2a61659b14bb4dba7f",
+        "mk3/demo/world/setts.npz": "19e27c9e816a65405a937607c019f2468b4aa2a5289f5d5bca2c7e558213564a",
+        "mk3/demo/world/shapes.json": "02f7babcaecaf3f4ae36dedfb52ba5cfdd7daffb94a91a23eeb183bc94ca8424",
+        "mk3/demo/world/shapes.py": "a9088c7fcb729a3ca024c9baf5289555d14a08308667591cc4ceb960f687d01c",
+        "mk3/demo/world/shots.py": "513ad14dc9cef4130b312bb8bdbb29f57292f7f23e2e1d006eb465e2128e07f8",
+        "mk3/demo/world/sky.py": "d02b097b620f834016147d2ccf081a119b6e119f534d3696830531257a2dc3da",
+        "mk3/demo/world/stalls.json": "0ff6a5a3f9ade8956e291a7e2f110f1120ca5b636d7723053ef2e864546cefcf",
+        "mk3/demo/world/stalls.py": "c1651ec34347c8122572fc0a586bf2179d14f3d70429bca3e2b590d714a449a7",
+        "mk3/demo/world/stalls_settle.py": "08a83e8967dfe9722e7644c45845997a5c91fc462497fe27210b183277a6c540",
+        "mk3/demo/world/street_things.py": "bc6611415e52300a86c05e0bbc512451e7d2fbb1be5cda854d2c46faa2d3c460",
+        "mk3/demo/world/studio.py": "838b95c45f23da1ca1bdba53a6a147f9b0e7093c050646b5261234697252e37d",
+        "mk3/demo/world/terrain.py": "134edfd455fcfc942768672a3ed453cb979902dbdd17e9c4305c9a78ce498b6a",
+        "mk3/demo/world/test_workshop_ground.py": "bfb0922fe5d8e5fae44626fe6eaa9b0c54b31be5a368e28e8832e7972397cc4f",
+        "mk3/demo/world/things_studio.py": "eab35115c850bdf5bc2df308de2b9e952e4a852c8e48d6bb683ee173a9bce713",
+        "mk3/demo/world/town.py": "66e16e860bf63ab64d0c4d9ee05931516c04aec2f128ef9c1134a637cb370361",
+        "mk3/demo/world/town_quarter.py": "e972766516fd3d4930e61badd50cf38a1a7336031f11419cc5c201a01ca2c616",
+        "mk3/demo/world/town_studio.py": "179b25830c61bec8d8fe3a7bbb0c766d7002745a90307d400a7ad8a08c47953b",
+        "mk3/demo/world/traces.py": "2422baf80bc43174058451f80f05d3f0e4ce1a43374de42e50bd614f97d49852",
+        "mk3/demo/world/units.py": "8e192d62ffa4be9b18ef406dcdf3c63af6a96959f229faad5bc639af5e273ffb",
+        "mk3/demo/world/wind.py": "8226a7bcd86f182708b57a3ae7d8f929c8fc5cbd9e7b29746b040e70ee0ae359",
+        "mk3/demo/world/workshop.py": "a87e0c33a0c5172b1fbb6cee2d50be2ec2b2943ed06e30ccbddb91809fae1e9a",
+        "mk3/demo/world/workshop_prep.py": "c1337fd0af41bf03ab979f21444f0077d4cf12910762eb77f66c92fa1137b4b2",
+        "mk3/requirements.txt": "cf8e1e211be6fddddbad03c917391891dce5e6bc087a756e2821dd2629d4b147",
+        "mk3/sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+        "mk3/sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
+        "mk3/sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+        "mk3/spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3",
+        "rl/actuator_loads.py": "36b5b0c0394e8586d84931f2a2423a7f712ab7525c68bb2ea5bf07ccbd76b903",
+        "rl/build_mass_check.py": "5b2cc8628c8f5e2f0b2f9e51ccebbbb9ecc01464dd774c30ad3defc147651d9b",
+        "rl/dagger_nav.py": "466c76dabe3e1ad64266050d0992fc639475e24fd81ff504c5febb48d5dbba9d",
+        "rl/diagnose_falls.py": "3041ad4e9f4bb8154e6f21f40ad01616d9022bfa25cc99aed2516aa17da76a04",
+        "rl/diagnose_nav.py": "556c8575d8bafebada14df045cc8dde0932d90ea771535695340a59c5413fe45",
+        "rl/diagnose_stuck.py": "65dbbbebe5ae3509bb32997cee042ebaf3b80292cc033e870dfbdac0c070a460",
+        "rl/eval_loco.py": "055f9d8ae8f6a2c16bf1c914581d5ae4c4af0e33ed1d5426cd673aec8026e260",
+        "rl/eval_nav.py": "0da9ab00522cf87999c863e782d7c81830a74fd3b523f2fcf94aa002469755f7",
+        "rl/eval_nav2.py": "7747483ba9a40b062e163bbe1289333368398eadba11a04a1440cad7183b0f6f",
+        "rl/eval_robust.py": "504b712ce85d86c312668ea06cdd0b8e6946618d500cbaaafba23d7bb8dc5ce0",
+        "rl/export_nav.py": "e0bb020eb8abf41d9bead524ee371a7014a262cfee47e582b3d6bd415d3e2ded",
+        "rl/hw_ident.py": "21e9b4f5868fc5b28a57cdb297b724a5b60117bbbc54136cfd374fcad84261c5",
+        "rl/hw_study.py": "acaf545d08adcb8fd9fb4c9eda5fb7431140263aadfae1afd0b57ec8d0def626",
+        "rl/local_map.py": "75f533b74f98d7f12f45ea2694ee492080b03ee9db9831c9c94057ce8f8f6a62",
+        "rl/loco2_env.py": "dfbe20685d14bff8a6b0edce38165d48b0b8514c334a5db54232130b3530654e",
+        "rl/loco_env.py": "8c9a6a27626bf0262e3dbabc48a825dbd7fbeeba846ca0890252ce03cc7072c5",
+        "rl/lowlevel_pipeline.py": "a8a7634e10198da0a1ca4939876c8983858dade8e5c47d98e369feebc034d6b8",
+        "rl/map_quality.py": "7feba31f5cd9844c4e783ad4c30b0b23c1c401e062a1894029c66afb35b15dee",
+        "rl/nav2_env.py": "99db8d7429c0c815d52d1a75998120296d2fe96a9b522c8481fbb5e632f847df",
+        "rl/nav_env.py": "fe21884e89852e52ad619220d4454df1798deaf0e572e081f1025b4f2f869109",
+        "rl/plot_nav.py": "9b717c29e8afed9b64c8d74e62da5de1be88cd32d1f0f79ce9d2e3229bd36396",
+        "rl/ppo.py": "3a8d42ebcd10bcaba64d0ad2cea3b0deb778e30f5034e6861126e3401d3d8332",
+        "rl/ppo2.py": "cd7274759780503f8b115b8998218ee7278665fcbdd5653bcb7c8db3b8e7d5a5",
+        "rl/precision_test.py": "122da6e07550ae9c3562aefcce7b035d05faac233a85baf49c5ad9b68e9e02b4",
+        "rl/record_cmds.py": "6c0dd870a05d6268a7afb41c37b1a6c14cb6a3ee4e79616729287f3828e59d94",
+        "rl/record_mission.py": "9cdda2ef4216350526c0acbbeb0e438785b94c5508f4c6e13731a8ee9d344448",
+        "rl/record_mission2.py": "bbd321778406cb2116b71bc85322d3855715b987dbeaf11a6bec0551ac3a7e3c",
+        "rl/render_episode.py": "15ab8102f5e4f2372a2d4c1e75373b65e7fd297354f6c6f3b45f40cf57318a1b",
+        "rl/resp_model.py": "5a7f49d83c8db137fc79c1ee8cf39cbd9a7ab9d5af88eda8ef95091a018c3b6b",
+        "rl/safety_filter.py": "ed166110abc6b8d6af6110531c6437afc8285ab439db4838632617708b6c6bc9",
+        "rl/sensor_tables.py": "bec96f650cfa80babebacc88789ea0394ca56c3eadb08e9739a32468fc441a3b",
+        "rl/showcase.py": "dd91517ed37444c5422656f2b6e196bea598abf9b72be931faf7de76ece57e27",
+        "rl/stop_ctrl.py": "cfa959db9c8988b5a505f387d9f6dc7dde136d980b0a32191f964ccd6186df90",
+        "rl/sysid_low.py": "6c51ca5af2f275b0ce84b5a03b214712b33d66c18a4973eff78ce51d91a98acf",
+        "rl/teacher.py": "b58f7cc0a75dd5394139ff7d41b2b68d0f07ac510f7c5d3b18c78f2db863d2be",
+        "rl/train_loco.py": "bef99b9998da50cf4e53ba0260aae9194ee7cd770214cabf060e7f1989ab1ade",
+        "rl/train_loco2.py": "22eb29d9034946aaeb814351e5fc6fb5ad7ae997c675756c15741f02faab5403",
+        "rl/train_nav.py": "5455860f7a05d90236cd4dd2505dbc4ad3cc18b430cdec9dddc2c72524876604",
+        "rl/train_nav2.py": "cb777abc3c3e0e55c1404b151310bc983fff67a94ae266ba122dbf14ed4d70aa",
+        "rl/vec_env.py": "621481226c7f9f91400cf6baae38ad4ee825f28261d6415ee98b4bbca6a1b5ae",
+        "rl/yoke_range.py": "54a0e12f078641f15ce373c198dc296ec2581b3598902b07b8fd5e855f16b97e",
+        "run.sh": "43d2395c48b19ca478ae5717c1cec00cc651a48048333670748ebdce5b9b66ff",
+        "sim/gyra2_model.py": "2fe2f00e10241aef84e9b5096124c7eb0e85f84c6f22b963f067adf7aefe3e79",
+        "sim/gyra2_sim.py": "7300701bdf79b105552c60c862ba72fe587a5c5cd77ec37655e2080d27f6f4c6",
+        "sim/gyra_model.py": "dbc788228fe154737cd73ab41548a349991e36444448c3d82c0f154dbc52a28c",
+        "sim/scenarios.py": "56e7923d5e516487d6e1f2f6be29dc476e6c7292b6e8882ab1eb4b2e1114b602",
+        "sim/terrain.py": "893f3403900d290372b3f3e01ca4bc5c379012a06027b565202edf5822c3afa2",
+        "sources.txt": "b43e06d69794393209715931b99abfb9614a65e6a3633ffb0be6dd9b4abbfa84"
+      },
+      "sources": [
+        "navigation 3eb821f0b20e0db2ab774225fd52aceabaaf8525",
+        "world 29ed3ab8266805259cf0960584362af86c7a6ef7"
+      ]
+    },
+    "5cdc1eb85cb5aaaf165910eef3dc3b0de8aa0b613846e2717cb25d533e73d04f": {
+      "archive_sha256": "a125fba7b2b226e36db0ec853cfb33490c161903d6158e47233c710e27d20d79",
+      "files": {
+        "SHA256SUMS": "5cdc1eb85cb5aaaf165910eef3dc3b0de8aa0b613846e2717cb25d533e73d04f",
+        "mass_properties.json": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "mk3/autonomy/bench.py": "e52d15a1dde41746f1d52c56b8f729d9a9634c05632a165520afad14a87e4d16",
+        "mk3/autonomy/campus_take.py": "949f90519daa88f902b3e2bf418f5cd2fb27b67545e0df19058f5a9b6fd9e2f9",
+        "mk3/autonomy/check_guide_clearance.py": "ad4406b8116529f5f8da3d9ba89146f8794a046aa9324a81926fcaad9537b226",
+        "mk3/autonomy/cloudpickle/LICENSE": "3029ea34173e9fdc233ad315dc6b100bd1ea71f529b1c1af97664a272fdc55f5",
+        "mk3/autonomy/cloudpickle/__init__.py": "12b2b2beaa8012b3a46c2a30ae2ce11a937d0cdf93683db642da88f4243db03c",
+        "mk3/autonomy/cloudpickle/cloudpickle.py": "29c2c0fee031a762ae3096fdbda4d5bdeec52c5510bbb998903ddd0ac7317917",
+        "mk3/autonomy/cloudpickle/cloudpickle_fast.py": "008e5929fd806cb3710fc957c8b0e9299cb3799da87c5b5d2b565616afde7357",
+        "mk3/autonomy/cluster_gates.py": "a2973f844c0e22ce09c0bd75f75340ad12dcb915fe016bced3df635a6bc508a1",
+        "mk3/autonomy/fast.py": "ce0d43bcf19275e5285dcd54056d3767e239498451d486d70ba14faa459e1d1c",
+        "mk3/autonomy/follow_air.py": "8fcb9ea543f757f047292e2cc48b6727739ef1e882aea8540a2f82f5bfc0cf83",
+        "mk3/autonomy/follow_association.py": "5ddb2511a01f63d19bcc0750918ebf494719bd164df53ed31be86223e95baf20",
+        "mk3/autonomy/follow_confirmation.py": "daf61af32d9c6e50b9bb972fd73e7d23c83c9ac281a10db535b8f8dd45ef3d0b",
+        "mk3/autonomy/follow_heading.py": "d943d696a8326892dc4234396608b681d6172e4e48ed195c6430c185907b4825",
+        "mk3/autonomy/follow_safe.py": "15a2cb50011970c5f30d5f2d95f48c113873c9c027e7ab819706229656e7d02f",
+        "mk3/autonomy/follow_safe_bench.py": "8d626b7ebed32366cd3532ba2c3bb542730c83236a3513ef6d9af11eec261e59",
+        "mk3/autonomy/follow_visibility.py": "a2122f68096e1f788978b6951535a81644a16e2aeec47841a7705d10274c856b",
+        "mk3/autonomy/guide_clearance.py": "8ba8f8e7a19103c5905d517dd7eecc779070022e64e2a646e45072df51eeed67",
+        "mk3/autonomy/health.py": "3edcde59ed43d39ee2fb33c5e49d187504713da7de8f1fe27a1f4db9d4f56401",
+        "mk3/autonomy/inspect_drop.py": "0d1632cd02f448da565cabcd24844619baaedbe3c2ae808e37f1a803dbe38ae3",
+        "mk3/autonomy/lane_clearance.py": "1f67ba02cbf1d3d5a5945e4d98b67168e0276d2349c4118fc6c4e762b0b4e38b",
+        "mk3/autonomy/local_planner.py": "0790d323e9d416cf1bc52ed2ff8a58f783ec46c84c6eb244db25bdb0f656d1a2",
+        "mk3/autonomy/match.py": "a62e6f42f40780efad9f653157e281c85e473c174ab7678f2bd996022a56cea5",
+        "mk3/autonomy/mission.py": "5413d5e8b0ec2447c7063a8dd9b1742aefb2329c238fb07436687ae9de0d85e5",
+        "mk3/autonomy/mission_floor.py": "ac6f21897d2efc975a039e612dfee01009ac9dcca81e5594d8a9f3c425d73457",
+        "mk3/autonomy/navworlds.py": "de15172f135a9d5d69207119f947daf1656943139f6f5e39f0533dd0d439f053",
+        "mk3/autonomy/paths.py": "4f5825ca88858b18512a3cc3f86ef144b8e255797d2bdea16095b2c894ef7574",
+        "mk3/autonomy/perception.py": "e55f44dbc7bb14eade31e30605081e0cc09ae8ac6901418da8ca4cb0c5db12c6",
+        "mk3/autonomy/planner.py": "e455461f267410319c8aa1f9a3b03872e007779b8c2a12c78c3cc8e76aa4123b",
+        "mk3/autonomy/play.py": "dc3c8fdb8cf52dd53a7bfd56556beba386b79d0deeb69b26ef1fe49a4ea3621f",
+        "mk3/autonomy/probe_skate_speed.py": "d106dcc99d5f4b86dd57847826a832c1f4957de370ea08cd874daf53fff5a201",
+        "mk3/autonomy/quarterworld.py": "7538cca0dfc0970a492c07df06a036a24c8cea80e450133a69c0f7a4edf42e80",
+        "mk3/autonomy/rim_sweep.py": "523d0fd0a871fbf080d1018c8270f7c3f34073f251e345566ffa71217fbd3e70",
+        "mk3/autonomy/simworld.py": "017864a5aab897e0da9fcb076cfb7de848fc4d9da650a3590e7e4eb8aae2a2fa",
+        "mk3/autonomy/stack.py": "d332a021c58cc5299100e72d2b760faac6be11e0239f01cc782195d18ddac5bb",
+        "mk3/autonomy/stair_survey.py": "4f0687e7a72fff7fe27fa1c1b6e04dce42fa7fa207d19c45b1a64868ee5e58d2",
+        "mk3/autonomy/stair_viability.py": "f3e94e654b6719801f1a2f33e829866fcf285c229d0027d00e421fcda197547a",
+        "mk3/autonomy/stair_viability_replay.py": "0f36fc8d57c81e06f22111e768f5bd34d92314001e7065ae5f21b54461501820",
+        "mk3/autonomy/test_campus_take.py": "be4caef6be24524a5a45ce7ccbae13a3ea43985514d922d0ffc81bd6cf91140b",
+        "mk3/autonomy/test_cluster_gates.py": "795c0600b8ce36a0e3c5bc0a12c3c677f1a866de683d10e8e58dc2263a38801b",
+        "mk3/autonomy/test_continuous_follow.py": "f71da35a6b1d7c58b4001bfe43b2687b716337408703a06e742a999c4ae22e9e",
+        "mk3/autonomy/test_cooperative_guide.py": "dd9ee08cfd86bca2daacf20535f4036d10f6748349bedb63c575e9e027e6a98f",
+        "mk3/autonomy/test_drive_loads.py": "706e08c820938e85d1254bf5a3fa60aac2d434a7e63d26e782ef6c8c010ecadf",
+        "mk3/autonomy/test_follow_age.py": "cb7c17f2e52e91ebd86902cb65488f6b8e36095302a92411a25ba99a6629eccc",
+        "mk3/autonomy/test_follow_association.py": "720512bc9decf5652a53b93dd290dbb502c53624cb4353e4563ff5a19f5b37a0",
+        "mk3/autonomy/test_follow_confirmation.py": "1f49001d0d4378352d7f4b682db3a7f4847bac97b0c2e60293170c08e8e1d3d8",
+        "mk3/autonomy/test_follow_heading.py": "1dec40e70251626b26261545cea2cc79f28f34df14593cffe2539cb21c33f852",
+        "mk3/autonomy/test_follow_map.py": "3a604ab79acae5d475647a9b2a77df78644b571b08b4c03f010d970ac5320013",
+        "mk3/autonomy/test_follow_safe.py": "ed7adedcdab19f2d245cad8a1fc993d9f7a0c231b872a3b01236533a979424e4",
+        "mk3/autonomy/test_follow_visibility.py": "1bcb07a3557f459a35d92aff9f2943183a5ab6dd0889b9a022bb8f5d8187f8ef",
+        "mk3/autonomy/test_ground_ball.py": "1b5b4ca177e3309dfea7f3488ffb7b779183316d15bb9a8c8d209e475978ac3b",
+        "mk3/autonomy/test_guide_clearance.py": "98855712cf6e7201d56e6509c212712e4362fcf9a6f087ec4971e4c53d0af2b9",
+        "mk3/autonomy/test_inspect_drop.py": "230ca22aa930e0675acedcedfb712ed30c8da7a8d4d741e886015bd405e4c462",
+        "mk3/autonomy/test_landing_slide.py": "7d6a3121a66a741cc049c8b09068bad4fce56199432a3259df29f96a10afbcb3",
+        "mk3/autonomy/test_lidar_visibility.py": "b8df338b9ca8adb48d79fa1daed3813effe63ac3f7c1bfb8d866c7aa936dbc76",
+        "mk3/autonomy/test_mission.py": "869bcb3249086bb5bf2f3a9f40c40c764867dfa81a35ea1b05a7af43c8b24a68",
+        "mk3/autonomy/test_mission_floor.py": "eb60a467fdcbb2b1a38ad17d200fe4b5cee3a65dfec6e00842153a3833fa2a9e",
+        "mk3/autonomy/test_mount_gate.py": "061a4a0f3f688b40fb55d3100949db68ee4e0ab0939324fbf7d5d8ef186c515a",
+        "mk3/autonomy/test_play_recording.py": "81e77c2294baf48d3f8db1f907ec032bad8020b495aaee3831b00c9cf5949b59",
+        "mk3/autonomy/test_recovery_map.py": "5720920cc3b26ce471365cbedd1e792a3b52e3c8e9b3bd98625eb49cc7c2f6d9",
+        "mk3/autonomy/test_ride_feedback.py": "b9528b59e24529c9d780ef12c4e148ef4dbf7028d8a009b93da795a20fe09f71",
+        "mk3/autonomy/test_rim_sweep.py": "af91bb7edb0ca40abfe7282c4a286d76dc7e5f1186d3e0416e8d46e2621ff7b8",
+        "mk3/autonomy/test_skate_speed.py": "2e2331106a76845079a990c1f629fd5f9cf3de030861d0f538f49428ca703c21",
+        "mk3/autonomy/test_stair_survey.py": "0fad32225eb55193c0fc58cc92cbbcb154620a0c949c9d0051cc7d9f22c15bdd",
+        "mk3/autonomy/test_stair_viability.py": "f8c86f5b4d14717770da4388afc77587ec35fa2e7cae3c5a62f73e62d3375418",
+        "mk3/autonomy/tools/campus_bundle.py": "f3a4db03827926b7cc9967cdcb2194c885a3290bf9d53c8d4a175a1a6c92540d",
+        "mk3/autonomy/tools/campus_contacts.py": "88c813a4ad9ed4c79455c0e092c840821b09cbe217a273af98a563c3f6da683b",
+        "mk3/autonomy/tools/campus_extract.py": "a2339ceef325acbaffd04c5176e640eb69f42f684ff434b80e9c16f113f86856",
+        "mk3/autonomy/tools/campus_focus.py": "06d0e9bc8e6e7408b36d0deabb5505b0c9ca36b2f403c2e57362a7276b0bb5f3",
+        "mk3/autonomy/tools/campus_panel.sh": "0685439346886db7339118eed52623cd5f5e0b64398ec92bc7a51d3c7a3583b6",
+        "mk3/autonomy/tools/campus_report.py": "680c730bbc7b12de2a23fe51da678e8a1b8b4a0761cbe4ac078381aef8f4bad0",
+        "mk3/autonomy/tools/campus_round.py": "448ef419b6ecc0d8b482091023b28459cb38b6db3b043f1c0eb696d33cfe3c4f",
+        "mk3/autonomy/tools/cutrec.py": "f4ae4e516f9a349f65e709e42c952dfa52ebf474352c4675f7d118e6638e0b92",
+        "mk3/control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+        "mk3/control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+        "mk3/control/climb.py": "23534161af49786e41aad12a9fc3751b4028a396aeb588a17ac0714cf2a21d53",
+        "mk3/control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
+        "mk3/control/free_roll.py": "61025ab14e7deb891faa140ffc4e877dd0aa5fa6ef6eef1c215509808264c340",
+        "mk3/control/gait.py": "1f2e458bb4f3cb8fa0cfffeda9ec9c70c42b779960f18726e6a8a2e22a797aa0",
+        "mk3/control/lowlevel.py": "2d8753ad995a19c90d758b9798801492e5fd3509d5f85178268b45948d7801e7",
+        "mk3/control/recover.py": "5fda32a9473c7ea7fc0773411f95bf867c1c808940dfb1ce49dc682c8aca895b",
+        "mk3/control/ride.py": "d2a98167d71bb0d9fe3c69386fd97159bf8ced4249da578bb52aececf65065bb",
+        "mk3/control/wbc.py": "2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a",
+        "mk3/control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
+        "mk3/demo/campus.py": "52efd8bf24d8d8d563988387d594fdd95087ad878b91809f011df96221c42d41",
+        "mk3/demo/film/film.json": "076c627f042925f8f39c1a790de3098638796b3732b8c72b409b88e20353f292",
+        "mk3/demo/film/filmspec.py": "afc5246ddf6b106aae66df1408d172d762d780cfb485210caee55b0858cc6144",
+        "mk3/demo/film/tools/film_robot.json": "7b8041228748a557d286d9f1a7a6aa1bae8d00a7fa3e3a989681c1e4e5799236",
+        "mk3/demo/film/unseen.py": "36f665cf1bf6ebcb2dcdbc1e385317e970f525f5549bd45468c06a8b17aa9a4c",
+        "mk3/demo/record.py": "f2074d5764c411cddf70fddaaab083290e39c9a694347c7ccf18190739a06698",
+        "mk3/demo/world/actor_clearance.py": "aef4c473f192421d096a1b3f21a7463a7f03c4b5a8930783f0f52a66b5f94e8c",
+        "mk3/demo/world/actor_clearance_check.py": "e3bae0f283130d13b410019122ad78a11d2882c40dd10bcd53ce9a3c005a4b9e",
+        "mk3/demo/world/actor_clearance_test.py": "2bd0b9bdabfb42b9bdff4c05cec1c74f7373ad3526764a742063165418afa2e5",
+        "mk3/demo/world/air.py": "db32413104fa72ce64e79125d77ec430b4b818bea0554ee1650f36f67a815dfb",
+        "mk3/demo/world/air_shots.py": "e0d7858e9d46be40d951d6ff18d7fd3d1a52d1f7ad47c477b5e5ad7190273f75",
+        "mk3/demo/world/assets.py": "1d669d5800b0cf0d554281a4a4db83e65490aa0057ac0d3d75f0048cdd656c84",
+        "mk3/demo/world/bl.py": "355a1e5389aa6fb87d51521d9a899d4a2d0e69e75f3525ed7b103ef8f5dbfc21",
+        "mk3/demo/world/build_scene.py": "effdb718b8bacec9910f6826c1180d7c7d00619abb09fd83205fdac66b1f0840",
+        "mk3/demo/world/check_ball.py": "ea3473431489d3bf8a1c7718bb86f7346f009c35e869aec620592d95f33c2542",
+        "mk3/demo/world/check_depth.py": "f4ee3a4ee767840d40cc8b0be72f1ac74d603260e3f11fbc0a41d4652899c388",
+        "mk3/demo/world/check_holes.py": "9cb83f7896c70d774bd7e316c4ae45096da88c9e465792194aae07852cee8e5e",
+        "mk3/demo/world/check_loose.py": "07a7ea3d5ccefc412f8ffbad571f4cb2e3a4b02230904f221d0a4176d000872f",
+        "mk3/demo/world/check_overlap.py": "239bcf5b66c1000d1f98a4dc594de2dea0d4daa1f0233218ed56108c9c2577b8",
+        "mk3/demo/world/check_pairs.py": "a29dacd5427866e929332eb9ef07f8b55a4b4c1044a6d42c3c9118376e4655f7",
+        "mk3/demo/world/check_pieces.py": "f4d600df552749dc26298fe127fcaf46f6d1efd830f4a5feb0f29c11a523f345",
+        "mk3/demo/world/check_reach.py": "affa356f186774bdc1c49f74eb71b277cd3b5a6e4f64a53529663abfd548ba91",
+        "mk3/demo/world/check_selfcut.py": "53ab000cc51cdb81b497cd18c84a3abd46e31fe189c3e88a4c65b591fc8904a9",
+        "mk3/demo/world/check_workshop.py": "afaa0d20069c4ff73889393bddc4dfa796b2ccb6d61700341edb03d9c90f8afb",
+        "mk3/demo/world/cloth.npz": "857b6808225469d3c3307de2ba6682e74d4f76b24c89801592894e6d1542fbc3",
+        "mk3/demo/world/drape.npz": "437263c49464280dad7e31bdd6d5de5499dc5d88bb3f325425c5ed77f6c4dcde",
+        "mk3/demo/world/drape.py": "77f3dfabb7b318e391780d924e5c8dfdb772204b3a35bef40f0976a7a6e2b3f5",
+        "mk3/demo/world/dressing.json": "75e4499a3086a74a5eb9f7280794ed62e92de0a53fd8de29ace6d53ec55a3265",
+        "mk3/demo/world/export_visible.py": "e00bde033f2448d9aa1d5ff68bbbb80009b8f468c39dacf6b01adae9b2f38c6e",
+        "mk3/demo/world/facades.py": "e616dccea1fc49e91c85bf73844e8661da9bf2874a87dc23cfdd2b0e7153122e",
+        "mk3/demo/world/fall_out.json": "38ef116e87b7227bb4f769e4e9dbbf27b87f819e56e24a24b5673b76315fdbc9",
+        "mk3/demo/world/garden.py": "4bb3f4f6c9c8c9cc8f5d8e2bb3535e738948a28b5db5f403cd076f8694d3100b",
+        "mk3/demo/world/green.py": "6f0ec21748723fba44ac53f5f2962c7620da9d311664711e81de72f6a6d86cda",
+        "mk3/demo/world/ground.py": "85446de0ae217e105ec40b8eb9af6d932c8204d32d25f57a4a74a9968dcfb574",
+        "mk3/demo/world/layout.py": "844c522c4bb30f0ea6917a796909e1a11139ca8e3d814a7513503204a1ef1163",
+        "mk3/demo/world/litter.py": "e99fd5fd5700e62b5b69866c1faee61d69ca30b94d5b4b8625f7edbb5cffb4a2",
+        "mk3/demo/world/lobby.py": "99fdc35198d8f26808167c9cd9417f105efb2fbba976006d12db4df0be2cf37f",
+        "mk3/demo/world/measure_front.py": "3e88b349646215e3f6afe4ba8aa5cde10398e935eebadff8ddce911736875cb5",
+        "mk3/demo/world/mend.py": "30731efecf7c8d079af35f7bd0e4fd92f36d038eefe7bbdacbd96d64eb5a29c6",
+        "mk3/demo/world/missions.json": "fb1f11d3c3e68fdf5b694d26692ba2e9dd0b85817cb71adcb3d317b3654ec753",
+        "mk3/demo/world/oldwall.py": "437d71c1ad35ca5d20a0d771a9aff9ac75d17a0b96a4833690cdae7b419e699f",
+        "mk3/demo/world/prep.py": "60965feb8fe7b7e4607922426352a97d706a56e0e092163b393da99e8b78f84c",
+        "mk3/demo/world/props.py": "a4de7c2b5532e885d29d55a30762860f6ceb6ba601985e0a9a0e87a221a0b3fb",
+        "mk3/demo/world/props_art.py": "c6c2e53631dd1e671207a7f9496bcae1926d70a2b6e8795a219c1b28e66626fc",
+        "mk3/demo/world/quarter.json": "4ce10173d83b3bb2c97ce9b52d4ad13f672be9e016569c48bb2ea551bcec7c62",
+        "mk3/demo/world/quarter.py": "3c146a4e20ba362505d8ab71bb6f61bf96d6e3d89cd1536d47a90328bc40cfa4",
+        "mk3/demo/world/settled.json": "fb7268192edc6782531d69539da9bd70b269b8b0692f4c2a61659b14bb4dba7f",
+        "mk3/demo/world/setts.npz": "19e27c9e816a65405a937607c019f2468b4aa2a5289f5d5bca2c7e558213564a",
+        "mk3/demo/world/shapes.json": "02f7babcaecaf3f4ae36dedfb52ba5cfdd7daffb94a91a23eeb183bc94ca8424",
+        "mk3/demo/world/shapes.py": "a9088c7fcb729a3ca024c9baf5289555d14a08308667591cc4ceb960f687d01c",
+        "mk3/demo/world/shots.py": "513ad14dc9cef4130b312bb8bdbb29f57292f7f23e2e1d006eb465e2128e07f8",
+        "mk3/demo/world/sky.py": "d02b097b620f834016147d2ccf081a119b6e119f534d3696830531257a2dc3da",
+        "mk3/demo/world/stalls.json": "0ff6a5a3f9ade8956e291a7e2f110f1120ca5b636d7723053ef2e864546cefcf",
+        "mk3/demo/world/stalls.py": "c1651ec34347c8122572fc0a586bf2179d14f3d70429bca3e2b590d714a449a7",
+        "mk3/demo/world/stalls_settle.py": "08a83e8967dfe9722e7644c45845997a5c91fc462497fe27210b183277a6c540",
+        "mk3/demo/world/street_things.py": "bc6611415e52300a86c05e0bbc512451e7d2fbb1be5cda854d2c46faa2d3c460",
+        "mk3/demo/world/studio.py": "838b95c45f23da1ca1bdba53a6a147f9b0e7093c050646b5261234697252e37d",
+        "mk3/demo/world/terrain.py": "134edfd455fcfc942768672a3ed453cb979902dbdd17e9c4305c9a78ce498b6a",
+        "mk3/demo/world/test_workshop_ground.py": "bfb0922fe5d8e5fae44626fe6eaa9b0c54b31be5a368e28e8832e7972397cc4f",
+        "mk3/demo/world/things_studio.py": "eab35115c850bdf5bc2df308de2b9e952e4a852c8e48d6bb683ee173a9bce713",
+        "mk3/demo/world/town.py": "66e16e860bf63ab64d0c4d9ee05931516c04aec2f128ef9c1134a637cb370361",
+        "mk3/demo/world/town_quarter.py": "e972766516fd3d4930e61badd50cf38a1a7336031f11419cc5c201a01ca2c616",
+        "mk3/demo/world/town_studio.py": "179b25830c61bec8d8fe3a7bbb0c766d7002745a90307d400a7ad8a08c47953b",
+        "mk3/demo/world/traces.py": "2422baf80bc43174058451f80f05d3f0e4ce1a43374de42e50bd614f97d49852",
+        "mk3/demo/world/units.py": "8e192d62ffa4be9b18ef406dcdf3c63af6a96959f229faad5bc639af5e273ffb",
+        "mk3/demo/world/wind.py": "8226a7bcd86f182708b57a3ae7d8f929c8fc5cbd9e7b29746b040e70ee0ae359",
+        "mk3/demo/world/workshop.py": "a87e0c33a0c5172b1fbb6cee2d50be2ec2b2943ed06e30ccbddb91809fae1e9a",
+        "mk3/demo/world/workshop_prep.py": "c1337fd0af41bf03ab979f21444f0077d4cf12910762eb77f66c92fa1137b4b2",
+        "mk3/requirements.txt": "cf8e1e211be6fddddbad03c917391891dce5e6bc087a756e2821dd2629d4b147",
+        "mk3/sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+        "mk3/sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
+        "mk3/sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+        "mk3/spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3",
+        "rl/actuator_loads.py": "36b5b0c0394e8586d84931f2a2423a7f712ab7525c68bb2ea5bf07ccbd76b903",
+        "rl/build_mass_check.py": "5b2cc8628c8f5e2f0b2f9e51ccebbbb9ecc01464dd774c30ad3defc147651d9b",
+        "rl/dagger_nav.py": "466c76dabe3e1ad64266050d0992fc639475e24fd81ff504c5febb48d5dbba9d",
+        "rl/diagnose_falls.py": "3041ad4e9f4bb8154e6f21f40ad01616d9022bfa25cc99aed2516aa17da76a04",
+        "rl/diagnose_nav.py": "556c8575d8bafebada14df045cc8dde0932d90ea771535695340a59c5413fe45",
+        "rl/diagnose_stuck.py": "65dbbbebe5ae3509bb32997cee042ebaf3b80292cc033e870dfbdac0c070a460",
+        "rl/eval_loco.py": "055f9d8ae8f6a2c16bf1c914581d5ae4c4af0e33ed1d5426cd673aec8026e260",
+        "rl/eval_nav.py": "0da9ab00522cf87999c863e782d7c81830a74fd3b523f2fcf94aa002469755f7",
+        "rl/eval_nav2.py": "7747483ba9a40b062e163bbe1289333368398eadba11a04a1440cad7183b0f6f",
+        "rl/eval_robust.py": "504b712ce85d86c312668ea06cdd0b8e6946618d500cbaaafba23d7bb8dc5ce0",
+        "rl/export_nav.py": "e0bb020eb8abf41d9bead524ee371a7014a262cfee47e582b3d6bd415d3e2ded",
+        "rl/hw_ident.py": "21e9b4f5868fc5b28a57cdb297b724a5b60117bbbc54136cfd374fcad84261c5",
+        "rl/hw_study.py": "acaf545d08adcb8fd9fb4c9eda5fb7431140263aadfae1afd0b57ec8d0def626",
+        "rl/local_map.py": "75f533b74f98d7f12f45ea2694ee492080b03ee9db9831c9c94057ce8f8f6a62",
+        "rl/loco2_env.py": "dfbe20685d14bff8a6b0edce38165d48b0b8514c334a5db54232130b3530654e",
+        "rl/loco_env.py": "8c9a6a27626bf0262e3dbabc48a825dbd7fbeeba846ca0890252ce03cc7072c5",
+        "rl/lowlevel_pipeline.py": "a8a7634e10198da0a1ca4939876c8983858dade8e5c47d98e369feebc034d6b8",
+        "rl/map_quality.py": "7feba31f5cd9844c4e783ad4c30b0b23c1c401e062a1894029c66afb35b15dee",
+        "rl/nav2_env.py": "99db8d7429c0c815d52d1a75998120296d2fe96a9b522c8481fbb5e632f847df",
+        "rl/nav_env.py": "fe21884e89852e52ad619220d4454df1798deaf0e572e081f1025b4f2f869109",
+        "rl/plot_nav.py": "9b717c29e8afed9b64c8d74e62da5de1be88cd32d1f0f79ce9d2e3229bd36396",
+        "rl/ppo.py": "3a8d42ebcd10bcaba64d0ad2cea3b0deb778e30f5034e6861126e3401d3d8332",
+        "rl/ppo2.py": "cd7274759780503f8b115b8998218ee7278665fcbdd5653bcb7c8db3b8e7d5a5",
+        "rl/precision_test.py": "122da6e07550ae9c3562aefcce7b035d05faac233a85baf49c5ad9b68e9e02b4",
+        "rl/record_cmds.py": "6c0dd870a05d6268a7afb41c37b1a6c14cb6a3ee4e79616729287f3828e59d94",
+        "rl/record_mission.py": "9cdda2ef4216350526c0acbbeb0e438785b94c5508f4c6e13731a8ee9d344448",
+        "rl/record_mission2.py": "bbd321778406cb2116b71bc85322d3855715b987dbeaf11a6bec0551ac3a7e3c",
+        "rl/render_episode.py": "15ab8102f5e4f2372a2d4c1e75373b65e7fd297354f6c6f3b45f40cf57318a1b",
+        "rl/resp_model.py": "5a7f49d83c8db137fc79c1ee8cf39cbd9a7ab9d5af88eda8ef95091a018c3b6b",
+        "rl/safety_filter.py": "ed166110abc6b8d6af6110531c6437afc8285ab439db4838632617708b6c6bc9",
+        "rl/sensor_tables.py": "bec96f650cfa80babebacc88789ea0394ca56c3eadb08e9739a32468fc441a3b",
+        "rl/showcase.py": "dd91517ed37444c5422656f2b6e196bea598abf9b72be931faf7de76ece57e27",
+        "rl/stop_ctrl.py": "cfa959db9c8988b5a505f387d9f6dc7dde136d980b0a32191f964ccd6186df90",
+        "rl/sysid_low.py": "6c51ca5af2f275b0ce84b5a03b214712b33d66c18a4973eff78ce51d91a98acf",
+        "rl/teacher.py": "b58f7cc0a75dd5394139ff7d41b2b68d0f07ac510f7c5d3b18c78f2db863d2be",
+        "rl/train_loco.py": "bef99b9998da50cf4e53ba0260aae9194ee7cd770214cabf060e7f1989ab1ade",
+        "rl/train_loco2.py": "22eb29d9034946aaeb814351e5fc6fb5ad7ae997c675756c15741f02faab5403",
+        "rl/train_nav.py": "5455860f7a05d90236cd4dd2505dbc4ad3cc18b430cdec9dddc2c72524876604",
+        "rl/train_nav2.py": "cb777abc3c3e0e55c1404b151310bc983fff67a94ae266ba122dbf14ed4d70aa",
+        "rl/vec_env.py": "621481226c7f9f91400cf6baae38ad4ee825f28261d6415ee98b4bbca6a1b5ae",
+        "rl/yoke_range.py": "54a0e12f078641f15ce373c198dc296ec2581b3598902b07b8fd5e855f16b97e",
+        "run.sh": "43d2395c48b19ca478ae5717c1cec00cc651a48048333670748ebdce5b9b66ff",
+        "sim/gyra2_model.py": "2fe2f00e10241aef84e9b5096124c7eb0e85f84c6f22b963f067adf7aefe3e79",
+        "sim/gyra2_sim.py": "7300701bdf79b105552c60c862ba72fe587a5c5cd77ec37655e2080d27f6f4c6",
+        "sim/gyra_model.py": "dbc788228fe154737cd73ab41548a349991e36444448c3d82c0f154dbc52a28c",
+        "sim/scenarios.py": "56e7923d5e516487d6e1f2f6be29dc476e6c7292b6e8882ab1eb4b2e1114b602",
+        "sim/terrain.py": "893f3403900d290372b3f3e01ca4bc5c379012a06027b565202edf5822c3afa2",
+        "sources.txt": "178a81ce5294a8e7df822570ba7f4706de268a69fdb2a75b825a2355b249546a"
+      },
+      "sources": [
+        "navigation f5c28c639b490c8bfca50f35b6bb0560750c01b3",
+        "world 29ed3ab8266805259cf0960584362af86c7a6ef7"
+      ]
+    },
+    "ea01d5eb1373b46f9f18b21302f8f5bdf2103d99b5ec4eeac2da964ba2d7fd04": {
+      "archive_sha256": "96a867d078a6b56e6b97df8895eb514c45b4732e0e21d97da9fe46508975bdac",
+      "files": {
+        "SHA256SUMS": "ea01d5eb1373b46f9f18b21302f8f5bdf2103d99b5ec4eeac2da964ba2d7fd04",
+        "mass_properties.json": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "mk3/autonomy/bench.py": "e52d15a1dde41746f1d52c56b8f729d9a9634c05632a165520afad14a87e4d16",
+        "mk3/autonomy/campus_take.py": "52c4043f9c6e5f62d581b7969df32626095481204533f3b8125ab9095056088d",
+        "mk3/autonomy/check_guide_clearance.py": "ad4406b8116529f5f8da3d9ba89146f8794a046aa9324a81926fcaad9537b226",
+        "mk3/autonomy/cloudpickle/LICENSE": "3029ea34173e9fdc233ad315dc6b100bd1ea71f529b1c1af97664a272fdc55f5",
+        "mk3/autonomy/cloudpickle/__init__.py": "12b2b2beaa8012b3a46c2a30ae2ce11a937d0cdf93683db642da88f4243db03c",
+        "mk3/autonomy/cloudpickle/cloudpickle.py": "29c2c0fee031a762ae3096fdbda4d5bdeec52c5510bbb998903ddd0ac7317917",
+        "mk3/autonomy/cloudpickle/cloudpickle_fast.py": "008e5929fd806cb3710fc957c8b0e9299cb3799da87c5b5d2b565616afde7357",
+        "mk3/autonomy/cluster_gates.py": "a2973f844c0e22ce09c0bd75f75340ad12dcb915fe016bced3df635a6bc508a1",
+        "mk3/autonomy/fast.py": "ce0d43bcf19275e5285dcd54056d3767e239498451d486d70ba14faa459e1d1c",
+        "mk3/autonomy/follow_air.py": "8fcb9ea543f757f047292e2cc48b6727739ef1e882aea8540a2f82f5bfc0cf83",
+        "mk3/autonomy/follow_association.py": "5ddb2511a01f63d19bcc0750918ebf494719bd164df53ed31be86223e95baf20",
+        "mk3/autonomy/follow_confirmation.py": "d67e750eba7f0fde680a06be546ed30303baed5d085106d8cd74220ba89ef1ed",
+        "mk3/autonomy/follow_heading.py": "d943d696a8326892dc4234396608b681d6172e4e48ed195c6430c185907b4825",
+        "mk3/autonomy/follow_safe.py": "15a2cb50011970c5f30d5f2d95f48c113873c9c027e7ab819706229656e7d02f",
+        "mk3/autonomy/follow_safe_bench.py": "8d626b7ebed32366cd3532ba2c3bb542730c83236a3513ef6d9af11eec261e59",
+        "mk3/autonomy/follow_visibility.py": "a2122f68096e1f788978b6951535a81644a16e2aeec47841a7705d10274c856b",
+        "mk3/autonomy/guide_clearance.py": "8ba8f8e7a19103c5905d517dd7eecc779070022e64e2a646e45072df51eeed67",
+        "mk3/autonomy/health.py": "3edcde59ed43d39ee2fb33c5e49d187504713da7de8f1fe27a1f4db9d4f56401",
+        "mk3/autonomy/inspect_drop.py": "0d1632cd02f448da565cabcd24844619baaedbe3c2ae808e37f1a803dbe38ae3",
+        "mk3/autonomy/local_planner.py": "0790d323e9d416cf1bc52ed2ff8a58f783ec46c84c6eb244db25bdb0f656d1a2",
+        "mk3/autonomy/match.py": "a62e6f42f40780efad9f653157e281c85e473c174ab7678f2bd996022a56cea5",
+        "mk3/autonomy/mission.py": "5413d5e8b0ec2447c7063a8dd9b1742aefb2329c238fb07436687ae9de0d85e5",
+        "mk3/autonomy/mission_floor.py": "ac6f21897d2efc975a039e612dfee01009ac9dcca81e5594d8a9f3c425d73457",
+        "mk3/autonomy/navworlds.py": "de15172f135a9d5d69207119f947daf1656943139f6f5e39f0533dd0d439f053",
+        "mk3/autonomy/paths.py": "4f5825ca88858b18512a3cc3f86ef144b8e255797d2bdea16095b2c894ef7574",
+        "mk3/autonomy/perception.py": "e55f44dbc7bb14eade31e30605081e0cc09ae8ac6901418da8ca4cb0c5db12c6",
+        "mk3/autonomy/planner.py": "e455461f267410319c8aa1f9a3b03872e007779b8c2a12c78c3cc8e76aa4123b",
+        "mk3/autonomy/play.py": "daab34a5872fe5ba4247d007a5219290a5c48c8b4ebb90d81c81f63423422afd",
+        "mk3/autonomy/probe_skate_speed.py": "d106dcc99d5f4b86dd57847826a832c1f4957de370ea08cd874daf53fff5a201",
+        "mk3/autonomy/quarterworld.py": "7538cca0dfc0970a492c07df06a036a24c8cea80e450133a69c0f7a4edf42e80",
+        "mk3/autonomy/rim_sweep.py": "523d0fd0a871fbf080d1018c8270f7c3f34073f251e345566ffa71217fbd3e70",
+        "mk3/autonomy/simworld.py": "017864a5aab897e0da9fcb076cfb7de848fc4d9da650a3590e7e4eb8aae2a2fa",
+        "mk3/autonomy/stack.py": "d332a021c58cc5299100e72d2b760faac6be11e0239f01cc782195d18ddac5bb",
+        "mk3/autonomy/stair_survey.py": "4f0687e7a72fff7fe27fa1c1b6e04dce42fa7fa207d19c45b1a64868ee5e58d2",
+        "mk3/autonomy/stair_viability.py": "f3e94e654b6719801f1a2f33e829866fcf285c229d0027d00e421fcda197547a",
+        "mk3/autonomy/stair_viability_replay.py": "0f36fc8d57c81e06f22111e768f5bd34d92314001e7065ae5f21b54461501820",
+        "mk3/autonomy/test_campus_take.py": "be4caef6be24524a5a45ce7ccbae13a3ea43985514d922d0ffc81bd6cf91140b",
+        "mk3/autonomy/test_cluster_gates.py": "795c0600b8ce36a0e3c5bc0a12c3c677f1a866de683d10e8e58dc2263a38801b",
+        "mk3/autonomy/test_continuous_follow.py": "f71da35a6b1d7c58b4001bfe43b2687b716337408703a06e742a999c4ae22e9e",
+        "mk3/autonomy/test_cooperative_guide.py": "7106c76671960658869ae32983f551ca912963d449231413a81d82eb52902b69",
+        "mk3/autonomy/test_drive_loads.py": "706e08c820938e85d1254bf5a3fa60aac2d434a7e63d26e782ef6c8c010ecadf",
+        "mk3/autonomy/test_follow_age.py": "cb7c17f2e52e91ebd86902cb65488f6b8e36095302a92411a25ba99a6629eccc",
+        "mk3/autonomy/test_follow_association.py": "720512bc9decf5652a53b93dd290dbb502c53624cb4353e4563ff5a19f5b37a0",
+        "mk3/autonomy/test_follow_confirmation.py": "36047edd9f6cd2d0d628607d94decf48f3963b564d583df1de4dab261641d3f1",
+        "mk3/autonomy/test_follow_heading.py": "1dec40e70251626b26261545cea2cc79f28f34df14593cffe2539cb21c33f852",
+        "mk3/autonomy/test_follow_map.py": "3a604ab79acae5d475647a9b2a77df78644b571b08b4c03f010d970ac5320013",
+        "mk3/autonomy/test_follow_safe.py": "ed7adedcdab19f2d245cad8a1fc993d9f7a0c231b872a3b01236533a979424e4",
+        "mk3/autonomy/test_follow_visibility.py": "1bcb07a3557f459a35d92aff9f2943183a5ab6dd0889b9a022bb8f5d8187f8ef",
+        "mk3/autonomy/test_ground_ball.py": "1b5b4ca177e3309dfea7f3488ffb7b779183316d15bb9a8c8d209e475978ac3b",
+        "mk3/autonomy/test_guide_clearance.py": "2785ffb657654b05baba5a41bfe95af91439be6a11ac4f541fb903cb191b78ca",
+        "mk3/autonomy/test_inspect_drop.py": "230ca22aa930e0675acedcedfb712ed30c8da7a8d4d741e886015bd405e4c462",
+        "mk3/autonomy/test_landing_slide.py": "7d6a3121a66a741cc049c8b09068bad4fce56199432a3259df29f96a10afbcb3",
+        "mk3/autonomy/test_lidar_visibility.py": "b8df338b9ca8adb48d79fa1daed3813effe63ac3f7c1bfb8d866c7aa936dbc76",
+        "mk3/autonomy/test_mission.py": "869bcb3249086bb5bf2f3a9f40c40c764867dfa81a35ea1b05a7af43c8b24a68",
+        "mk3/autonomy/test_mission_floor.py": "eb60a467fdcbb2b1a38ad17d200fe4b5cee3a65dfec6e00842153a3833fa2a9e",
+        "mk3/autonomy/test_mount_gate.py": "061a4a0f3f688b40fb55d3100949db68ee4e0ab0939324fbf7d5d8ef186c515a",
+        "mk3/autonomy/test_play_recording.py": "81e77c2294baf48d3f8db1f907ec032bad8020b495aaee3831b00c9cf5949b59",
+        "mk3/autonomy/test_recovery_map.py": "5720920cc3b26ce471365cbedd1e792a3b52e3c8e9b3bd98625eb49cc7c2f6d9",
+        "mk3/autonomy/test_ride_feedback.py": "b9528b59e24529c9d780ef12c4e148ef4dbf7028d8a009b93da795a20fe09f71",
+        "mk3/autonomy/test_rim_sweep.py": "af91bb7edb0ca40abfe7282c4a286d76dc7e5f1186d3e0416e8d46e2621ff7b8",
+        "mk3/autonomy/test_skate_speed.py": "2e2331106a76845079a990c1f629fd5f9cf3de030861d0f538f49428ca703c21",
+        "mk3/autonomy/test_stair_survey.py": "0fad32225eb55193c0fc58cc92cbbcb154620a0c949c9d0051cc7d9f22c15bdd",
+        "mk3/autonomy/test_stair_viability.py": "f8c86f5b4d14717770da4388afc77587ec35fa2e7cae3c5a62f73e62d3375418",
+        "mk3/autonomy/tools/campus_bundle.py": "f3a4db03827926b7cc9967cdcb2194c885a3290bf9d53c8d4a175a1a6c92540d",
+        "mk3/autonomy/tools/campus_contacts.py": "88c813a4ad9ed4c79455c0e092c840821b09cbe217a273af98a563c3f6da683b",
+        "mk3/autonomy/tools/campus_extract.py": "a2339ceef325acbaffd04c5176e640eb69f42f684ff434b80e9c16f113f86856",
+        "mk3/autonomy/tools/campus_focus.py": "06d0e9bc8e6e7408b36d0deabb5505b0c9ca36b2f403c2e57362a7276b0bb5f3",
+        "mk3/autonomy/tools/campus_panel.sh": "a61b073d81434d7c02245cbb8ed278e2ee1538a7a684cd4428354fecd54012a0",
+        "mk3/autonomy/tools/campus_report.py": "e494dd09a8a7a8ea1ce49d5c65b2907358804d6a02a511ec0093cbcc424c1ba3",
+        "mk3/autonomy/tools/campus_round.py": "448ef419b6ecc0d8b482091023b28459cb38b6db3b043f1c0eb696d33cfe3c4f",
+        "mk3/autonomy/tools/cutrec.py": "f4ae4e516f9a349f65e709e42c952dfa52ebf474352c4675f7d118e6638e0b92",
+        "mk3/control/arm_air.npz": "b4965bc5740519e6e60ba7c184f53c83eb480f6167ebd3331b4c07d24d578b29",
+        "mk3/control/arms.py": "f91dc0c151f0536d69965ffddd2949d33cd496039eaf0185e82db9d7b492b036",
+        "mk3/control/climb.py": "23534161af49786e41aad12a9fc3751b4028a396aeb588a17ac0714cf2a21d53",
+        "mk3/control/estimator.py": "004f6d52adbe2bcc7c77efde299cecf1436a9dbd72348bdf39b9dd9385d8f888",
+        "mk3/control/free_roll.py": "61025ab14e7deb891faa140ffc4e877dd0aa5fa6ef6eef1c215509808264c340",
+        "mk3/control/gait.py": "1f2e458bb4f3cb8fa0cfffeda9ec9c70c42b779960f18726e6a8a2e22a797aa0",
+        "mk3/control/lowlevel.py": "2d8753ad995a19c90d758b9798801492e5fd3509d5f85178268b45948d7801e7",
+        "mk3/control/recover.py": "5fda32a9473c7ea7fc0773411f95bf867c1c808940dfb1ce49dc682c8aca895b",
+        "mk3/control/ride.py": "d2a98167d71bb0d9fe3c69386fd97159bf8ced4249da578bb52aececf65065bb",
+        "mk3/control/wbc.py": "2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a",
+        "mk3/control/weigh.py": "c2d58d58de2d2e52418b2bdf24c11f3a9130d79e9f4e3e5103a8474b4ce7e63f",
+        "mk3/demo/campus.py": "52efd8bf24d8d8d563988387d594fdd95087ad878b91809f011df96221c42d41",
+        "mk3/demo/film/film.json": "076c627f042925f8f39c1a790de3098638796b3732b8c72b409b88e20353f292",
+        "mk3/demo/film/filmspec.py": "afc5246ddf6b106aae66df1408d172d762d780cfb485210caee55b0858cc6144",
+        "mk3/demo/film/tools/film_robot.json": "7b8041228748a557d286d9f1a7a6aa1bae8d00a7fa3e3a989681c1e4e5799236",
+        "mk3/demo/film/unseen.py": "36f665cf1bf6ebcb2dcdbc1e385317e970f525f5549bd45468c06a8b17aa9a4c",
+        "mk3/demo/record.py": "f2074d5764c411cddf70fddaaab083290e39c9a694347c7ccf18190739a06698",
+        "mk3/demo/world/actor_clearance.py": "aef4c473f192421d096a1b3f21a7463a7f03c4b5a8930783f0f52a66b5f94e8c",
+        "mk3/demo/world/actor_clearance_check.py": "e3bae0f283130d13b410019122ad78a11d2882c40dd10bcd53ce9a3c005a4b9e",
+        "mk3/demo/world/actor_clearance_test.py": "2bd0b9bdabfb42b9bdff4c05cec1c74f7373ad3526764a742063165418afa2e5",
+        "mk3/demo/world/air.py": "db32413104fa72ce64e79125d77ec430b4b818bea0554ee1650f36f67a815dfb",
+        "mk3/demo/world/air_shots.py": "e0d7858e9d46be40d951d6ff18d7fd3d1a52d1f7ad47c477b5e5ad7190273f75",
+        "mk3/demo/world/assets.py": "1d669d5800b0cf0d554281a4a4db83e65490aa0057ac0d3d75f0048cdd656c84",
+        "mk3/demo/world/bl.py": "355a1e5389aa6fb87d51521d9a899d4a2d0e69e75f3525ed7b103ef8f5dbfc21",
+        "mk3/demo/world/build_scene.py": "effdb718b8bacec9910f6826c1180d7c7d00619abb09fd83205fdac66b1f0840",
+        "mk3/demo/world/check_ball.py": "ea3473431489d3bf8a1c7718bb86f7346f009c35e869aec620592d95f33c2542",
+        "mk3/demo/world/check_depth.py": "f4ee3a4ee767840d40cc8b0be72f1ac74d603260e3f11fbc0a41d4652899c388",
+        "mk3/demo/world/check_holes.py": "9cb83f7896c70d774bd7e316c4ae45096da88c9e465792194aae07852cee8e5e",
+        "mk3/demo/world/check_loose.py": "07a7ea3d5ccefc412f8ffbad571f4cb2e3a4b02230904f221d0a4176d000872f",
+        "mk3/demo/world/check_overlap.py": "239bcf5b66c1000d1f98a4dc594de2dea0d4daa1f0233218ed56108c9c2577b8",
+        "mk3/demo/world/check_pairs.py": "a29dacd5427866e929332eb9ef07f8b55a4b4c1044a6d42c3c9118376e4655f7",
+        "mk3/demo/world/check_pieces.py": "f4d600df552749dc26298fe127fcaf46f6d1efd830f4a5feb0f29c11a523f345",
+        "mk3/demo/world/check_reach.py": "affa356f186774bdc1c49f74eb71b277cd3b5a6e4f64a53529663abfd548ba91",
+        "mk3/demo/world/check_selfcut.py": "53ab000cc51cdb81b497cd18c84a3abd46e31fe189c3e88a4c65b591fc8904a9",
+        "mk3/demo/world/check_workshop.py": "afaa0d20069c4ff73889393bddc4dfa796b2ccb6d61700341edb03d9c90f8afb",
+        "mk3/demo/world/cloth.npz": "857b6808225469d3c3307de2ba6682e74d4f76b24c89801592894e6d1542fbc3",
+        "mk3/demo/world/drape.npz": "437263c49464280dad7e31bdd6d5de5499dc5d88bb3f325425c5ed77f6c4dcde",
+        "mk3/demo/world/drape.py": "77f3dfabb7b318e391780d924e5c8dfdb772204b3a35bef40f0976a7a6e2b3f5",
+        "mk3/demo/world/dressing.json": "75e4499a3086a74a5eb9f7280794ed62e92de0a53fd8de29ace6d53ec55a3265",
+        "mk3/demo/world/export_visible.py": "e00bde033f2448d9aa1d5ff68bbbb80009b8f468c39dacf6b01adae9b2f38c6e",
+        "mk3/demo/world/facades.py": "e616dccea1fc49e91c85bf73844e8661da9bf2874a87dc23cfdd2b0e7153122e",
+        "mk3/demo/world/fall_out.json": "38ef116e87b7227bb4f769e4e9dbbf27b87f819e56e24a24b5673b76315fdbc9",
+        "mk3/demo/world/garden.py": "4bb3f4f6c9c8c9cc8f5d8e2bb3535e738948a28b5db5f403cd076f8694d3100b",
+        "mk3/demo/world/green.py": "6f0ec21748723fba44ac53f5f2962c7620da9d311664711e81de72f6a6d86cda",
+        "mk3/demo/world/ground.py": "85446de0ae217e105ec40b8eb9af6d932c8204d32d25f57a4a74a9968dcfb574",
+        "mk3/demo/world/layout.py": "844c522c4bb30f0ea6917a796909e1a11139ca8e3d814a7513503204a1ef1163",
+        "mk3/demo/world/litter.py": "e99fd5fd5700e62b5b69866c1faee61d69ca30b94d5b4b8625f7edbb5cffb4a2",
+        "mk3/demo/world/lobby.py": "99fdc35198d8f26808167c9cd9417f105efb2fbba976006d12db4df0be2cf37f",
+        "mk3/demo/world/measure_front.py": "3e88b349646215e3f6afe4ba8aa5cde10398e935eebadff8ddce911736875cb5",
+        "mk3/demo/world/mend.py": "30731efecf7c8d079af35f7bd0e4fd92f36d038eefe7bbdacbd96d64eb5a29c6",
+        "mk3/demo/world/missions.json": "fb1f11d3c3e68fdf5b694d26692ba2e9dd0b85817cb71adcb3d317b3654ec753",
+        "mk3/demo/world/oldwall.py": "437d71c1ad35ca5d20a0d771a9aff9ac75d17a0b96a4833690cdae7b419e699f",
+        "mk3/demo/world/prep.py": "60965feb8fe7b7e4607922426352a97d706a56e0e092163b393da99e8b78f84c",
+        "mk3/demo/world/props.py": "a4de7c2b5532e885d29d55a30762860f6ceb6ba601985e0a9a0e87a221a0b3fb",
+        "mk3/demo/world/props_art.py": "c6c2e53631dd1e671207a7f9496bcae1926d70a2b6e8795a219c1b28e66626fc",
+        "mk3/demo/world/quarter.json": "4ce10173d83b3bb2c97ce9b52d4ad13f672be9e016569c48bb2ea551bcec7c62",
+        "mk3/demo/world/quarter.py": "3c146a4e20ba362505d8ab71bb6f61bf96d6e3d89cd1536d47a90328bc40cfa4",
+        "mk3/demo/world/settled.json": "fb7268192edc6782531d69539da9bd70b269b8b0692f4c2a61659b14bb4dba7f",
+        "mk3/demo/world/setts.npz": "19e27c9e816a65405a937607c019f2468b4aa2a5289f5d5bca2c7e558213564a",
+        "mk3/demo/world/shapes.json": "02f7babcaecaf3f4ae36dedfb52ba5cfdd7daffb94a91a23eeb183bc94ca8424",
+        "mk3/demo/world/shapes.py": "a9088c7fcb729a3ca024c9baf5289555d14a08308667591cc4ceb960f687d01c",
+        "mk3/demo/world/shots.py": "513ad14dc9cef4130b312bb8bdbb29f57292f7f23e2e1d006eb465e2128e07f8",
+        "mk3/demo/world/sky.py": "d02b097b620f834016147d2ccf081a119b6e119f534d3696830531257a2dc3da",
+        "mk3/demo/world/stalls.json": "0ff6a5a3f9ade8956e291a7e2f110f1120ca5b636d7723053ef2e864546cefcf",
+        "mk3/demo/world/stalls.py": "c1651ec34347c8122572fc0a586bf2179d14f3d70429bca3e2b590d714a449a7",
+        "mk3/demo/world/stalls_settle.py": "08a83e8967dfe9722e7644c45845997a5c91fc462497fe27210b183277a6c540",
+        "mk3/demo/world/street_things.py": "bc6611415e52300a86c05e0bbc512451e7d2fbb1be5cda854d2c46faa2d3c460",
+        "mk3/demo/world/studio.py": "838b95c45f23da1ca1bdba53a6a147f9b0e7093c050646b5261234697252e37d",
+        "mk3/demo/world/terrain.py": "134edfd455fcfc942768672a3ed453cb979902dbdd17e9c4305c9a78ce498b6a",
+        "mk3/demo/world/test_workshop_ground.py": "bfb0922fe5d8e5fae44626fe6eaa9b0c54b31be5a368e28e8832e7972397cc4f",
+        "mk3/demo/world/things_studio.py": "eab35115c850bdf5bc2df308de2b9e952e4a852c8e48d6bb683ee173a9bce713",
+        "mk3/demo/world/town.py": "66e16e860bf63ab64d0c4d9ee05931516c04aec2f128ef9c1134a637cb370361",
+        "mk3/demo/world/town_quarter.py": "e972766516fd3d4930e61badd50cf38a1a7336031f11419cc5c201a01ca2c616",
+        "mk3/demo/world/town_studio.py": "179b25830c61bec8d8fe3a7bbb0c766d7002745a90307d400a7ad8a08c47953b",
+        "mk3/demo/world/traces.py": "2422baf80bc43174058451f80f05d3f0e4ce1a43374de42e50bd614f97d49852",
+        "mk3/demo/world/units.py": "8e192d62ffa4be9b18ef406dcdf3c63af6a96959f229faad5bc639af5e273ffb",
+        "mk3/demo/world/wind.py": "8226a7bcd86f182708b57a3ae7d8f929c8fc5cbd9e7b29746b040e70ee0ae359",
+        "mk3/demo/world/workshop.py": "a87e0c33a0c5172b1fbb6cee2d50be2ec2b2943ed06e30ccbddb91809fae1e9a",
+        "mk3/demo/world/workshop_prep.py": "c1337fd0af41bf03ab979f21444f0077d4cf12910762eb77f66c92fa1137b4b2",
+        "mk3/requirements.txt": "cf8e1e211be6fddddbad03c917391891dce5e6bc087a756e2821dd2629d4b147",
+        "mk3/sim/arm_shapes.json": "d1410e9e055d680ad6e4472f99e91dc0e9d76931a2acdc1a52daf1040e54afd2",
+        "mk3/sim/model.py": "976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459",
+        "mk3/sim/worlds.py": "3f0f432f46c5ee29025fbf98797f01ce55d9e81709738a5ca55c77023139fa0d",
+        "mk3/spec.py": "4ea7093bf23029f0ffe464902ce3667cdc4f9965006351ded30f714303ae72a3",
+        "rl/actuator_loads.py": "36b5b0c0394e8586d84931f2a2423a7f712ab7525c68bb2ea5bf07ccbd76b903",
+        "rl/build_mass_check.py": "5b2cc8628c8f5e2f0b2f9e51ccebbbb9ecc01464dd774c30ad3defc147651d9b",
+        "rl/dagger_nav.py": "466c76dabe3e1ad64266050d0992fc639475e24fd81ff504c5febb48d5dbba9d",
+        "rl/diagnose_falls.py": "3041ad4e9f4bb8154e6f21f40ad01616d9022bfa25cc99aed2516aa17da76a04",
+        "rl/diagnose_nav.py": "556c8575d8bafebada14df045cc8dde0932d90ea771535695340a59c5413fe45",
+        "rl/diagnose_stuck.py": "65dbbbebe5ae3509bb32997cee042ebaf3b80292cc033e870dfbdac0c070a460",
+        "rl/eval_loco.py": "055f9d8ae8f6a2c16bf1c914581d5ae4c4af0e33ed1d5426cd673aec8026e260",
+        "rl/eval_nav.py": "0da9ab00522cf87999c863e782d7c81830a74fd3b523f2fcf94aa002469755f7",
+        "rl/eval_nav2.py": "7747483ba9a40b062e163bbe1289333368398eadba11a04a1440cad7183b0f6f",
+        "rl/eval_robust.py": "504b712ce85d86c312668ea06cdd0b8e6946618d500cbaaafba23d7bb8dc5ce0",
+        "rl/export_nav.py": "e0bb020eb8abf41d9bead524ee371a7014a262cfee47e582b3d6bd415d3e2ded",
+        "rl/hw_ident.py": "21e9b4f5868fc5b28a57cdb297b724a5b60117bbbc54136cfd374fcad84261c5",
+        "rl/hw_study.py": "acaf545d08adcb8fd9fb4c9eda5fb7431140263aadfae1afd0b57ec8d0def626",
+        "rl/local_map.py": "75f533b74f98d7f12f45ea2694ee492080b03ee9db9831c9c94057ce8f8f6a62",
+        "rl/loco2_env.py": "dfbe20685d14bff8a6b0edce38165d48b0b8514c334a5db54232130b3530654e",
+        "rl/loco_env.py": "8c9a6a27626bf0262e3dbabc48a825dbd7fbeeba846ca0890252ce03cc7072c5",
+        "rl/lowlevel_pipeline.py": "a8a7634e10198da0a1ca4939876c8983858dade8e5c47d98e369feebc034d6b8",
+        "rl/map_quality.py": "7feba31f5cd9844c4e783ad4c30b0b23c1c401e062a1894029c66afb35b15dee",
+        "rl/nav2_env.py": "99db8d7429c0c815d52d1a75998120296d2fe96a9b522c8481fbb5e632f847df",
+        "rl/nav_env.py": "fe21884e89852e52ad619220d4454df1798deaf0e572e081f1025b4f2f869109",
+        "rl/plot_nav.py": "9b717c29e8afed9b64c8d74e62da5de1be88cd32d1f0f79ce9d2e3229bd36396",
+        "rl/ppo.py": "3a8d42ebcd10bcaba64d0ad2cea3b0deb778e30f5034e6861126e3401d3d8332",
+        "rl/ppo2.py": "cd7274759780503f8b115b8998218ee7278665fcbdd5653bcb7c8db3b8e7d5a5",
+        "rl/precision_test.py": "122da6e07550ae9c3562aefcce7b035d05faac233a85baf49c5ad9b68e9e02b4",
+        "rl/record_cmds.py": "6c0dd870a05d6268a7afb41c37b1a6c14cb6a3ee4e79616729287f3828e59d94",
+        "rl/record_mission.py": "9cdda2ef4216350526c0acbbeb0e438785b94c5508f4c6e13731a8ee9d344448",
+        "rl/record_mission2.py": "bbd321778406cb2116b71bc85322d3855715b987dbeaf11a6bec0551ac3a7e3c",
+        "rl/render_episode.py": "15ab8102f5e4f2372a2d4c1e75373b65e7fd297354f6c6f3b45f40cf57318a1b",
+        "rl/resp_model.py": "5a7f49d83c8db137fc79c1ee8cf39cbd9a7ab9d5af88eda8ef95091a018c3b6b",
+        "rl/safety_filter.py": "ed166110abc6b8d6af6110531c6437afc8285ab439db4838632617708b6c6bc9",
+        "rl/sensor_tables.py": "bec96f650cfa80babebacc88789ea0394ca56c3eadb08e9739a32468fc441a3b",
+        "rl/showcase.py": "dd91517ed37444c5422656f2b6e196bea598abf9b72be931faf7de76ece57e27",
+        "rl/stop_ctrl.py": "cfa959db9c8988b5a505f387d9f6dc7dde136d980b0a32191f964ccd6186df90",
+        "rl/sysid_low.py": "6c51ca5af2f275b0ce84b5a03b214712b33d66c18a4973eff78ce51d91a98acf",
+        "rl/teacher.py": "b58f7cc0a75dd5394139ff7d41b2b68d0f07ac510f7c5d3b18c78f2db863d2be",
+        "rl/train_loco.py": "bef99b9998da50cf4e53ba0260aae9194ee7cd770214cabf060e7f1989ab1ade",
+        "rl/train_loco2.py": "22eb29d9034946aaeb814351e5fc6fb5ad7ae997c675756c15741f02faab5403",
+        "rl/train_nav.py": "5455860f7a05d90236cd4dd2505dbc4ad3cc18b430cdec9dddc2c72524876604",
+        "rl/train_nav2.py": "cb777abc3c3e0e55c1404b151310bc983fff67a94ae266ba122dbf14ed4d70aa",
+        "rl/vec_env.py": "621481226c7f9f91400cf6baae38ad4ee825f28261d6415ee98b4bbca6a1b5ae",
+        "rl/yoke_range.py": "54a0e12f078641f15ce373c198dc296ec2581b3598902b07b8fd5e855f16b97e",
+        "run.sh": "43d2395c48b19ca478ae5717c1cec00cc651a48048333670748ebdce5b9b66ff",
+        "sim/gyra2_model.py": "2fe2f00e10241aef84e9b5096124c7eb0e85f84c6f22b963f067adf7aefe3e79",
+        "sim/gyra2_sim.py": "7300701bdf79b105552c60c862ba72fe587a5c5cd77ec37655e2080d27f6f4c6",
+        "sim/gyra_model.py": "dbc788228fe154737cd73ab41548a349991e36444448c3d82c0f154dbc52a28c",
+        "sim/scenarios.py": "56e7923d5e516487d6e1f2f6be29dc476e6c7292b6e8882ab1eb4b2e1114b602",
+        "sim/terrain.py": "893f3403900d290372b3f3e01ca4bc5c379012a06027b565202edf5822c3afa2",
+        "sources.txt": "1bc9aa184b6d183b4fdc2c882586be46b0c9b5930e86dda6fd3143c3fab17b9d"
+      },
+      "sources": [
+        "navigation 852756f90f1735221bb761fe8ed32813f5e31a45",
+        "world 29ed3ab8266805259cf0960584362af86c7a6ef7"
+      ]
+    }
+  },
+  "starts": {
+    "daily34B": {
+      "actors": [
+        "person0",
+        "person1",
+        "person2",
+        "person3",
+        "person4",
+        "lane0",
+        "lane1",
+        "lane2",
+        "car",
+        "barrier",
+        "dogball"
+      ],
+      "cad_kg": 35.58042476766516,
+      "controller": {
+        "arms.py": "ef7ef3cfbfd2",
+        "climb.py": "1c618b06d225",
+        "gait.py": "abe4ef39a593",
+        "lowlevel.py": "76fc2741973b",
+        "recover.py": "fe44949cf594",
+        "ride.py": "317ed026c1ec",
+        "wbc.py": "ccaf3d38cbd0",
+        "weigh.py": "feb8c4e84cbb"
+      },
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "geometry": "034d62609b4b",
+      "manifest_sha256": "ea01d5eb1373b46f9f18b21302f8f5bdf2103d99b5ec4eeac2da964ba2d7fd04",
+      "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+      "mission": "daily_round",
+      "model": "cad 5f3bf4d 35.580",
+      "mujoco": "4.2.0",
+      "numpy": "2.5.3",
+      "openblas": "Haswell",
+      "options": [
+        {
+          "car_target_y": -5.0,
+          "emergency_hold_steps": {
+            "person2": 0,
+            "person3": 0
+          },
+          "event": "actor clearance",
+          "t": 0.0,
+          "walkers": [
+            "person2",
+            "person3"
+          ]
+        },
+        {
+          "event": "drop inspection enabled",
+          "t": 0.0
+        },
+        {
+          "event": "landing slide target",
+          "m_s": 0.4,
+          "t": 0.0
+        },
+        {
+          "event": "ground ball clearance",
+          "holds": 0,
+          "margin_m": 0.1,
+          "steers": 0,
+          "t": 0.0
+        }
+      ],
+      "python": "3.13.18",
+      "recording": true,
+      "scan_steps": [
+        8,
+        9,
+        10
+      ],
+      "scans": false,
+      "scipy": "1.18.1",
+      "seed": 0,
+      "skate_speed": 0.25,
+      "until": 1700.0,
+      "who": [
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "car",
+        "barrier",
+        "ball"
+      ]
+    },
+    "daily34C": {
+      "actors": [
+        "person0",
+        "person1",
+        "person2",
+        "person3",
+        "person4",
+        "lane0",
+        "lane1",
+        "lane2",
+        "car",
+        "barrier",
+        "dogball"
+      ],
+      "cad_kg": 35.58042476766516,
+      "controller": {
+        "arms.py": "ef7ef3cfbfd2",
+        "climb.py": "1c618b06d225",
+        "gait.py": "abe4ef39a593",
+        "lowlevel.py": "76fc2741973b",
+        "recover.py": "fe44949cf594",
+        "ride.py": "317ed026c1ec",
+        "wbc.py": "ccaf3d38cbd0",
+        "weigh.py": "feb8c4e84cbb"
+      },
+      "cpu": "AMD EPYC 7B12",
+      "geometry": "034d62609b4b",
+      "manifest_sha256": "ea01d5eb1373b46f9f18b21302f8f5bdf2103d99b5ec4eeac2da964ba2d7fd04",
+      "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+      "mission": "daily_round",
+      "model": "cad 5f3bf4d 35.580",
+      "mujoco": "4.2.0",
+      "numpy": "2.5.3",
+      "openblas": "Haswell",
+      "options": [
+        {
+          "car_target_y": -5.0,
+          "emergency_hold_steps": {
+            "person2": 0,
+            "person3": 0
+          },
+          "event": "actor clearance",
+          "t": 0.0,
+          "walkers": [
+            "person2",
+            "person3"
+          ]
+        },
+        {
+          "event": "drop inspection enabled",
+          "t": 0.0
+        },
+        {
+          "event": "landing slide target",
+          "m_s": 0.4,
+          "t": 0.0
+        },
+        {
+          "event": "ground ball clearance",
+          "holds": 0,
+          "margin_m": 0.1,
+          "steers": 0,
+          "t": 0.0
+        }
+      ],
+      "python": "3.13.18",
+      "recording": true,
+      "scan_steps": [
+        8,
+        9,
+        10
+      ],
+      "scans": false,
+      "scipy": "1.18.1",
+      "seed": 0,
+      "skate_speed": 0.25,
+      "until": 1700.0,
+      "who": [
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "car",
+        "barrier",
+        "ball"
+      ]
+    },
+    "daily35C": {
+      "actors": [
+        "person0",
+        "person1",
+        "person2",
+        "person3",
+        "person4",
+        "lane0",
+        "lane1",
+        "lane2",
+        "car",
+        "barrier",
+        "dogball"
+      ],
+      "cad_kg": 35.58042476766516,
+      "controller": {
+        "arms.py": "ef7ef3cfbfd2",
+        "climb.py": "1c618b06d225",
+        "gait.py": "abe4ef39a593",
+        "lowlevel.py": "76fc2741973b",
+        "recover.py": "fe44949cf594",
+        "ride.py": "317ed026c1ec",
+        "wbc.py": "ccaf3d38cbd0",
+        "weigh.py": "feb8c4e84cbb"
+      },
+      "cpu": "AMD EPYC 7B12",
+      "geometry": "034d62609b4b",
+      "manifest_sha256": "5cdc1eb85cb5aaaf165910eef3dc3b0de8aa0b613846e2717cb25d533e73d04f",
+      "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+      "mission": "daily_round",
+      "model": "cad 5f3bf4d 35.580",
+      "mujoco": "4.2.0",
+      "numpy": "2.5.3",
+      "openblas": "Haswell",
+      "options": [
+        {
+          "car_target_y": -5.0,
+          "emergency_hold_steps": {
+            "person2": 0,
+            "person3": 0
+          },
+          "event": "actor clearance",
+          "t": 0.0,
+          "walkers": [
+            "person2",
+            "person3"
+          ]
+        },
+        {
+          "event": "drop inspection enabled",
+          "t": 0.0
+        },
+        {
+          "event": "landing slide target",
+          "m_s": 0.4,
+          "t": 0.0
+        },
+        {
+          "event": "ground ball clearance",
+          "holds": 0,
+          "margin_m": 0.1,
+          "steers": 0,
+          "t": 0.0
+        },
+        {
+          "event": "lane clearance",
+          "holds": 0,
+          "steers": 0,
+          "t": 0.0
+        }
+      ],
+      "python": "3.13.18",
+      "recording": true,
+      "scan_steps": [
+        8,
+        9,
+        10
+      ],
+      "scans": false,
+      "scipy": "1.18.1",
+      "seed": 0,
+      "skate_speed": 0.25,
+      "until": 1700.0,
+      "who": [
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "car",
+        "barrier",
+        "ball"
+      ]
+    },
+    "daily36B": {
+      "actors": [
+        "person0",
+        "person1",
+        "person2",
+        "person3",
+        "person4",
+        "lane0",
+        "lane1",
+        "lane2",
+        "car",
+        "barrier",
+        "dogball"
+      ],
+      "cad_kg": 35.58042476766516,
+      "controller": {
+        "arms.py": "ef7ef3cfbfd2",
+        "climb.py": "1c618b06d225",
+        "gait.py": "abe4ef39a593",
+        "lowlevel.py": "76fc2741973b",
+        "recover.py": "fe44949cf594",
+        "ride.py": "317ed026c1ec",
+        "wbc.py": "ccaf3d38cbd0",
+        "weigh.py": "feb8c4e84cbb"
+      },
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "geometry": "034d62609b4b",
+      "manifest_sha256": "35e7e1bf2f3b68348112acc58e33127dc048cfaf7264e40de0534db86669de1b",
+      "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+      "mission": "daily_round",
+      "model": "cad 5f3bf4d 35.580",
+      "mujoco": "4.2.0",
+      "numpy": "2.5.3",
+      "openblas": "Haswell",
+      "options": [
+        {
+          "car_target_y": -5.0,
+          "emergency_hold_steps": {
+            "person2": 0,
+            "person3": 0
+          },
+          "event": "actor clearance",
+          "t": 0.0,
+          "walkers": [
+            "person2",
+            "person3"
+          ]
+        },
+        {
+          "event": "drop inspection enabled",
+          "t": 0.0
+        },
+        {
+          "event": "landing slide target",
+          "m_s": 0.4,
+          "t": 0.0
+        },
+        {
+          "event": "ground ball clearance",
+          "holds": 0,
+          "margin_m": 0.1,
+          "steers": 0,
+          "t": 0.0
+        },
+        {
+          "event": "lane clearance",
+          "holds": 0,
+          "steers": 0,
+          "t": 0.0
+        },
+        {
+          "event": "street clearance",
+          "holds": 0,
+          "steers": 0,
+          "t": 0.0
+        }
+      ],
+      "python": "3.13.18",
+      "recording": true,
+      "scan_steps": [
+        8,
+        9,
+        10
+      ],
+      "scans": false,
+      "scipy": "1.18.1",
+      "seed": 0,
+      "skate_speed": 0.25,
+      "until": 1700.0,
+      "who": [
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "person",
+        "car",
+        "barrier",
+        "ball"
+      ]
+    }
+  },
+  "table": {
+    "armF": {
+      "I": [
+        [
+          0.00265567,
+          -0.00065902,
+          0.00514768
+        ],
+        [
+          -0.00065902,
+          0.01332741,
+          0.00031547
+        ],
+        [
+          0.00514768,
+          0.00031547,
+          0.01091909
+        ]
+      ],
+      "com": [
+        -0.164801,
+        -0.005372,
+        0.079045
+      ],
+      "mass": 0.61699523077375
+    },
+    "armR": {
+      "I": [
+        [
+          0.00265567,
+          -0.00065902,
+          -0.00514768
+        ],
+        [
+          -0.00065902,
+          0.01332741,
+          -0.00031547
+        ],
+        [
+          -0.00514768,
+          -0.00031547,
+          0.01091909
+        ]
+      ],
+      "com": [
+        0.164801,
+        0.005372,
+        0.079045
+      ],
+      "mass": 0.61699523077375
+    },
+    "base": {
+      "I": [
+        [
+          0.40245399,
+          3.991e-05,
+          0.00086887
+        ],
+        [
+          3.991e-05,
+          0.60351303,
+          -0.0079633
+        ],
+        [
+          0.00086887,
+          -0.0079633,
+          0.43573737
+        ]
+      ],
+      "com": [
+        2.7e-05,
+        0.003167,
+        -0.044819
+      ],
+      "mass": 22.41547100202252
+    },
+    "tip": {
+      "I": [
+        [
+          0.0003834,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.00017972,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0003834
+        ]
+      ],
+      "com": [
+        -0.0,
+        -0.033638,
+        0.0
+      ],
+      "mass": 0.4745486211975137
+    },
+    "tipR": {
+      "I": [
+        [
+          0.00042601,
+          -0.0,
+          -0.0
+        ],
+        [
+          -0.0,
+          0.00017194,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          0.00042601
+        ]
+      ],
+      "com": [
+        0.0,
+        0.033,
+        -0.0
+      ],
+      "mass": 0.4788740013846134
+    },
+    "wheelL": {
+      "I": [
+        [
+          0.14052918,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.2421526,
+          -1e-08
+        ],
+        [
+          0.0,
+          -1e-08,
+          0.14052918
+        ]
+      ],
+      "com": [
+        -0.0,
+        0.152329,
+        0.0
+      ],
+      "mass": 5.488770334642672
+    },
+    "wheelR": {
+      "I": [
+        [
+          0.14052918,
+          -0.0,
+          -0.0
+        ],
+        [
+          -0.0,
+          0.2421526,
+          -1e-08
+        ],
+        [
+          -0.0,
+          -1e-08,
+          0.14052918
+        ]
+      ],
+      "com": [
+        -0.0,
+        -0.152329,
+        -0.0
+      ],
+      "mass": 5.4887703468703375
+    }
+  }
+}
