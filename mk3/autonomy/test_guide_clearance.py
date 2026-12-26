@@ -73,6 +73,42 @@ class GuideCase(unittest.TestCase):
         np.testing.assert_array_equal(steer(actors, state, step, toward, robot), np.zeros(2))
         self.assertEqual(actors.lane_event["holds"], 1)
 
+    def test_yield_only_when_the_chosen_corridor_is_closed(self):
+        from lane_clearance import steer
+        actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8),
+                         person("lane1", [(3.5, 3.05), (2., 3.05)], .8)])
+        actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        actors.lane_yield = dict(holds=0, steers=0)
+        actors.body = 0., False
+        state, other = actors.dyn
+        robot = np.array([3.35, 4.])
+        toward = np.array([1., 0.])
+        step = .8*toward
+
+        def propose():
+            return steer(actors, state, step, toward, robot)
+
+        state["side"] = 1.
+        np.testing.assert_array_equal(propose(), step)
+        actors.lane_plan.segment = lambda p, q: max(p[1], q[1]) < 4.6
+        state["side"] = 0.
+        np.testing.assert_array_equal(propose(), step)
+        self.assertEqual(actors.lane_yield, dict(holds=0, steers=0))
+        state["side"] = 1.
+        other["here"] = True
+        other["v"][:] = [-.8, 0.]
+        np.testing.assert_array_equal(propose(), np.zeros(2))
+        self.assertEqual(actors.lane_yield["holds"], 1)
+        other["here"] = False
+        velocity = propose()
+        self.assertLess(velocity[1], 0.)
+        self.assertAlmostEqual(np.linalg.norm(velocity), .8)
+        self.assertEqual(actors.lane_yield, actors.lane_event)
+        actors.lane_plan.segment = lambda p, q: False
+        np.testing.assert_array_equal(propose(), np.zeros(2))
+        self.assertEqual(actors.lane_yield, dict(holds=1, steers=1))
+
     def test_wait_before_reversing_a_stride(self):
         for name in ("lane0", "person1"):
             actors = Actors([person(name, [(2., 4.), (3., 4.)], .8)])

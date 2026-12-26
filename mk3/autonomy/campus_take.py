@@ -183,6 +183,8 @@ def execute(args):
         trial.enable_guide_wait()
     if args.reverse_support:
         trial.enable_reverse_support()
+        if args.paved_support:
+            trial.sim.ll.foot.descent_guard["paved_vetoes"] = 0
     if args.roller_edge:
         event = dict(event="roller edge", t=0., checks=0, lift_samples=0)
         trial.sim.ll.foot.roller_guard = event
@@ -195,6 +197,10 @@ def execute(args):
         trial.enable_throw_wait()
     if args.lane_clearance:
         trial.enable_lane_clearance()
+    if args.lane_yield:
+        event = dict(event="lane yielding", t=0., holds=0, steers=0)
+        trial.stage.actors.lane_yield = event
+        trial.stage.log.append(event)
     if args.lane_pass:
         event = dict(event="lane passing", t=0., proposals=0)
         trial.stage.actors.lane_pass = event
@@ -264,6 +270,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
     parser.add_argument("--guard-merge", action="store_true", help="reject a centroid shared by two close tracks")
+    parser.add_argument("--lane-yield", action="store_true", help="walkers check both sides of a constricted pass after waiting")
     parser.add_argument("--lane-pass", action="store_true", help="lane walkers steer toward passing clearance before turning sharply")
     parser.add_argument("--guide-stride", action="store_true", help="pause a walking guide before reversing a moving stride")
     parser.add_argument("--hold-merge", action="store_true", help="keep vetoing a shared return while the same pair coasts")
@@ -273,6 +280,7 @@ def main():
     parser.add_argument("--guide-pass", action="store_true", help="cooperative guide detour at occupied route points")
     parser.add_argument("--guide-wait", action="store_true", help="cooperative guide waits at blind corners")
     parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
+    parser.add_argument("--paved-support", action="store_true", help="check the measured grade before lifting for a small paving edge")
     parser.add_argument("--roller-edge", action="store_true", help="check for a corroborated lip under one leading roller")
     parser.add_argument("--reverse-support", action="store_true", help="confirm a long-span rise before releasing rear support on descent")
     parser.add_argument("--yield-ball", action="store_true", help="pedestrians avoid the football on the ground")
@@ -288,10 +296,14 @@ def main():
     args = parser.parse_args()
     if args.aisle_priority and (args.mission != "follow_me" or not args.street_clearance):
         parser.error("--aisle-priority requires follow_me and --street-clearance")
+    if args.paved_support and not args.reverse_support:
+        parser.error("--paved-support requires --reverse-support")
     if args.wait_throw and not args.yield_ball:
         parser.error("--wait-throw requires --yield-ball")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
+    if args.lane_yield and (not args.lane_clearance or args.mission != "daily_round"):
+        parser.error("--lane-yield requires daily_round and --lane-clearance")
     if args.lane_pass and (not args.lane_clearance or args.mission != "follow_me"):
         parser.error("--lane-pass requires follow_me and --lane-clearance")
     if args.hold_merge and not args.guard_merge:

@@ -55,6 +55,47 @@ def steer(actors, state, step, toward, robot, *, street=False):
             return False
         return True
 
+    yielding = getattr(actors, "lane_yield", None)
+    if (yielding is not None and not street and near_robot
+            and state.get("side") and (robot-p) @ toward > 0.):
+        # The walker has waited and chosen a side. Check for floor
+        # along the whole passing strip opposite the axle before
+        # switching to the other side. Both can be closed.
+        across = np.array([-toward[1], toward[0]])
+        side = state["side"]
+
+        def opening(sign):
+            for dist in (.95, .90, .85, .80, 1., 1.05):
+                centre = robot + sign*dist*across
+                if (route.segment(centre-.35*toward, centre+.35*toward)
+                        and all(actors._off(centre+d*toward, robot) > .025 for d in (-.35, -.2, 0., .2, .35))):
+                    return dist
+
+        other = opening(-side) if opening(side) is None else None
+        if other is not None:
+            goal = robot - side*other*across
+            # Give an oncoming person already in this strip time to
+            # clear it. Use current positions and velocities only.
+            for actor, person in zip(actors.specs, actors.dyn):
+                if person is state or actor["kind"] != "person" or not person["here"]:
+                    continue
+                gap = person["p"] - goal
+                if ((person["p"]-p) @ toward > -.65 and gap @ toward < 1.6
+                        and abs(gap @ across) < margin and person["v"] @ toward <= 0.):
+                    log["holds"] += 1
+                    yielding["holds"] += 1
+                    return np.zeros(2)
+            heading = goal-p
+            candidates = []
+            for deg in range(0, 151, 10):
+                a = math.radians(deg)
+                u = math.cos(a)*toward - side*math.sin(a)*across
+                if clear(u):
+                    candidates.append((heading @ u, u))
+            if candidates:
+                log["steers"] += 1
+                yielding["steers"] += 1
+                return max(candidates, key=lambda x: x[0])[1]*min(speed, 1.)
     # Do not keep turning back toward a walker on the first step of
     # a pass. Pick a side with enough floor space for the whole body.
     perp = np.array([-toward[1], toward[0]])
