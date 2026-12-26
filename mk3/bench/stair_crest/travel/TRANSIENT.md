@@ -147,3 +147,30 @@ The calculation excludes the project's masked plate nodes, including
 the regions near screws and rings. Dynamic amplification in the
 supports and frame, full assembly motion and local stress
 concentrations remain unresolved.
+
+## Verification
+
+The separate archive `GYRA-crest35-chocs.zip` has SHA-256
+`d84d3ae2a1eed7084264133abd635c0d921e75b5c47747b66434e8f59e3eef14`.
+It includes the original simulation packets, recorded drive histories,
+local replay outputs, bearing and plate calculations, and methods for
+rebuilding the plate influence fields. Run the following in a fresh
+extraction. The last two commands need the reference CAD sources under
+the directory in GYRA and the project's simulation dependencies.
+
+```sh
+sha256sum --quiet -c SHA256SUMS
+python -B verify.py
+export TREAD=best OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+python -B verify.py --replay
+python -B verify.py --all
+```
+
+The basic check regenerates the 21 contact reports and 154 replay
+summaries. The short replay verifies 14 unmodified 2 ms histories
+against the stored dynamical states. The full command repeats all 154
+simulations and both seat sweeps. The archive's separate `reproduce.sh`
+starts flights from the initial conditions. Its source comparisons
+use the [campaign archives](FOLLOWUP.md) of 33 and 35. A solver or
+numerical library change can affect agreement. Report the scope of
+any discrepancy, including apparently small differences.
