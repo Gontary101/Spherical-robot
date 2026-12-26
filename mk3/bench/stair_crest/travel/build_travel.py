@@ -28,6 +28,14 @@ STAGES = {
         "reserve",
         "986d0db5897288c58bf3579bbd247929f258e4ac57dccc3b0e1243620a934513",
     ),
+    32: (
+        "braking",
+        "e6127cb429e64e464d7c209264be287b073bd3a26f9e1c32b7193a31dca62c90",
+    ),
+    33: (
+        "windowed",
+        "d01156841f347bebea1ef2426471a29cb966629606a59402077af5a142300f33",
+    ),
 }
 DEFAULT = 30
 

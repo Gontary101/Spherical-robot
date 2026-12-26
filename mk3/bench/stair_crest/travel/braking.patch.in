@@ -1,0 +1,37 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -719,7 +719,14 @@
+     # At small lever arms the load-transfer controller loses authority.
+     # Predict that cutoff over one command and a 10 ms transport
+     # interval, and reserve the full response time before the riser.
+-    jr=L*math.cos(a-.012*(s[15]+om))
++    horizon=.012
++    if mem[39]==1. and closing>0.:
++        # After evidence of extra lag, include the stopping distance
++        # converted to time at the present closing speed. Use the same
++        # effective braking acceleration as the main release test.
++        decel=max(1.,-L*math.sin(a)*60./.14*.63)
++        horizon+=.5*closing/decel
++    jr=L*math.cos(a-horizon*(s[15]+om))
+     if closing<=0. or jr>=.10:return P
+     adjusted=P.copy()
+     adjusted[4*NK+41]+=.004*closing
+@@ -809,6 +816,9 @@
+                 # weaker request suggests additional transport delay.
+                 if min(-prior,-mem[112])>20. and effort>-.5*min(-prior,-mem[112]):
+                     mem[111]=-2.
++                    # While ascending, retain the delayed-response
++                    # flag separately from the transfer memory.
++                    mem[39]=1.
+                 elif jump<10. or mem[111]<-1.:
+                     pass
+                 elif abs(effort-prior)<.25*jump:
+@@ -826,6 +836,8 @@
+         mem[4]=mem[4]+dt if m[0]==0 and abs(s[3])<.05 and abs(s[7])<.3 else 0.
+         if mem[4]>.4 or (m[0]==0 and m[5]>4.):                # it stands on the tread below, on both legs: from there once more
+             mem[32]=mem[0]=mem[4]=mem[5]=mem[12]=mem[29]=0.; mem[3]=mem[2]=2; mem[25]=1e-6
++            # The downhill branch has used its own memory in 33:65.
++            mem[39]=0.
+@SPACE@
+ @njit(cache=False)
+ def control_tail(s,P,mem,X,H,n,M,dt,tau):
