@@ -3266,7 +3266,7 @@
    "scene": "studio",
    "note": "arm swings out behind the clear plate: detent, trunnion, tip wheels",
    "show": {
-    "until": "left half",
+    "until": "arm_journal_screw_F",
     "hide": [
      "rim_arch_L",
      "arch_screw_L\\d",
@@ -3599,7 +3599,7 @@
    "scene": "studio",
    "note": "mast on its rack, left half not yet on",
    "show": {
-    "until": "left half",
+    "until": "left half with glued parts",
     "bare": true,
     "bench": {
      "mast": {

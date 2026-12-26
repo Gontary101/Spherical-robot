@@ -6,6 +6,7 @@ The plan runs in its own seconds r (before the end); WAY ties its moments to sec
 The camera is one glide through the points WAY, each tied to a moment of the plan; between them it runs on a smooth curve (no stop at a point)."""
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -26,6 +27,28 @@ WAY = [
     ("touch", 8.54, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47),
     ("stand", 9.0, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47)]
 DOWN = .68, .82                                                   # m, how far camera and aim go down with the robot
+
+
+def check_stages(shots, sequence):
+    """Catch obsolete or premature assembly steps before sending shots to Blender."""
+    steps = sequence["units"]["robot"]
+    for shot in shots:
+        show = shot.get("show", {})
+        if "until" not in show:
+            continue
+        indices = [i for i, step in enumerate(steps) if step["what"] == show["until"]]
+        if len(indices) != 1:
+            raise ValueError(f"{shot['id']} needs one assembly step named {show['until']!r}, found {len(indices)}")
+        if shot["id"] == "r_arm":
+            # The close-up moves the front arm. Fitting the left plate alone leaves its bearing loose.
+            stop = indices[0] + (0 if show.get("bare") else 1)
+            fitted = {part for step in steps[:stop] for part in step.get("parts") or [step["what"]]
+                      if not any(re.fullmatch(pattern, part) for pattern in show.get("hide", ()))}
+            required = {"plate_L", "plate_R", "arm_act_F", "arm_hub_F", "arm_tube_F", "arm_tip_F",
+                        "arm_trunnion_F", "arm_journal_F", "arm_journal_screw_F",
+                        "arm_detent_plunger_F0", "arm_detent_plunger_F1"}
+            if required - fitted:
+                raise ValueError(f"r_arm needs the fitted front arm, missing {sorted(required - fitted)}")
 
 
 def cut(plan, n=97):
@@ -51,6 +74,8 @@ def near(plan, T, build, pos):
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:]]; f = a[0] if a else os.path.join(HERE, "film_robot.json"); name = a[1] if len(a) > 1 else "r_assembly"; F = json.load(open(f)); s = next(x for x in F["shots"] if x["id"] == name); plan = json.load(open(os.path.join(FS.ROBOT, RB.OUT))); T, build, pos, aim, lens, far = cut(plan)
+    with open(os.path.join(FS.ROBOT, "sequence.json")) as source:
+        check_stages(F["shots"], json.load(source))
     for x in F["shots"]:                                         # the shot before it ends where this one begins
         if x["id"] == "r_parts": x["camera"]["lens"] = {"k": [[0, WAY[0][4]], [1, FS.val(lens, 0).round(4).tolist()]]} if abs(FS.val(lens, 0) - WAY[0][4]) > 1e-3 else WAY[0][4]
     s["dur"] = T; s["speed"] = 0; s["show"]["build"] = build; s["camera"].update(pos=pos, aim=aim, lens=lens, focus=far); json.dump(F, open(f, "w"), indent=1); h = [20.25 / FS.val(lens, u) * FS.val(far, u) for u in (.8, .9, 1.0)]
