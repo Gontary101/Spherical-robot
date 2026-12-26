@@ -40,7 +40,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="7075-T651 billet, certified yield >=430 MPa and tensile >=490 MPa in service directions, 22 mm finished depth", process="CNC mill both faces, 5 mm web with integral 15 mm open arch, 5 mm cutter R0.4, R3 at spoke roots and R1.25 end roots, finish two 1.20 mm insulated feed bores before anodising, drill and tap per side including four M4 through 7 mm integral lands for the battery", finish="black anodise, mask threads and fits", fit="2 x 8 N7 for the arm detent pins", qty_note="one L and one R, different drilling patterns, machining quotation required"),
+    "plate": dict(material="7075-T651 billet, certified yield >=430 MPa and tensile >=490 MPa in service directions, 27 mm finished depth", process="CNC mill both faces, 5 mm web with 20 mm integral ribbed arch, 15 mm at panel seats, 5 mm cutter R0.4, R3 at spoke roots and R1.25 end roots, finish two 1.20 mm insulated feed bores before anodising, drill and tap per side including four M4 through 7 mm integral lands for the battery", finish="black anodise, mask threads and fits", fit="2 x 8 N7 for the arm detent pins", qty_note="one L and one R, different drilling patterns, machining quotation required"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(material="7075-T651, require certified yield >=430 MPa and tensile >=490 MPa in service directions", process="mill channel from stress-relieved plate, alternate faces, R4 inside and R7 outside, tap 14 M4 through", finish="black anodise, mask threads", price=180.0, note="Budget estimate only, obtain quote and flatness report"),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
@@ -279,25 +279,71 @@ def _arch_sector(ri, ro, a, b, y, h):
             .rotate((0, 0, 0), (0, 1, 0), -a))
 
 
+# Open pockets close off torsional warping at each rib without a bonded lid.
+# All radii are cut from the wheel side, with the same cutter and axial reach.
+H_CROWN, ARCH_PITCH, ARCH_RIB, ARCH_OUTER = 20., 14., 1.15, 1.35
+ARCH_MILL, ARCH_CORNER = 2.5, .4
+ARCH_RISE = (18., 146.)
+ARCH_END_WEB = 2.6
+
+
+def arch_pockets():
+    """Axial passes (start, end in degrees) in each raised span.
+
+    Subdivide the intervals between rim screws into equal bays. A screw is
+    at the middle of its bay, so only half a pitch is needed between the
+    first transverse wall and the first screw. Limit the count by the
+    required access for the head and the end mill diameter.
+    """
+    mm = math.radians(1.) * R_ARCH
+    a, b = ARCH_RISE
+    supports = [(a, ARCH_END_WEB / 2), (48.52, 1.6), (90., 4.5),
+                (131.48, 1.6), (b, ARCH_END_WEB / 2)]
+    for (lo, left), (hi, right) in zip(supports, supports[1:]):
+        start, stop = lo + left / mm, hi - right / mm
+        heads = [x for x in RIM_AT_ARCH if start < x < stop]
+        divisions = [start]
+        for x, y in zip([start] + heads, heads + [stop]):
+            end = x == start or y == stop
+            gap = (y - x) * mm
+            n = max(1, round(gap / ARCH_PITCH + .5 * end))
+            minimum = ARCH_RIB + max(2 * ARCH_MILL, 7.7)
+            while n > 1 and gap / (n - .5 * end) < minimum:
+                n -= 1
+            pitch = (y - x) / (n - .5 * end)
+            divisions.extend(x + (i + (1. if x == start else .5)) * pitch
+                             for i in range(n - end))
+        divisions.append(stop)
+        for x, y in zip(divisions, divisions[1:]):
+            l = x + (ARCH_RIB / (2 * mm) if x > start else 0.)
+            r = y - (ARCH_RIB / (2 * mm) if y < stop else 0.)
+            if (r - l) * mm <= 2.15 * ARCH_MILL:
+                raise ValueError(f"short pocket {l:g} to {r:g}")
+            if any(min(t - l, r - t) * mm < 3.1 for t in heads if x <= t <= y):
+                raise ValueError(f"rim screw at a transverse web {l:g} to {r:g}")
+            yield l, r
+
+
 def _arch():
-    # 1 mm floor and legs. Full-height transverse webs at the three
-    # spokes, plus two lands under the unaltered M4 panel screw heads.
     lo, hi = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2
     shape = _arch_sector(lo, hi, A_ARCH, 180. - A_ARCH, YO, H_ARCH)
-    web = math.degrees(math.asin(1.6 / 229.))
+    half = math.degrees(ARCH_END_WEB / (2 * R_ARCH))
+    a, b = ARCH_RISE[0] - half, ARCH_RISE[1] + half
+    crown = _arch_sector(lo, hi, a, b, YO + H_ARCH, H_CROWN - H_ARCH)
+    # The two original panel seats retain a 15 mm height. Leave a 1.5 degree
+    # land at each end so the cutter cannot run into the end fillets.
     land = math.degrees(math.asin(4.5 / 235.))
-    # The 9 mm web covers the crown spoke. Leave an end bridge over
-    # 1.5 degrees at each channel end (6 mm of arc at r229). Otherwise
-    # the pocket's bottom radius intersects the large end fillet.
-    central = math.degrees(math.asin(4.5 / 229.))
-    islands = [(48.52, web), (90., central), (131.48, web)] + [(150., land), (165., land)]
-    for a, b in zip([A_ARCH + 1.5] + [x+h for x, h in islands], [x-h for x, h in islands] + [180. - A_ARCH - 1.5]):
-        tool = _arch_sector(lo + T_ARCH, hi - T_ARCH, a, b, YO + T_ARCH, H_ARCH + 1.)
-        # Axial machining with a 5 mm mill, 0.4 mm corner radius.
-        tool = solid(tool.fillet(2.5, [e for e in tool.Edges() if e.BoundingBox().ylen > 15.]))
-        tool = solid(tool.fillet(.4, [e for e in tool.Edges() if abs(e.Center().y - 66.) < 1e-5]))
-        shape = shape.cut(tool)
-    shape = solid(shape.clean())
+    sides = [(A_ARCH + 1.5, a), (b, 150. - land),
+             (150. + land, 165. - land), (165. + land, 180. - A_ARCH - 1.5)]
+    tools = []
+    floor = YO + T_ARCH
+    for start, stop in [*sides, *arch_pockets()]:
+        outside = ARCH_OUTER if a < start < b else T_ARCH
+        tool = _arch_sector(lo + T_ARCH, hi - outside, start, stop, floor, H_CROWN + 1.)
+        tool = solid(tool.fillet(ARCH_MILL, [e for e in tool.Edges() if e.BoundingBox().ylen > H_CROWN]))
+        tool = solid(tool.fillet(ARCH_CORNER, [e for e in tool.Edges() if abs(e.Center().y - floor) < 1e-5]))
+        tools.append(tool)
+    shape = solid(shape.fuse(crown).clean().cut(*tools).clean())
     c, s = pxz(1., 10.)
     plane = cq.Plane(origin=(225*c, 0, 225*s), xDir=(-s, 0, c), normal=(-c, 0, -s))
     cut = (cq.Workplane(plane).moveTo(-2, 67.).lineTo(0, 67.)
