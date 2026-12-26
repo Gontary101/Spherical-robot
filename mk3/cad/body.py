@@ -752,7 +752,7 @@ SPEC.update({
     # computer
     "j401": dict(pn="Seeed 102110769 reComputer J401 carrier with 256 GB NVMe and M.2 WiFi card", supplier="Seeed Studio", price=179.0, verified=True, source="vendor drawing: 100 x 80, ports on one 100 mm edge; hole positions scaled from a photo, measure before printing the housing"),
     "orin_nx": dict(pn="NVIDIA Jetson Orin NX 16 GB (900-13767-0000-000)", supplier="Seeed / Arrow", price=699.0, verified=True, source="NVIDIA: 69.6 x 45 mm SO-DIMM; price of autumn 2025 dealers"),
-    "heat_block": dict(material="6061-T6 60 x 40 x 8.5", process="saw, face", finish="none, sealed into the housing with silicone, thermal film to the plate, combined resistance at most 0.010 K/W under preload", price=6.0),
+    "heat_block": dict(material="6061-T6 45 x 40 x 8.5", process="saw, face", finish="none, sealed into the housing with silicone, thermal film to the plate, effective impedance incl contacts at most 0.24 K cm2/W under preload, ASTM D5470", price=6.0),
     "can_if": dict(pn="InnoMaker USB2CAN (gs_usb, 1 Mbit/s)", supplier="InnoMaker", price=29.0, verified=True, source="vendor drawing: 50 x 31 board; height 14 from another listing"),
     "router": dict(pn="Teltonika RUT241 (LTE, WiFi, 2 x Ethernet, 9-30 V)", supplier="Teltonika dealers", price=170.0, verified=True, source="Teltonika flyer 2025: 83 x 25 x 74 mm, 130 g, 9-30 V DC; dealer price"),
     "comp_tray": dict(PRINT, price=34.0, qty_note="floor, walls and posts in one piece, smoothed, inlet facing the core"),
@@ -826,7 +826,7 @@ CAR_ITEMS = [("can_if0", "can_if", A_WING[0], R_CAN, 0.0, 50.8, 31.6, Y_CAR + 3.
 FAN = (120.0, 168.0)                     # exhaust on the outside of the cover, facing the wheel cavity
 INTAKE = (58.0, 168.0)                   # from the open centre, beyond the heat spreader
 AIR_IN, AIR_OUT = 20.0, 18.5             # radii in mm
-NX_HALF, BLOCK_T = 30., 8.5              # half-width and thickness of the machined heat spreader
+NX_HALF, BLOCK_T = 22.5, 8.5              # half-width and thickness of the machined heat spreader
 WP = dict(minus=-WT, plus=WT)           # the two terminal blocks of a tray: middle across; in the rear tray plus is the lower one, too
 
 
