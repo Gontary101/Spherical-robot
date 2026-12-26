@@ -11,12 +11,13 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 
-from campus_contacts import CollisionReplay, candidates
+from scipy.spatial.transform import Rotation
 from campus_replay import sha
 
 
 def trajectory(rec, t0, replay, horizon=5.):
     """Report the changing velocity, energy and surroundings of the football."""
+    from campus_contacts import candidates
     m, d = replay.model, replay.data
     # Ground contacts matter here. Keep the floor and all solid obstacles.
     replay.kept = np.flatnonzero(m.geom_contype | m.geom_conaffinity)
@@ -71,7 +72,57 @@ def trajectory(rec, t0, replay, horizon=5.):
     return report
 
 
+def fine_motion(rec, event, start, duration=5.):
+    """Use moving-ball poses on the integration clock for velocity estimates.
+
+    Dents are collision geometry readings after a step. They do not measure
+    forces. Gaps in the fine track indicate that the recorder stopped
+    following the ball when it slowed down. Do not fit through such gaps.
+    """
+    g, = [g for g in rec["geoms"] if g.get("name") == "ball0_0"]
+    f = np.asarray(rec["fine"]["ball0"])
+    times = np.round(start+f[:, 0], 6)
+    keep = (times > event) & (times <= event+duration)
+    t, f = times[keep], f[keep]
+    dt = np.diff(t)
+    if len(t) < 3 or np.any(dt <= 0.) or t[0] > event+.00201 or dt[0] > .00201:
+        raise ValueError("incomplete integration poses at launch")
+    offset = Rotation.from_quat(np.roll(g["body_quat"], -1)).inv().apply(
+        np.array(g["pos"]) - g["body_pos"])
+    xyz = f[:, 1:4] + Rotation.from_quat(f[:, [5, 6, 7, 4]]).apply(offset)
+    velocities = np.diff(xyz, axis=0)/dt[:, None]
+
+    def interval(j):
+        v = velocities[j]
+        return dict(interval_s=t[j:j+2].tolist(), initial_xyz_m=xyz[j].tolist(),
+                    velocity_m_s=v.tolist(), translational_J=float(.5*g["mass"]*(v @ v)))
+
+    valid = dt <= .00201
+    indices = np.flatnonzero(valid)
+    peak = indices[np.argmax(np.linalg.norm(velocities[indices], axis=1))]
+    result = dict(samples=len(t), gaps=int((~valid).sum()), first=interval(0),
+                  peak_speed=interval(peak), incoming={}, dents=[])
+    for name, rows in rec["onsets"].items():
+        if not name.endswith(" / ball0_0"):
+            continue
+        for onset, _, _, _ in rows:
+            at = round(start+onset, 6)
+            if not event < at <= event+duration:
+                continue
+            j = int(np.searchsorted(t, at))-2
+            incoming = interval(j) if j >= 0 and valid[j] and at-t[j+1] <= .00201 else None
+            result["incoming"].setdefault(name, []).append(dict(contact_s=at, before=incoming))
+
+    for row in rec["dents"].get("ball0", []):
+        at = round(start+row[0], 6)
+        if not event < at <= event+duration:
+            continue
+        result["dents"].append(dict(time_s=at, point_m=row[1:4], normal=row[4:7], depth_m=row[7]))
+    return result
+
+
 def diagnose(root):
+    from campus_contacts import CollisionReplay
     clip, metrics = root/"throw.json", root/"metrics.json"
     rec, score = json.loads(clip.read_bytes()), json.loads(metrics.read_bytes())["score"]
     info, audit = rec["info"], json.loads((root/"audit.json").read_bytes())
@@ -84,6 +135,7 @@ def diagnose(root):
         raise ValueError("provide a diagnostic cut through five seconds of flight")
     rec["t"] = [round(start+t, 6) for t in rec["t"]]
     report = trajectory(rec, event["t"], CollisionReplay("daily_round"))
+    report["fine"] = fine_motion(rec, event["t"], start)
     report.update(source_sha256=info["source_sha256"], clip_sha256=sha(clip), metrics_sha256=sha(metrics),
                   touches=score["touches"], ways_mm=score["ways_mm"], event=event,
                   onsets={k: [[start+a, start+b, f, j] for a, b, f, j in events]
@@ -102,5 +154,7 @@ if __name__ == "__main__":
     print(report["event"], report["touches"], report["ways_mm"])
     print("first interval", report["history"][0])
     print("onsets", report["onsets"])
+    print("integration poses", {k: v for k, v in report["fine"].items() if k != "dents"})
+    print("deepest dent", max(report["fine"]["dents"], default=None, key=lambda x:x["depth_m"]))
     for row in report["changes"]:
         print(row)
