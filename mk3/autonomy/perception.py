@@ -668,6 +668,7 @@ class Tracker:
     guard_split_clusters = False
     guard_merged_clusters = False
     shadow_search = False
+    hold_merged = False
     COAST, STAND = 1.2, 20.0       # s a track lives without being seen; if it stood and the place has not been seen empty
     FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map, unless it has been seen to walk
 
@@ -735,7 +736,7 @@ class Tracker:
                 admissible = observed_pair_gate(C, gate, T, Z, t, dt)
             if self.guard_merged_clusters:
                 from cluster_gates import merged_return_gate
-                admissible = merged_return_gate(admissible, C, T, t, dt)
+                admissible = merged_return_gate(admissible, C, T, t, dt, self.COAST if self.hold_merged else 0.)
             a, b = linear_sum_assignment(np.where(admissible, C, 1e3))
             for i, j in zip(a, b):
                 if admissible[i, j]:

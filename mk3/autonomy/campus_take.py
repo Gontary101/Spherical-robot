@@ -158,6 +158,11 @@ def execute(args):
     trial = prepare(args.mission, args.seed)
     if args.guard_merge:
         trial.enable_merge_guard()
+    if args.hold_merge:
+        trial.nav.hold_merged = True
+        if trial.nav.tracker is not None:
+            trial.nav.tracker.hold_merged = True
+        trial.stage.log.append(dict(event="hold merged pair", t=0.))
     if args.shadow_search:
         trial.nav.shadow_search = True
         if trial.nav.tracker is not None:
@@ -165,6 +170,10 @@ def execute(args):
         trial.stage.log.append(dict(event="shadow search", t=0.))
     if args.turn_landing:
         trial.enable_turn_landing()
+    if args.guide_stride:
+        event = dict(event="guide stride", t=0., pauses=0, held=0)
+        trial.stage.actors.guide_plan.stride = event
+        trial.stage.log.append(event)
     if args.guide_skate:
         trial.nav.local.skate_speed = .25
         trial.stage.log.append(dict(event="guide skate proposals", t=0., m_s=.25))
@@ -247,6 +256,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
     parser.add_argument("--guard-merge", action="store_true", help="reject a centroid shared by two close tracks")
+    parser.add_argument("--guide-stride", action="store_true", help="pause a walking guide before reversing a moving stride")
+    parser.add_argument("--hold-merge", action="store_true", help="keep vetoing a shared return while the same pair coasts")
     parser.add_argument("--shadow-search", action="store_true", help="seek a standing pedestrian behind a nearer walker")
     parser.add_argument("--turn-landing", action="store_true", help="moderate normal approach in a slow turn")
     parser.add_argument("--guide-skate", action="store_true", help="use the same 0.25 m/s proposal bound as the round")
@@ -271,7 +282,9 @@ def main():
         parser.error("--wait-throw requires --yield-ball")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
-    if (args.guide_pass or args.guide_wait or args.guide_skate or args.guard_merge or args.turn_landing or args.shadow_search) and args.mission != "follow_me":
+    if args.hold_merge and not args.guard_merge:
+        parser.error("--hold-merge requires --guard-merge")
+    if (args.guide_stride or args.guide_pass or args.guide_wait or args.guide_skate or args.guard_merge or args.turn_landing or args.shadow_search) and args.mission != "follow_me":
         parser.error("guide options require follow_me")
     if (args.slide_round or args.yield_ball or args.reverse_support) and args.mission != "daily_round":
         parser.error("--slide-round, --reverse-support and --yield-ball require daily_round")
