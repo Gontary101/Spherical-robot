@@ -432,3 +432,19 @@ Local comparisons on the same host yielded the following measurements. The 100 H
 Each candidate restart produced a single continuous front lift and no excursions in the load counters. Edge loading increased in both windows. The local and B reference peaks occurred at 943.464 and 944.750 s, respectively. Their source checkpoints came from distinct trajectories after the 900 s restart. This experiment supplies no evidence of a complete successful tour or a validated film take.
 
 On the original Intel Xeon host, the same B checkpoint reproduced the lateral failure at 89.49757 N. The candidate kept it to 35.663 N and reduced the 100 Hz inner demand from 1.65172 to 0.61318. The maximum measured normal contact between `tipFi` and `culvert` changed from 597.94 to 170.25 N, while edge loading increased from 215.04 to 267.93 N. Both AMD and Intel comparisons initiated lift at 944.732 s and ended it at 944.980 s. The result on each CPU is a separate pair. Differences between CPU traces remain.
+
+### Distinguishing the guide and terrain packages
+
+The guide tests added an optional turn-landing law that the daily pilot has never used. To compare the new terrain estimator with the previous daily pilot while preserving every other controller module, run the current packer with explicit commits.
+
+```bash
+python mk3/autonomy/tools/campus_bundle.py campus22.zip --nav 6c105d6 \
+  --control e8dfe73 --climb 6c105d6 --world 29ed3ab --checkpoints \
+  --table "$MASS_TABLE" --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+```
+
+The archive SHA-256 was `84b43939d72a1f5e15fa670431ee2da8c3e3d0e2b069783688150184516dd320`. Its file index SHA-256 was `fa08d273fbaa01c23d83a8c556a24b2f3246e935771514e63bae3387da97ab71`. The WBC (`ccaf3d38cbd0`) and tyre law (`918d68e24264`) match the earlier daily recording package. Only `climb.py` changed in the fifteen model and controller files. The source of that individual module is recorded in `sources.txt`. A 0.2 s startup with both `--reverse-support` and `--roller-edge` yielded the same recording bytes on three runs, including two independent observations of 100 accepted load steps. The missing throw and incomplete mission were rejected. No full-mission claim follows.
+
+The lane scenario package `campus23.zip` uses navigation `2fa6ace`, controller `8935820` and world `29ed3ab`. The archive SHA-256 is `99f91ff5fbf1c6362e1ab667d23cb709c4bef61ee6544abcd8918fc73ea47b5c`. The external `campus_guide.sh` selects `--lane-pass` on this package. It changes how a lane walker approaches the side they have already chosen to pass the robot. Once the pedestrian has waited and started the pass, the desired direction points toward a gap 20 cm beyond the 75 cm axle exclusion. All 35 cm stride probes and the existing per-tick clearance tests remain active. The guide, robot and street walkers get no direct changes from this option.
+
+In a 140 s restart of the preceding guide scenario, the robot lost the guide at 161.7 s, eventually failing arrival four at 186.8 s. The next eleven scans contained no guide returns and the following one had only two points. The existing deadline remained 1.2 s. A paired development test from the 160 s checkpoint (SHA-256 `f682e8843463fbaa3f82ee06af4e14e3717c57460f237d79fa9f7df45fb0b010`) with the earlier lateral approach confirmed the original identifier at 162.8 s. At 182 s, the last accepted observation was at 181.8 s, with no incorrect, stale or ambiguous assignments. The new interval contained 11,000 load samples, no limit excursions and no pedestrian reversals. The conservative pedestrian gap was 157.1 mm. This partial scenario is a development check, with no proof of a fourth arrival.
