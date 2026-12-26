@@ -55,9 +55,12 @@ class Round(unittest.TestCase):
             proof = root/"proof"
             proof.mkdir()
             expected = {}
+            impact = proof/"impact.json"
+            impact.write_bytes(b"{}")
+            geom = dict(trace_sha256=cr.digest(impact))
             for name in ("manifest", "original", "replay", "metrics"):
                 path = (root if name == "metrics" else proof)/(name+".json")
-                path.write_bytes(json.dumps(dict(name=name), indent=2).encode()+b"\n")
+                path.write_bytes(json.dumps(dict(name=name, ball_geometry=geom), indent=2).encode()+b"\n")
                 expected[name+"_sha256"] = cr.digest(path)
             (root/"audit.json").write_text(json.dumps(dict(daily_proof=expected)))
             path = proof/"original.json"
@@ -67,6 +70,10 @@ class Round(unittest.TestCase):
                 cr.include_proof(root, proof)
             self.assertFalse((root/"manifest.json").exists())
             path.write_bytes(original)
+            impact.write_bytes(b"{}\n")
+            with self.assertRaisesRegex(ValueError, "impact trace"):
+                cr.include_proof(root, proof)
+            impact.write_bytes(b"{}")
             cr.include_proof(root, proof)
             for path in proof.iterdir():
                 self.assertEqual((root/path.name).read_bytes(), path.read_bytes())

@@ -14,6 +14,8 @@ import sys
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+import campus_balance
+
 
 def sha(path):
     with path.open("rb") as f:
@@ -58,18 +60,25 @@ def ball_contacts(score, touch, onsets, mission):
     # encounter within one metre of that flight distance is classified.
     fired = len(events) == 1 and events[0]["zone"] == launch[0]["zone"] == "square"
     ok = fired and not (hits or detail or pulses)
-    if fired and len(hits) == 1:
-        h = hits[0]
-        key = h["part"] + " / ball0_0"
+    only = bool(detail and not hits)
+    if fired and len(detail) == 1 and detail.keys() == pulses.keys() and len(hits) <= 1:
+        key, = detail
+        first, last, depth = detail[key]
         t = events[0]["t"]
-        ok = (h["kind"] == "loose" and key in detail and key in pulses and detail.keys() == pulses.keys()
-              and .6 <= h["t"]-t <= 1. and abs(h["t"] - detail[key][0]) <= .01
-              and all(t+.6 <= a <= b <= t+1. and depth > 0. for a, b, depth in detail.values())
-              and all(rows and all(t+.6 <= a <= b <= t+1. and peak >= 0. and impulse >= 0.
-                                   for a, b, peak, impulse in rows) for rows in pulses.values()))
+        ok = (t+.6 <= first <= last <= t+1. and depth > 0. and len(pulses[key]) == 1
+              and pulses[key][0][:2] == [first, last] and min(pulses[key][0][2:]) > 0.)
+        # If telemetry at 100 Hz did not see penetration, all accepted
+        # penetrating steps must fall strictly between its samples.
+        clock = ((round(first*1.e6)+9999)//10000)*.01
+        if hits:
+            h, = hits
+            ok = (ok and h["kind"] == "loose" and key == h["part"]+" / ball0_0"
+                  and abs(h["t"]-clock) < 1.e-7 and h["t"] <= last)
+        else:
+            ok = ok and clock > last+1.e-7
     unintended = [x for x in score["touches"] if not ok or x["thing"] != "ball0_0"]
     return dict(events=events, touches=hits, touch=detail, onsets=pulses,
-                mass_kg=.43, speed_m_s=5., verified=ok), unintended
+                mass_kg=.43, speed_m_s=5., refined_only=only, verified=ok), unintended
 
 
 def ball_geometry(rec, strike):
@@ -130,9 +139,36 @@ def ball_geometry(rec, strike):
     return result
 
 
+def attest(rec, score, mission, impact, replay=None):
+    """Attach full accepted-step evidence to the provisional launch classification."""
+    if impact is None:
+        raise ValueError("the independent replay impact.json is required for a daily proof")
+    ball, other = ball_contacts(score, rec["touch"], rec["onsets"], mission)
+    geom = ball_geometry(rec, ball)
+    trace = json.loads(impact.read_bytes())
+    if replay is not None and (trace["recording_sha256"] != replay["source_sha256"]
+                               or trace["metrics_sha256"] != replay["metrics_sha256"]):
+        raise ValueError("observer belongs to a different replay")
+    rows = campus_balance.ledger(trace, rec, score)
+    geom["trace_sha256"] = sha(impact)
+    extra = rows
+    if len(ball["events"]) != 1 or trace["event_s"] != ball["events"][0]["t"]:
+        ball["verified"] = False
+    if ball["verified"] and ball["touch"]:
+        if len(rows) == 1 and rows[0]["thing"] == "ball0_0":
+            geom["impact"] = campus_balance.balance(trace, geom["trace_sha256"], ball, rec)
+            extra = []
+        else:
+            ball["verified"] = False
+    if extra:
+        ball["verified"] = False
+    return ball, geom, other, extra
+
+
 def compare(original, replay):
     keys = ("case", "manifest_sha256", "reference_sha256", "columns", "verdict_sha256",
-            "official_touches", "ball_hits", "unintended_touches", "actor_overlaps", "ball_geometry", "issues")
+            "official_touches", "ball_hits", "unintended_touches", "unintended_refined",
+            "actor_overlaps", "ball_geometry", "issues")
     errors = [k for k in keys if original[k] != replay[k]]
     if original["metrics_sha256"] == replay["metrics_sha256"]:
         errors.append("identical benchmark timing file")
@@ -164,12 +200,11 @@ def verified(proof, source_hash, metrics_hash, master, metrics):
             or original["unintended_touches"] or original["actor_overlaps"]
             or original["columns"] != {k:canonical(v) for k,v in master.items()}):
         raise ValueError("unverified daily replay")
-    ball, other = ball_contacts(metrics["score"], master["touch"], master["onsets"], ref["mission"])
-    geom = ball_geometry(master, ball)
-    if (not ball["verified"] or other or original["ball_hits"] != ball
+    ball, geom, other, extra = attest(master, metrics["score"], ref["mission"], proof/"impact.json", replay)
+    if (not ball["verified"] or other or extra or original["unintended_refined"] or original["ball_hits"] != ball
             or original["official_touches"] != len(ball["touches"]) or original["ball_geometry"] != geom
             or not geom.get("launch", {}).get("verified")
-            or ("incoming_m_s" in geom) != bool(ball["touches"])):
+            or ("incoming_m_s" in geom) != bool(ball["touch"])):
         raise ValueError("unverified ball event")
     return dict(manifest_sha256=sha(reference), original_sha256=sha(first), replay_sha256=sha(second),
                 metrics_sha256=metrics_hash, ball_hits=ball)
@@ -214,7 +249,7 @@ def review(args):
     # Use the load criteria packaged with this trial and retain their result.
     sys.path.insert(0, str(args.root/"mk3/demo/film"))
     from filmspec import load_limits
-    issues = [s for s in metrics["concerns"] if s != "contact" or not score["touches"]]
+    issues = list(metrics["concerns"])
     if score["events"] != info["events"] or score["loads"] != info["loads"]:
         raise ValueError("event or load log differs")
     if (load_limits(rec) or score["recorded_load_error"] or rec["scrapes"]
@@ -225,11 +260,13 @@ def review(args):
             or [(s["do"], s["place"]) for s in score["steps"] if s["ok"]] != steps
             or len(score["steps"]) != len(steps)):
         issues.append("mission")
-    ball, other = ball_contacts(score, rec["touch"], rec["onsets"], ref["mission"])
-    geom = ball_geometry(rec, ball)
-    if (not ball["verified"] or other or score["score"]["touches"] != len(score["touches"])
+    links = dict(source_sha256=sha(src), metrics_sha256=sha(result))
+    ball, geom, other, extra = attest(rec, score, ref["mission"], args.impact, links if args.original else None)
+    if not (other or extra) and ball["verified"] and "impact" in geom:
+        issues = [s for s in issues if s != "contact"]
+    if (not ball["verified"] or other or extra or score["score"]["touches"] != len(score["touches"])
             or not geom.get("launch", {}).get("verified")
-            or ("incoming_m_s" in geom) != bool(ball["touches"])):
+            or ("incoming_m_s" in geom) != bool(ball["touch"])):
         issues.append("unverified throw or additional contacts")
     if score["ways_mm"] or any(v["distance_m"] < 0 for v in geom["nearest"].values()):
         issues.append("actor overlap")
@@ -237,8 +274,8 @@ def review(args):
     if air["samples"] != round(score["seconds"]*500)+1 or air["chord_bound_m"] <= 0.:
         issues.append("pedestrian margin or coverage")
     return dict(case=args.case, recording_file=identify(src), metrics_file=identify(result),
-                reference_sha256=sha(args.reference), source_sha256=sha(src),
-                metrics_sha256=sha(result), verdict_sha256=verdict(metrics), manifest_sha256=manifest,
+                reference_sha256=sha(args.reference), **links, verdict_sha256=verdict(metrics),
+                manifest_sha256=manifest, unintended_refined=extra,
                 columns={k:canonical(v) for k,v in rec.items()}, frames=n, force_samples=rec["forces"]["samples"],
                 official_touches=score["score"]["touches"], ball_hits=ball, ball_geometry=geom,
                 unintended_touches=other, actor_overlaps=score["ways_mm"], original_sha256=None,
@@ -253,6 +290,7 @@ def main():
     parser.add_argument("--case", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--original", type=Path)
+    parser.add_argument("--impact", type=Path, required=True, help="observer output from the independent replay")
     args = parser.parse_args()
     report = review(args)
     if args.original:
