@@ -318,7 +318,7 @@ def between(rgb, path):
     return out / weights if np.ndim(weights) else None
 
 
-def apply(rgb, path, gain=1.0):
+def apply(rgb, path, gain=1.0, *, attenuation=1.0):
     """Scene-linear picture with its mist (path: f####_mist.exr beside the pictures f####.exr); as it is when neither this frame nor its neighbours
     have a mist picture."""
     if gain <= 0:
@@ -327,4 +327,6 @@ def apply(rgb, path, gain=1.0):
     if v is None:
         return rgb
     v = smooth(v, rgb)
-    return rgb * np.exp(-gain * ROOMS["square"][6] * np.minimum(v[..., 3:], 60.0)) + gain * v[..., :3]
+    # Extinction follows the density of the visible medium. Volume Direct
+    # already includes the angular fade, so leave that term unchanged.
+    return rgb * np.exp(-gain * attenuation * ROOMS["square"][6] * np.minimum(v[..., 3:], 60.0)) + gain * v[..., :3]

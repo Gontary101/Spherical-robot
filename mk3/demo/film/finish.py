@@ -91,13 +91,25 @@ def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look=L.LOOK, film=True, sce
 def linear(F, s, k, qn):
     """Scene-linear frame of a shot."""
     p = os.path.join(FS.OUT, "raw", qn, s["id"], f"f{k:04d}"); rgb = exr(p + ".exr"); g = FS.mist(s)
-    if not g or not json.load(open(p + ".json")).get("rooms"): return rgb      # no mist wanted, or none to be seen from this camera
-    if not os.path.exists(p + "_mist.exr"):                      # every other frame has its own; the rest take it from both neighbours
-        near = lambda i, e: os.path.join(os.path.dirname(p), f"f{i:04d}{e}"); there = lambda i: os.path.exists(near(i, ".exr")) and os.path.exists(near(i, ".json")) and (os.path.exists(near(i, "_mist.exr")) or not json.load(open(near(i, ".json"))).get("rooms"))
+    if not g: return rgb
+    def layers(prefix):
+        with open(prefix + ".json") as stream:
+            return json.load(stream).get("rooms")
+
+    rooms = layers(p)
+    if not rooms: return rgb
+    if not os.path.exists(p + "_mist.exr"):
+        def there(i):
+            q = os.path.join(os.path.dirname(p), f"f{i:04d}")
+            return (os.path.exists(q + ".exr") and os.path.exists(q + ".json")
+                    and (os.path.exists(q + "_mist.exr") or not layers(q)))
         miss = [i for i in (k - 1, k + 1) if not there(i)]       # (a neighbour whose camera sees no mist yet has no picture: it fades in from nothing)
         if miss: raise FileNotFoundError(f"{s['id']} {k}: its mist comes from frames {k - 1} and {k + 1}, but {miss} are not here")
     import air                                                   # the light in the mist (world/air.py); another strength needs no new render
-    return np.asarray(air.apply(rgb, p + "_mist.exr", g), np.float32)
+    # Only the square's density depends on where the camera points. An
+    # interior remains occupied even as the sun moves out of the picture.
+    fade = air.weight(FS.camera(F, s, k)["R"]) if rooms == ["square"] else 1.0
+    return np.asarray(air.apply(rgb, p + "_mist.exr", g, attenuation=fade), np.float32)
 
 
 # ------------------------------------------------------------------------------------------------- titles and telemetry
