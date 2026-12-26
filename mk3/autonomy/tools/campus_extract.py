@@ -21,8 +21,11 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def parent(master, metrics):
+def parent(master, metrics, *, replay=None):
     info, score = master["info"], metrics["score"]
+    if replay:
+        from campus_replay import verified
+        info["daily_proof"] = verified(*replay, master, metrics)
     if (master["hz"] != 60 or "cut" in info or score["physics"] != "full"
             or score["mission"] != info["mission"] or abs(master["t"][-1] - score["seconds"]) > .02
             or not 0 <= master["t"][0] <= .00201):
@@ -41,7 +44,14 @@ def parent(master, metrics):
         if metrics["start"] != 0. or abs(metrics["end"] - score["seconds"]) > 1e-6:
             raise ValueError("resumed window or wrong clock")
         concerns.append("legacy recording without package manifest")
-    if not score["passed"] or score["falls"] or score["touches"] or score["ways_mm"]:
+    if replay:
+        # The verifier ties this one planned launch to its full recording,
+        # scenario, score, refined contacts and a distinct exact replay.
+        if (len(score["touches"]) != 1 or score["touches"][0]["thing"] != "ball0_0"
+                or score["mission"] != "daily_round" or "info" not in metrics):
+            raise ValueError("not a single scripted ball contact")
+        concerns = [s for s in concerns if s != "contact"]
+    if not score["passed"] or score["falls"] or (score["touches"] and not replay) or score["ways_mm"]:
         concerns.append("mission, loads, contacts or actor overlaps")
     info["loads"] = score["loads"]
     if "who" not in info and info["mission"] == "follow_me":
@@ -58,17 +68,20 @@ def parent(master, metrics):
     return concerns
 
 
-def extract(source, metrics_path, output, windows, *, slim_except=None):
+def extract(source, metrics_path, output, windows, *, slim_except=None, proof=None):
     output.mkdir(parents=True, exist_ok=False)
     metrics = json.loads(metrics_path.read_bytes())
     with (gzip.open if source.suffix == ".gz" else open)(source, "rb") as f:
         master = json.load(f)
-    concerns = parent(master, metrics)
     source_hash = digest(source)
+    replay = (proof, source_hash, digest(metrics_path)) if proof else None
+    concerns = parent(master, metrics, replay=replay)
     master["info"]["source_sha256"] = source_hash
     master["info"]["metrics_sha256"] = digest(metrics_path)
     master["info"]["parent_concerns"] = concerns
     report = dict(source_sha256=source_hash, concerns=concerns, clips={})
+    if replay:
+        report["daily_proof"] = master["info"]["daily_proof"]
     if callable(windows):
         windows = windows(master, metrics, report)
     for name, start, end in windows:
