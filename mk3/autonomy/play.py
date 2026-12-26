@@ -181,6 +181,10 @@ class Actors:
         return False
 
     def _walk(self, a, o, dt, robot):
+        if hasattr(self, "aisle_gate") and a["name"] == "person1":
+            from lane_clearance import bookshop_queue
+            if bookshop_queue(self, o, a, robot, dt):
+                return
         steering = None
         if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
             steering = self.lane_event
@@ -859,6 +863,18 @@ class Play:
             raise ValueError("use street clearance with a fresh lane clearance survey")
         actors.street_event = dict(event="street clearance", t=0., steers=0, holds=0)
         self.stage.log.append(actors.street_event)
+
+    def enable_aisle_priority(self):
+        """Staged bookshop walk. Only the original approach and turning point."""
+        actors = self.stage.actors
+        if (self.i != -1 or not getattr(self, "cooperative_guide", False)
+                or not hasattr(actors, "street_event") or hasattr(actors, "aisle_gate")):
+            raise ValueError("use aisle priority with fresh cooperative guide and street clearance")
+        path = next(a["path"] for a in actors.specs if a["name"] == "person1")
+        if not np.array_equal(path[-2:], [[6.9, 1.], [6.9, 8.1]]):
+            raise ValueError("bookshop path changed")
+        actors.aisle_gate = dict(event="bookshop priority", t=0., reservations=0, holds=0)
+        self.stage.log.append(actors.aisle_gate)
 
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""
