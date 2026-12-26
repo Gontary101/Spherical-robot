@@ -61,7 +61,7 @@ class TestArch(unittest.TestCase):
         # Open at every M3 head. Solid webs over all three spokes and
         # under both M4 lands. No hidden cavity crosses a screw axis.
         for r, angles, thickness in ((B.R_RIM_NUT, B.RIM_AT_ARCH, 1.),
-                                     (B.R_ARCH, (48.52, 90., 131.48), 15.),
+                                     (B.R_ARCH, (48.52, 90., 131.48), B.H_CROWN),
                                      (235., (150., 165.), 15.)):
             for a in angles:
                 x, z = B.pxz(r, a)
@@ -69,6 +69,22 @@ class TestArch(unittest.TestCase):
                 np.testing.assert_allclose(spans, [(0., thickness)], atol=1e-6)
         self.assertGreaterEqual(B.R_RIM_NUT - (B.R_ARCH - B.W_ARCH/2 + B.T_ARCH)
                                 - B.kernel.BHCS[3][0]/2 - .4, .24)
+
+    def test_rib_pitch_and_tool_access(self):
+        pockets = list(B.arch_pockets())
+        self.assertGreater(len(pockets), 25)
+        mm = math.pi * (B.R_ARCH - B.W_ARCH/2) / 180.
+        for start, stop in pockets:
+            self.assertGreater((stop - start)*mm, 2 * B.ARCH_MILL)
+        # Account for the 3% change of width between the neutral line and
+        # the inner wall. The two sides of the tool cut must never meet.
+        for (_, end), (start, _) in zip(pockets, pockets[1:]):
+            self.assertGreaterEqual((start - end)*mm, .97 * B.ARCH_RIB)
+        for t in B.RIM_AT_ARCH:
+            if B.ARCH_RISE[0] < t < B.ARCH_RISE[1]:
+                [(a,b)] = [(a,b) for a,b in pockets if a<t<b]
+                self.assertGreater(min(t-a,b-t)*mm, 3.)
+        self.assertGreater(B.H_CROWN, B.H_ARCH)
 
     def test_machined_crown(self):
         shape = B.with_pack_lands(B.with_arch(B.side_plate()))
