@@ -73,8 +73,8 @@ class TravelBench(unittest.TestCase):
             report.checked(data.replace('["edge"]', "[]"), jobs)
         self.assertEqual(len(report.checked(refusal, jobs, partial=True)), 1)
 
-    def test_optional_reserve(self):
-        dest = travel.build(self.root / "guard", revision=31)
+    def _run_checks(self, revision, extra=()):
+        dest = travel.build(self.root / "candidate", revision=revision)
         env = dict(
             os.environ,
             NUMBA_DISABLE_JIT="1",
@@ -83,31 +83,26 @@ class TravelBench(unittest.TestCase):
             OPENBLAS_NUM_THREADS="1",
         )
         env.pop("GYRA_MK3_MASSES", None)
-        for script in ("_travel.py", "_transfer.py", "_reserve.py"):
+        for script in ("_travel.py", "_transfer.py", *extra):
             subprocess.run(
                 [sys.executable, "-I", "-B", str(HERE / script)],
                 cwd=dest,
                 env=env,
                 check=True,
             )
+        return dest
+
+    def test_optional_reserve(self):
+        self._run_checks(31, ("_reserve.py",))
+
+    def test_optional_braking(self):
+        self._run_checks(32, ("_reserve.py", "_braking.py"))
+
+    def test_optional_window(self):
+        self._run_checks(33, ("_reserve.py", "_braking.py", "_windowed.py"))
 
     def test_meter_and_controller(self):
-        dest = travel.build(self.root / "candidate")
-        env = dict(
-            os.environ,
-            NUMBA_DISABLE_JIT="1",
-            TREAD="best",
-            N="7",
-            OPENBLAS_NUM_THREADS="1",
-        )
-        env.pop("GYRA_MK3_MASSES", None)
-        for script in ("_travel.py", "_transfer.py"):
-            subprocess.run(
-                [sys.executable, "-I", "-B", str(HERE / script)],
-                cwd=dest,
-                env=env,
-                check=True,
-            )
+        dest = self._run_checks(travel.DEFAULT)
         for name in ("cl.py", "worker.py", "meter.py", "jobs.json", "roll.py"):
             path = dest / name
             original = path.read_bytes()

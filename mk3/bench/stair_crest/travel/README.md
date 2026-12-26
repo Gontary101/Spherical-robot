@@ -6,6 +6,21 @@ the state machine still expects it. A positive motor torque that would have
 maintained the roller force then accelerates the free arm. Reducing the
 force throughout this phase can starve the next crest of pitch momentum.
 
+## Optional revision 33
+
+The [normal approach guard](DESCENT.md) restricts the additional
+front velocity limit to the commanded landing phase at nominal delay.
+The longer horizon after a measured late response is unchanged.
+Both builders accept `--revision 33`. The default remains 30.
+
+## Optional revision 32
+
+A fixed delay of 10 ms exceeded the compression limit on one selected
+trial of revision 31. The optional [braking projection](BRAKING.md)
+uses the existing evidence of a late response to predict loss of rear
+leverage over a longer horizon. Both `build_travel.py` and
+`build_scan.py` accept `--revision 32`. The default remains 30.
+
 ## Optional revision 31
 
 The [stress panel](SENSITIVITY.md) identified loaded retreats after
@@ -13,7 +28,7 @@ small changes to starting position and motor latency. The
 [reserve controller](RESERVE.md) is available as an explicit option
 with `build_travel.py /tmp/travel31 --revision 31`. Use the same
 option with `--verify`. The default remains the original revision 30.
-Neither revision authorises an ascent on hardware.
+All revisions remain simulation-only development controllers.
 
 ## Evidence and laws
 

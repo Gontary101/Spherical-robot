@@ -1,0 +1,14 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -683,6 +683,11 @@
+     # Include crest and survey errors in the touchdown band.
+     gap=R-SINK+PX*math.sin(phi)+L*math.sin(a)-TR-2.*.1286
+     if not -.03<gap<.035:return
++    # In normal operation let the existing servo govern the free
++    # swing. Only guard a lowering command inside the 18 mm landing
++    # band used by soft(). A detected extra delay still needs the
++    # wider approach band, including a tip that falls in retraction.
++    if mem[39]!=1. and (mem[2]!=1. or gap>.018):return
+     v=s[5]+down+J*(om-s[14])
+     g=-G*ARM_G*math.cos(a)
+     tau[2]=min(tau[2],max(-40.,g+12.*(v+.2)/J))
