@@ -35,6 +35,20 @@ class Round(unittest.TestCase):
         _, missing = cr.intervals(xy, 60, score, shots)
         self.assertEqual(set(missing), {"zebra", "kerb_low"})
 
+    def test_blocked_guide(self):
+        rec = dict(info=dict(actors=["guide"]), hz=60, v=[0.]*60,
+                   people=[[[0., 0., 0.]]]*60, bodies=dict(base=[0.]*420),
+                   law="", masses={}, control={}, geoms=[])
+        step = dict(place="bookshop", t=1., ok=False)
+        score = dict(mission="follow_me", steps=[step, dict(step, place="lane")])
+        report = dict(concerns=[])
+        self.assertEqual(cr.guide_windows(rec, dict(score=score), report), [])
+        self.assertEqual(report["concerns"], ["leg 2 failed before motion"])
+        self.assertIsNone(report["legs"][1]["mean_ground_m_s"])
+        score["steps"][1]["ok"] = True
+        with self.assertRaises(ValueError):
+            cr.guide_windows(rec, dict(score=score), report)
+
     def test_different_sources(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

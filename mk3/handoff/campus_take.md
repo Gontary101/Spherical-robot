@@ -218,3 +218,29 @@ python "$TOOLS/campus_round.py" tour/daily_round.json tour/metrics.json checked 
 The check requires distinct file paths and inodes, different benchmark files and matching SHA-256 values for every canonical recording column. The canonical mission result omits only elapsed processing time and profiling data (`score.wall` and `score.ms`). Retain the unchanged raw hashes and both run logs. The recorded torque columns contain four applied torques at 60 Hz with 0.1 N m quantization. The recorder also retains the force summaries and contact onsets over accepted physics steps. Unrecorded internal 500 Hz commands cannot be compared. File evidence alone cannot prove how a process was started.
 
 A scripted strike remains in the raw mission count, score and contact data. The separate film review requires the original and the replay to agree on a single `ball_hits` launch. A shot may miss. At most one corresponding `ball0_0` strike in the prescribed flight window is admissible. A miss requires the absence of both ball touches and ball onsets. Both cases require a measured launch. The first two 60 Hz sphere-centre samples strictly after the event give an estimate of initial velocity corrected for gravity. The lateral start range must be within 0.10 m of 4 m, inward speed within 0.15 m/s of 5 m/s and vertical speed within 0.15 m/s of 3.549 m/s. The reported translational energy includes forward lead. Each onset retains start and end times, peak normal force and normal impulse over its first 40 ms. On impact a separate incoming velocity and energy estimate uses the last two ball-centre samples before the first refined contact. The independent walker screen uses the recorded sphere centre and the eight vertical pedestrian cylinders at camera times. It excludes other props and inter-frame motion. No other contact, actor overlap, failed mission, load issue or scrape is excused by the launch. Without a verified replay the original strict parent verdict remains in force.
+
+### Bookshop crossing and complete guide trial
+
+The development build `deb1c4f` reached the café in 21.1 s. After the last fresh observation at 76.8 s the mission timed out at 101.9 s. The next automatic request at 102 s selected another pedestrian. There were 1,280 incorrect confirmations across the run, one of four arrivals and no recorded actor or robot intersections. Continuous following now ends on a failed leg. It must not issue a new acquisition on the next leg. A route planner can fail multiple legs at the same clock reading. The external report retains each such failed leg without assigning a mean speed or manufacturing a clip.
+
+Two runs of the earlier build `3eb821f` stalled where the guide and person1 approached the same passage at the bookshop. On the Intel host the robot waited around (7.6, 4.5) m until failure at 213.3 s. There were no overlaps in 195,236 collision checks. On AMD the guide tracking history had 390 incorrect and five ambiguous fresh assignments, and person1 reversed velocity 207 times. The recorded loads failed.
+
+The proposed pedestrian priority rule lets person1 wait in the western bay at the narrow approach. Its speed remains bounded by the same pedestrian specification. In short MuJoCo diagnostics from saved states on these two runs, the guide advanced past the aisle in both. The Intel restart at 120 s struck a seam at 130.604 s with 94.54 N of front lateral load. Repeating the restart with the same 0.25 m/s candidate restriction used in the daily round gave 44.53 N through 135 s, 7,500 force samples and no exceedance. The AMD restart from 100 s with pedestrian priority alone gave 50.87 N through 122 s and 11,000 samples. The two short windows had respectively 16,937 and 15,040 narrow-phase checks without overlap. The original force histories are not part of the restarts. These tests are separate from a complete trial.
+
+The script `campus_guide.sh` targets only the development archive built with `--nav 3546d77 --world 29ed3ab --checkpoints` and the table above. Run the external script from an empty extraction. It verifies the archive and file index, launches a fresh seed 0 guide trial and runs four additional audits. A nonzero result requires review. Keep `evidence.zip`, the full recording, logs and panel folder even when a check fails. The archive digest is `74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7`.
+
+```sh
+PYTHON=/path/to/python bash "$TOOLS/campus_guide.sh" "$ZIP" >progress.log 2>&1
+```
+
+### Diagnostic of a recorded throw
+
+Use the original recording host and the matching package on the Python path. Extract at least half a second before the launch through five seconds afterwards. For example, for an event logged at 468.8 s use the following commands. Preserve a nonzero extraction verdict.
+
+```sh
+python "$TOOLS/campus_extract.py" tour/daily_round.json tour/metrics.json flight --cut throw 468.3 474.3
+cp tour/metrics.json flight/
+python "$TOOLS/campus_flight.py" flight --out flight-report.json
+```
+
+The report includes the measured 60 Hz sphere centre, all nearby solid geometry including walking surfaces, interval velocities, translational energy and the original robot contact onsets. Each change of at least 0.2 m/s after correcting for gravity calls attention to a possible rebound. The report excludes the discontinuity that places the ball in the air. It cannot verify an impact between frames, remove a failure or establish a valid shot on its own.
