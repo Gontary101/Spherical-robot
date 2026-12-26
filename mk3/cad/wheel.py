@@ -43,7 +43,8 @@ SPIG = 1.5                             # depth of the shaft flange's pilot in th
 T_AL, T_DISC = 3.0, 3.0                # laser-cut parts: star and edge ring, flat disc
 Y_HUB = Y_SN + 0.8 + SPIG              # 207.8 hub outer face: drive flange, then the star
 R_BORE = 22.5                          # snout bore: the heads on PCD 36 (r 22.25) pass
-SH_D, SH_BORE = 23.0, 14.0
+SH_D, SH_BORE = 24.0, 17.0            # through bore, tangent shoulder fillets, same coupling faces
+R_INPUT, R_OUTPUT = 1.25, 1.0
 SH_FL, SH_FO = 5.6, 3.5                # shaft flanges, inner and outer
 Y_STAR = Y_HUB + SH_FO                 # inner face of the star: outside the shaft flange, so that the hemisphere comes off without the shaft
 R_PCD_HUB, R_HUB_END = 40.5, 45.5      # 6 x M5 hub screws
@@ -56,7 +57,7 @@ R_FLA, T_HF = 57.9, 6.5                           # hub flange for the flat disc
 SPEC = {
     "snout": dict(material="7075-T6 bar", process="CNC turn, 5 holes", finish="hard anodise 25 um (sealing face r 40-48 left as turned)", price=85.0,
                   fit="bearing seats 50 g6 (stationary inner rings slide on), square to the flange face within 0.03 mm; best turned in one set-up", note="circlip groove 47 x 2.15"),
-    "shaft": dict(material="7075-T6 bar 95 mm", process="CNC turn, mill 3 kidney slots, drill; outer 2 mm of the star's seat rounded with R 30 (0.06 mm), as the star bends there", finish="clear anodise", price=110.0, fit="pilot 72 g6 in the hub bore, dowel holes 6 H7; pilot square to the face at the actuator within 0.03 mm and coaxial with the dowels' circle within 0.05 mm"),
+    "shaft": dict(material="7075-T6 bar 95 mm", process="CNC turn, through bore 17, blend roots R1.25 at actuator and R1 at hub, mill 3 kidney slots, drill; outer 2 mm of the star's seat rounded with R 30 (0.06 mm), as the star bends there", finish="clear anodise", price=110.0, fit="pilot 72 g6 in the hub bore, dowel holes 6 H7; pilot square to the face at the actuator within 0.03 mm and coaxial with the dowels' circle within 0.05 mm"),
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7, coaxial within 0.03 mm (two set-ups); faces for disc and star square to them within 0.05 mm"),
@@ -104,9 +105,16 @@ def snout():
 def shaft():
     yi, yo = Y_OUT + SH_FL, Y_STAR + T_AL - 0.5
     ya, r = Y_HUB - SPIG, SH_D / 2
-    prof = [(0, Y_OUT), (22.0, Y_OUT), (22.0, yi), (r + 2.0, yi), (r + 0.6, yi + 0.6), (r, yi + 2.0), (r, ya - 2.3), (r + 0.5, ya - 0.8), (r + 1.8, ya), (35.98, ya),
-            (35.98, Y_HUB), (R_HUB_END, Y_HUB), (R_HUB_END, Y_STAR), (35.98, Y_STAR), (35.98, yo - 0.5), (35.48, yo), (0, yo)]
-    s = rev(prof).cut(cyl(SH_BORE / 2, (0, Y_OUT - 1, 0), (0, Y_HUB - 14.0, 0)))
+    # Put material at greater radius. The root blends stop before the head circle
+    # (13.75) and the inner edge of the kidney slots (13.30), respectively.
+    g = (cq.Workplane("XY").moveTo(SH_BORE / 2, Y_OUT)
+         .lineTo(22.0, Y_OUT).lineTo(22.0, yi).lineTo(r + R_INPUT, yi)
+         .radiusArc((r, yi + R_INPUT), R_INPUT).lineTo(r, ya - R_OUTPUT)
+         .radiusArc((r + R_OUTPUT, ya), R_OUTPUT).lineTo(35.98, ya)
+         .lineTo(35.98, Y_HUB).lineTo(R_HUB_END, Y_HUB).lineTo(R_HUB_END, Y_STAR)
+         .lineTo(35.98, Y_STAR).lineTo(35.98, yo - .5).lineTo(35.48, yo)
+         .lineTo(SH_BORE / 2, yo).close())
+    s = g.revolve(360, (0, 0), (0, 1)).val()
     for d in RS04_PINS:
         s = s.cut(cyl(3.01, P3(17.93, d, Y_OUT - 1), P3(17.93, d, Y_OUT + SH_FL + 0.5)))
     for c in (-165.0, -45.0, 75.0):                                # the 9 screws stand in 3 groups of 3, the dowels between them

@@ -308,6 +308,12 @@ def washer_solid(d, seat, n):
     return tube(di / 2, do / 2, seat, Vector(*seat) + unit(n) * t)
 
 
+def washer_mass(d):
+    """Steel ISO 7089 annulus in kg, with the same nominal bore and OD as the solid."""
+    di, do, t = WASHER[d]
+    return (math.pi / 4) * (do ** 2 - di ** 2) * t * RHO["steel"]
+
+
 def screw_mass(kind, d, L):
     """Approximate steel mass (kg): head volume + shank."""
     hk = {"SHCS": SHCS, "BHCS": BHCS, "FHCS": FHCS}[kind][d]
@@ -465,7 +471,7 @@ def apply_joints(parts: dict, joints: list[Joint]) -> list[Part]:
             Ls = [L for L in LEN[j.head] if L >= need]
             L = j.L or Ls[0]
             wseat = seat + n * t_exit_stack
-            new.append(Part(f"{j.name}_nwasher", washer_solid(d, wseat, n), clamped[-1].body, "steel", mass=WASHER[d][1] ** 2 * 0.6e-6 * WASHER[d][2],
+            new.append(Part(f"{j.name}_nwasher", washer_solid(d, wseat, n), clamped[-1].body, "steel", mass=washer_mass(d),
                             kind="fastener", spec=dict(type="washer", std="ISO 7089", d=d, joint=j.name)))
             new.append(Part(f"{j.name}_nut", nut_solid(d, wseat + n * nwt, n), clamped[-1].body, "steel",
                             mass=NYLOC[d][0] ** 2 * NYLOC[d][1] * 5.0e-6, kind="fastener",
@@ -473,7 +479,7 @@ def apply_joints(parts: dict, joints: list[Joint]) -> list[Part]:
             j.info = dict(L=L, grip=round(grip, 2), protrusion=round(L - need + 2 * PITCH[d], 2))
         if j.washer:
             new.append(Part(f"{j.name}_washer", washer_solid(d, head_seat, n), mem[0].body, "steel",
-                            mass=WASHER[d][1] ** 2 * 0.6e-6 * WASHER[d][2], kind="fastener",
+                            mass=washer_mass(d), kind="fastener",
                             spec=dict(type="washer", std="ISO 7089", d=d, joint=j.name)))
         s = screw_solid(j.head, d, j.info["L"] + washer_t, head_seat, n)
         new.append(Part(j.name, s, mem[0].body, "steel", mass=screw_mass(j.head, d, j.info["L"]), kind="fastener",
