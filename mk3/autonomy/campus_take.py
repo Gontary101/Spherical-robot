@@ -167,6 +167,8 @@ def execute(args):
         trial.enable_lane_clearance()
     if args.street_clearance:
         trial.enable_street_clearance()
+    if args.aisle_priority:
+        trial.enable_aisle_priority()
     sim = trial.sim
     if any(not 1 <= i <= len(trial.steps) for i in args.scan_step):
         raise ValueError("scan step outside this mission")
@@ -228,6 +230,7 @@ def main():
     parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
     parser.add_argument("--yield-ball", action="store_true", help="pedestrians avoid the football on the ground")
     parser.add_argument("--lane-clearance", action="store_true", help="market walkers check the furniture map")
+    parser.add_argument("--aisle-priority", action="store_true", help="yield at the bookshop footpath turn")
     parser.add_argument("--street-clearance", action="store_true", help="check the next step beside street furniture")
     parser.add_argument("--keep", action="store_true", help="diagnostic checkpoints, not film continuations")
     parser.add_argument("--record", action="store_true", help="save full 60 Hz recording for further checks")
@@ -235,6 +238,8 @@ def main():
     parser.add_argument("--scan-step", type=int, action="append", default=[],
                         help="include scan overlays during this one-based mission step only, repeatable")
     args = parser.parse_args()
+    if args.aisle_priority and (args.mission != "follow_me" or not args.street_clearance):
+        parser.error("--aisle-priority requires follow_me and --street-clearance")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
     if (args.guide_pass or args.guide_wait) and args.mission != "follow_me":

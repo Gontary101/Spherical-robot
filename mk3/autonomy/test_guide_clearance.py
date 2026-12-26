@@ -65,6 +65,44 @@ class GuideCase(unittest.TestCase):
                 actors.step(.02, robot)
             self.assertGreater(state["p"][0], 2.)
 
+    def test_bookshop_bays(self):
+        from lane_clearance import bookshop_queue
+        robot = np.array([4., 1.])
+        for y, other, bay_y in ((7.1, 6.46, 8.1), (3.85, 7.8, 3.85)):
+            route = person("person1", [(6.9, y), (6.9, 1.)], 1.05)
+            actors = Actors([route, person("visitor", [(7., other)]*2)])
+            actors.lane_plan = SimpleNamespace(segment=lambda a, b: True)
+            actors.aisle_gate = dict(reservations=0, holds=0)
+            state = actors.find("person1")
+
+            def advance():
+                before = state["p"].copy()
+                queued = bookshop_queue(actors, state, route, robot, .02)
+                self.assertLessEqual(math.dist(before, state["p"]), .021001)
+                return queued
+
+            for _ in range(220):
+                self.assertTrue(advance())
+            self.assertLess(math.dist(state["p"], (5.5, bay_y)), .002)
+            actors.leave("visitor")
+            for _ in range(120):
+                if not advance():
+                    break
+            self.assertNotIn("queue", state)
+            self.assertEqual(state["i"], 1)
+            self.assertEqual(actors.aisle_gate["reservations"], 1)
+            self.assertLess(math.dist(state["p"], (6.9, bay_y)), .002)
+
+    def test_no_blocked_bay(self):
+        from lane_clearance import bookshop_queue
+        route = person("person1", [(6.9, 5.), (6.9, 8.1)])
+        actors = Actors([route, person("visitor", [(7., 6.)]*2)])
+        actors.lane_plan = SimpleNamespace(segment=lambda a, b: False)
+        actors.aisle_gate = dict(reservations=0, holds=0)
+        state = actors.find("person1")
+        self.assertFalse(bookshop_queue(actors, state, route, np.array([4., 1.]), .02))
+        self.assertNotIn("queue", state)
+
     def test_market_stall_bypass(self):
         w = fixture()
         w.G = [dict(name="stall", type="box", pos=[5., 3., .7], size=[1., .50, .4]),

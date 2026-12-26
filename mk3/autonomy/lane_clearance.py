@@ -73,3 +73,63 @@ def steer(actors, state, step, toward, robot, *, street=False):
                 return u * min(1., speed)
     log["holds"] += 1
     return np.zeros(2)
+
+
+def bookshop_queue(actors, state, spec, robot, dt):
+    """Let one walker at a time use the narrow end of the bookshop walk.
+
+    The staged footpath ends at (6.9, 8.1) m. Between the two cabinets,
+    y=6.5 to 7.9 m, two pedestrians cannot pass with 70 cm of clearance
+    between centres. The pedestrian who would turn back in that throat
+    can step out to the west and return to the same point on the path.
+    No change to a destination, pedestrian speed or sensor measurements.
+    """
+    p = state["p"]
+    log = actors.aisle_gate
+    if "queue" not in state and not (6.3 < p[0] < 7.45 and 3.8 < p[1] < 8.5):
+        return False
+    people = [o["p"] for a, o in zip(actors.specs, actors.dyn)
+              if o is not state and o["here"] and a["kind"] == "person"]
+    busy = [q for q in people if 6.05 < q[0] < 7.95 and 5.15 < q[1] < 8.6]
+    if "queue" not in state:
+        if not busy:
+            return False
+        q = min(busy, key=lambda x: math.dist(x, p))
+        # Retreat on the side where this pedestrian is already standing.
+        y = 8.1 if p[1] > q[1] and p[1] >= 5.9 else min(p[1], 6.1)
+        entrance = np.array([6.9, y])
+        bay = np.array([5.5, y])
+        if (not actors.lane_plan.segment(p, entrance)
+                or not actors.lane_plan.segment(entrance, bay)):
+            return False
+        state["queue"] = [entrance, bay, entrance.copy()]
+        state["wait"] = max(.30, state["wait"])
+        log["reservations"] += 1
+
+    state["v"][:] = 0.
+    if state["wait"] > 0.:
+        state["wait"] -= dt
+        return True
+    targets = state["queue"]
+    if not targets:
+        del state["queue"]
+        return False
+    if len(targets) == 1 and (busy or 5.1 < robot[1] < 8.75 and 5.8 < robot[0] < 8.1):
+        log["holds"] += 1
+        return True
+    d = targets[0] - p
+    distance = float(np.linalg.norm(d))
+    if distance < .002:
+        targets.pop(0)
+        state["wait"] = .28
+        return True
+    v = d * min(1./dt, spec["v"]/distance)
+    trial = p + dt*v
+    if (not actors.lane_plan.segment(p, trial)
+            or any(math.dist(q, trial) < min(.70, math.dist(q, p)) for q in people)
+            or actors._off(trial, robot) < min(0., actors._off(p, robot))):
+        log["holds"] += 1
+        return True
+    state["v"] = v
+    p[:] = trial
+    return True
