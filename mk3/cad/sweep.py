@@ -32,7 +32,7 @@ from base import *
 from checks import allowed
 from sequence import bvh
 from stamp import commit
-from tri import surface
+from tri import surface, tri
 
 NEED, TOL = 1.0, 0.03                                   # TOL: what the triangulation aims at; the error it really has is measured and subtracted
 CLEAR = 3.0                                              # pairs further apart than this are not listed
@@ -169,6 +169,21 @@ FIT = {("shaft", "snout"): 0.3, ("shaft", "drive"): 0.4, ("hub", "snout"): 0.4, 
 FREE = ("skate_", "omni_", "tip_end_screw")                         # turns on the tip axle
 
 
+def swept_surface(shape):
+    """Keep the original measured error, refining if the target is missed.
+
+    A long toroidal edge may exceed the requested chordal tolerance by an
+    order of magnitude. The error of that *whole* part is subtracted at
+    every point on it. Use the same verified upper bound as the assembly
+    proof on such shapes. Never reduce the allowance on an existing mesh.
+    """
+    vertices, faces, err = surface(shape, TOL)
+    if err <= TOL:
+        return vertices, faces, err
+    vertices, faces = tri(shape, TOL)
+    return vertices, faces, TOL
+
+
 def bodies(mods):
     """-> arms {side: [Body]}, stationary parts, wheel parts as envelopes (those that reach |y| < 75, where the arms end), {side: [(name, V, F)] of the whole wheels},
     mast, links."""
@@ -181,7 +196,7 @@ def bodies(mods):
     for p in parts:
         if p.name.startswith("bearing") and p.body in ("wheelL", "wheelR"):                    # its inner ring stands still
             rotor[p.name] = cyl(28.25, (0, -300, 0), (0, 300, 0))
-    M = {p.name: surface(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape, TOL) for p in parts}
+    M = {p.name: swept_surface(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape) for p in parts}
     arm, base, near_w, wheel, mast = {1: [], -1: []}, [], [], {1: [], -1: []}, []
     for sd, t in A.TAG.items():
         c = A.pt(A.at(sd), (S.ARM_L, 0, 0)).toTuple()
