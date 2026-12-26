@@ -21,12 +21,15 @@ import body as B
 import iface as I
 import calc_drop as D
 import calc_landing as L
+import belt_support as belt
 from base import *
 
 G = 9.81
 MAT = {"al": (69e3, .33, 276.0), "al5052": (70e3, .33, 193.0), "al7075": (71.7e3, .33, 503.0), "steel": (205e3, .29, 235.0),          # E, nu, yield, MPa
        "pa12": (1650.0, .39, 45.0), "pa12fr": (1600.0, .39, 42.0), "pcabs": (1200.0, .37, 30.0), "pc": (2300.0, .37, 62.0), "g10": (18e3, .15, 250.0), "peek": (3700.0, .4, 98.0)}
 CELL_E = 12.4e3                                                     # steel can 21.2 x 0.25 as a full cylinder that bends and shears like it between the holders; what is wound in it does not count
+MAT["tray7075"] = (71.7e3, .33, D.C.SY["plate7075"])
+MAT["resin"] = (250., .34, 25.)    # conditional joint properties, see BATTERY.md
 MAT["cell"] = (CELL_E, .3, 1e9)
 DATA, BAD, ROWS = L.load(), [], []
 
@@ -78,7 +81,7 @@ NOW = [L.JUDGED]
 
 class Solid:
     """Pieces {name: (shape, material)} grown together where they touch. held(x, y, z): fixed nodes, or three masks for fixed along x, y, z; loads are added with add(), solved at once."""
-    def __init__(self, pieces, held, h, fine=()):
+    def __init__(self, pieces, held, h, fine=(), block=40000):
         with tempfile.TemporaryDirectory(prefix="mod_") as tmp:
             X, T, own = D.mesh({n: s for n, (s, _) in pieces.items()}, tmp, h, fine)
         T = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
@@ -92,7 +95,7 @@ class Solid:
         new[self.free] = np.arange(len(self.free))
         K = sp.csr_matrix((len(self.free),) * 2)
         for k, C in enumerate(self.C):
-            for q in np.array_split(T[own == k], max(1, (own == k).sum() // 40000)):
+            for q in np.array_split(T[own == k], max(1, (own == k).sum() // block)):
                 e = 0
                 for L in D.GAUSS:
                     H, J = D.strain(X, q, L)
@@ -137,10 +140,10 @@ class Solid:
             w[pads] = nnls(L.T, -np.linalg.solve(L, P @ w), maxiter=5000)[0]
         return W
 
-    def stress(self, name, W):
+    def stress(self, name, W, samples=1500000):
         """Of each element of the piece: the largest von Mises stress of its points over all cases, and in which case"""
         T, C, S_, I_ = self.el[name], self.C[self.names.index(name)], [], []
-        for t in np.array_split(T, max(1, len(T) * W.shape[1] // 1500000)):
+        for t in np.array_split(T, max(1, len(T) * W.shape[1] // samples)):
             u, out = (self.U[t] @ W).reshape(len(t), 30, -1), 0
             for q in D.GAUSS:
                 s = np.einsum("eik,ekw->eiw", np.einsum("ij,ejk->eik", C, D.strain(self.X, t, q)[0]), u, optimize=True)
@@ -188,7 +191,8 @@ def interp2(T, r, a):
 
 def pack():
     """Battery: floor, housing, window, both holders and the cells bonded into their pockets, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
-    P = {p.name: p.shape for p in B_PARTS()}
+    parts = {p.name: p for p in B_PARTS()}
+    P = {n: p.shape for n,p in parts.items()}
     ol, y0, yt, Y, H = B.pack_outline, B.YO, 141.3, B.Y_CELL, B.CELL["h"]
     at_ = [B.pxz(r, t) for r in B.RC for t in B.TH]
     up = lambda r, a, b: [cyl(r, (x, a, z), (x, b, z)) for x, z in at_]
@@ -199,27 +203,27 @@ def pack():
         return max(s.cut(*up(B.CELL["d"] / 2, a, b), *up(8.6, y - 1, y + 6)).clean().Solids(), key=lambda q: q.Volume())
     a, b = yt - 5.3, yt - 2.2
     q = lambda c, r, u, v: cyl(r, (c[0], u, c[1]), (c[0], v, c[1]))
-    pc = {"floor": (P["pack_floor_L"], "g10"), "frame": (P["pack_frame_L"], "pa12fr"), "window": (P["pack_window_L"], "pc"), "holder_in": (slab(Y - 1, -1), "pcabs"), "holder_out": (slab(Y + H - 4, 1), "pcabs")}
+    pc = {"floor": (P["pack_floor_L"], "tray7075"), "frame": (P["pack_frame_L"], "pa12fr"), "window": (P["pack_window_L"], "pc"), "holder_in": (slab(Y - 1, -1), "pcabs"), "holder_out": (slab(Y + H - 4, 1), "pcabs")}
     for i, c in enumerate(map(B.thru, (1, -1))):
-        pc[f"post{i}"] = solid(q(c, 3.5, y0, a).fuse(q(c, 6.05, y0, y0 + B.T_G10)).clean()), "al7075"          # gaps closed
-        pc[f"liner{i}"] = solid(q(c, 4.5, y0 + B.T_G10, b).fuse(q(c, 7.2, b, yt)).cut(q(c, 3.5, y0, a))), "peek"
+        pc[f"post{i}"] = solid(q(c, 3.5, y0, a).fuse(q(c, 6.05, y0, y0 + B.T_POST)).clean()), "al7075"          # gaps closed
+        pc[f"liner{i}"] = solid(q(c, 4.5, y0 + B.T_POST, b).fuse(q(c, 7.2, b, yt)).cut(q(c, 3.5, y0, a))), "peek"
     pc |= {f"cell{i}": (s, "cell") for i, s in enumerate(up(B.CELL["d"] / 2, Y, Y + H))}
+    pc["adhesive"] = P["pack_bond_L"], "resin"
     th, lg = [B.thru(s) for s in (1, -1)], [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in B.LUG]
     at = lambda x, z, c: np.min([np.hypot(x - u, z - v) for u, v in c], axis=0)
     held = lambda x, y, z: (abs(y - y0) < .01) & (at(x, z, th) < 6.01) | (abs(y - y0 - B.H_LUG) < .01) & (at(x, z, lg) < 4.51)
-    return pc, held, th, lg
+    return pc, held, th, lg, parts["pack_insulation_L"].mass
 
 
 def B_PARTS():
     k = B.Kit()
     B.packs(k)
-    J = [j for j in k.J if j.name.startswith("pack_") and "_L" in j.name and "plate_L" not in j.members]
     parts = {p.name: p for p in k.P if p.name.endswith("_L")}
-    for j in k.J:                                                   # the holes of the screws
+    floor = parts["pack_floor_L"]
+    for j in k.J:
         if j.name.startswith("pack_m4_L"):
-            x, z = j.seat[0], j.seat[2]
-            for n in ("pack_frame_L", "pack_floor_L"):
-                parts[n].shape = solid(parts[n].shape.cut(cyl(2.25, (x, 60, z), (x, 80, z))))
+            x, _, z = j.seat
+            floor.shape = solid(floor.shape.cut(cyl(kernel.CLEAR[4]/2, (x, 60, z), (x, 80, z))))
     return parts.values()
 
 
@@ -345,14 +349,17 @@ def tone(S_, W, m, k, g=45.0):
 
 @functools.cache
 def pack_model(h):
-    pc, held, th, lg = pack()
+    pc, held, th, lg, pack_film_mass = pack()
     S_ = Solid(pc, held, h)
     X, y0, cells = S_.X, B.YO, [n for n in pc if n[:4] == "cell"]
-    m = {"cells": 39 * B.CELL["m"] + .06, "bms": .19 + .024, "floor": .055, "frame": .113, "window": .047, "holders": .086, "posts": .05}
+    m = {"cells": 39 * B.CELL["m"] + .06, "bms": .19 + .024, "window": .047, "holders": .086, "posts": .05}
+    for n, rho in (("floor", RHO["al7075"]), ("frame", RHO["pa12"]), ("adhesive", B.BOND_RHO)):
+        m[n] = rho * pc[n][0].Volume()
+    m["floor"] += pack_film_mass
     sh = lambda *n: S_.weights(*n) / S_.weights(*n).sum()
     fr = sh("frame")
     fr = np.where((abs(X[:, 0]) < 62) & (X[:, 2] > -137), fr, 0)    # flat wall that the BMS is bonded to
-    M = m["cells"] * sh(*cells) + m["bms"] * fr / fr.sum() + sum(m[n] * sh(n) for n in ("floor", "frame", "window")) + m["holders"] * sh("holder_in", "holder_out") + m["posts"] * sh("post0", "post1", "liner0", "liner1")
+    M = m["cells"] * sh(*cells) + m["bms"] * fr / fr.sum() + sum(m[n] * sh(n) for n in ("floor", "frame", "window", "adhesive")) + m["holders"] * sh("holder_in", "holder_out") + m["posts"] * sh("post0", "post1", "liner0", "liner1")
     com = (M[:, None] * X).sum(0) / M.sum()
     print(f"\nBattery pack: {len(X)} nodes, {M.sum():.2f} kg at {com.round(0).astype(int).tolist()}; cells bonded into both holders; needs 1.5", flush=True)
     for e in np.eye(3):                                             # 1 g each; 1000 rad/s2 each
@@ -371,6 +378,72 @@ def pack_model(h):
         pads.append(S_.add(w, (0, 1, 0)))
     S_.solve()
     return S_, M, pads, th, lg, cells
+
+
+def traction(s, normal):
+    """Normal stress and norm of in-plane shear, for a unit normal per element."""
+    x, y, z = normal.T[:, :, None]
+    tx, ty, tz = (x*s[0] + y*s[3] + z*s[5],
+                  x*s[3] + y*s[1] + z*s[4],
+                  x*s[5] + y*s[4] + z*s[2])
+    n = x*tx + y*ty + z*tz
+    return n, np.sqrt(np.maximum(0., tx**2 + ty**2 + tz**2 - n**2))
+
+
+def resin_peaks(S_, W):
+    """Screen the resin on both legs.
+    Preserve simultaneous normal and shear stresses across all Gauss points."""
+    T, C = S_.el["adhesive"], S_.C[S_.names.index("adhesive")]
+    if not len(T):
+        raise ValueError("no adhesive elements")
+    peaks = np.zeros(4)
+    for t in np.array_split(T, max(1, len(T)*W.shape[1]//300000)):
+        u = (S_.U[t] @ W).reshape(len(t), 30, -1)
+        n = np.tile([0., 1., 0.], (len(t), 1))
+        # Use both planes where a tetrahedron spans the elbow.
+        x = S_.X[t[:, :4]]
+        end = x[:, :, 1].max(1) > B.YO + B.T_FLOOR + B.T_BOND + 1.e-6
+        angle = math.radians(B.PACK_ANGLE)
+        side = np.column_stack((np.sign(x[:, :, 0].mean(1))*math.cos(angle),
+                                np.zeros(len(x)), np.full(len(x), math.sin(angle))))
+        n[end] = side[end]
+        elbow = end & (x[:, :, 1].min(1) < B.YO + B.T_FLOOR + B.T_BOND - 1.e-6)
+        for q in D.GAUSS:
+            s = (C @ D.strain(S_.X, t, q)[0] @ u).transpose(1, 0, 2)
+            normal, shear = traction(s, n)
+            if elbow.any():
+                other = traction(s[:, elbow], np.tile([0., 1., 0.], (elbow.sum(), 1)))
+                normal, shear = (np.vstack(v) for v in zip((normal, shear), other))
+            mixed = np.hypot(np.maximum(0., normal), shear)
+            peaks = np.maximum(peaks, [normal.max(), -normal.min(), shear.max(), mixed.max()])
+    return peaks
+
+
+def lug_support(F, M, installed):
+    """N and N mm at the plate face. Annular contact and fixed preload.
+    Include eccentric pressure and torsion together, without credit for added
+    compression. See BATTERY.md for the friction field and sign convention."""
+    r, R = kernel.CLEAR[4]/2, kernel.WASHER[4][1]/2
+    area, j = math.pi*(R*R-r*r), (R*R+r*r)/2
+    tip = np.hypot(M[0], M[2]) / (j/(2*R))
+    pull = np.maximum(0., -F[1])
+    # Smallest clamp permitting no opening or sliding. Scale clamp to
+    # scale all external forces and moments by the same safety factor.
+    def sticks(pre):
+        P = np.maximum(pre - pull, 1.e-10)
+        ex, ez = M[2]/P, -M[0]/P
+        eccentricity = np.hypot(ex, ez)
+        torsion = abs(M[1]) + abs(ez*F[0] - ex*F[2])
+        required = np.hypot(F[0], F[2]) + torsion*(R+eccentricity)/np.maximum(j-eccentricity**2, 1.e-10)
+        return (pre >= pull + tip) & (required <= C_MU*P)
+    lo, hi = np.zeros_like(pull), np.full_like(pull, 1.e6)
+    if not sticks(hi).all():
+        raise ValueError("unbounded lug loads")
+    for _ in range(40):
+        trial = (lo+hi)/2
+        ok = sticks(trial)
+        lo, hi = np.where(ok, lo, trial), np.where(ok, trial, hi)
+    return hi, pull + tip, (installed + abs(F[1]) + tip) / area
 
 
 def battery(h=7.0):
@@ -407,13 +480,22 @@ def battery(h=7.0):
             print("      " + "; ".join(f"{q[e]:.0f} at {p[e].round(0).astype(int).tolist()} {lab(w[e])}" for e in far))
         e = q.argmax()
         row(n, f"stress at {p[e].round(0).astype(int).tolist()}, {lab(w[e])}", q[e], MAT[S_.mat[S_.names.index(n)]][2], need=1.5)
+        if n == "adhesive":
+            nt, nc, ts, mixed = resin_peaks(S_, W)
+            label = "resin bed and end laps"
+            row(n, f"{label} simultaneous tension + shear (peaks separately {nt:.1f}, {ts:.1f})", mixed,
+                RESIN_TRACTION, need=1.5)
+            row(n, f"{label} compression", nc, RESIN_TRACTION, need=1.5)
     t = np.unique(S_.el["window"][:, :4])
     dy = S_.U[t, 1] @ W
     r, th_ = np.hypot(X[t, 0], X[t, 2]), np.degrees(np.arctan2(X[t, 2], X[t, 0]))
     off = abs((th_[:, None] - np.array([a for _, a, _ in C]) + 180) % 360 - 180)                # angle between the place and the point of the wheel that hits the ground
-    room = np.array([[interp2(ROOM, q, u) for u in o] for q, o in zip(r, off)]) - dy
+    room = np.array([interp2(ROOM, q, o) for q, o in zip(r, off)]) - dy
     n, i = np.unravel_index(room.argmin(), room.shape)
     row("window", f"against the straps of the wheel's disc: moves out by {dy[n, i]:.2f} mm at r {r[n]:.0f}, {off[n, i]:.0f} deg from the point that hits, {lab(i)} (at most {dy.max():.2f}); mm that stay free", .5, room[n, i], "mm", 1.0)
+    print(f"   M4 direct clamp qualification required. Target {B.PACK_PRE_TARGET:.0f} N. "
+          f"Trial {B.PACK_M4['T']:.2f} N m would need a measured nut factor "
+          f"{B.PACK_M4['T']*1000/(4*B.PACK_PRE_TARGET):.3f} at target.")
     for q, x in [("post", x) for x in th] + [("lug", x) for x in lg]:
         F = S_.reaction(lambda a, b, c_: np.hypot(a - x[0], c_ - x[1]) < 7, W)
         a, p = np.hypot(F[0], F[2]), -F[1]
@@ -427,29 +509,36 @@ def battery(h=7.0):
             row(q, "flange of the insert, 11 on a bore of 8, on the plate (7075-T651)", PRE_POST + max(p.max(), 0), math.pi / 4 * (11 ** 2 - 8 ** 2) * D.C.SY["plate7075"], "N", 1.5)
             row(q, "the plate under that flange, 2.6 mm, shear", PRE_POST + max(p.max(), 0), math.pi * 8 * 2.6 * D.C.SY["plate7075"] * .577, "N", 1.5)
         else:
-            # M4 in the integral land. Use the PA12 washer pressure limit and the deck's effective
-            # thread convention. Count full pull and transverse reaction.
+            # M4. A single reaction resolved at the plate face. The washer
+            # carries preload and the flange reacts the entire tipping moment.
             bolt = B.PACK_M4
-            if (bolt["grade"], bolt["end"]) != ("10.9", "tap"):
+            pre = B.PACK_PRE_MAX
+            nominal = B.PACK_PRE_TARGET
+            if ((bolt["grade"], bolt["end"], bolt["washer"]) != ("10.9", "tap", True)
+                    or not 0 < B.PACK_PRE_MIN <= nominal <= pre or bolt["T"] <= 0.):
                 raise ValueError("update the battery bolt check for this joint")
-            pre = bolt["T"] * 1e3 / (.2 * 4)
-            area = math.pi / 4 * (kernel.WASHER[4][1]**2 - kernel.CLEAR[4]**2)
-            row(q, "M4 washer on PA12, nominal pressure before creep", pre / area, B.P_PRINT, need=1.)
-            slip = a / C_MU + np.maximum(p, 0)
+            moment = S_.moment(S_.el["floor"], lambda a, b, c_: np.hypot(a-x[0], c_-x[1]) < 7, (x[0], y0, x[1]), W)
+            slip, opening, pressure = lug_support(F, moment, pre)
             i = slip.argmax()
-            row(q, f"M4 keeps the lug from slipping: {a[i]:.0f} N across with {p[i]:.0f} N of pull, {lab(i)}", slip[i], pre * .5, "N", 1.15, " (half the preload: plastic under the washer creeps)")
+            row(q, f"friction incl. torsion at {x[0]:.1f} mm, {a[i]:.0f} N across, {p[i]:.0f} N pull, {lab(i)}",
+                slip[i], B.PACK_PRE_MIN, "N", 1.15)
+            row(q, "flange edge must stay seated", opening.max(), B.PACK_PRE_MIN, "N", 1.15)
+            row(q, "7075 contact at full preload with tipping", pressure.max(), D.C.SY["plate7075"], need=1.5)
             le = min(B.YO - B.YP + B.PACK_LAND, bolt["L"] - B.H_LUG) - 2*kernel.PITCH[4]
             sy, d = D.C.SY["plate7075"], kernel.TAPDRILL[4]
-            row(q, "M4 thread in plate, nominal preload plus pull", pre + max(p.max(), 0), .5 * math.pi * d * le * sy / math.sqrt(3), "N", 1.5)
+            row(q, "M4 thread in plate, maximum preload plus pull", pre + max(p.max(), 0), .5 * math.pi * d * le * sy / math.sqrt(3), "N", 1.5)
             row(q, "M4 bearing on tapped wall", a.max(), d * le * sy, "N", 1.5)
             row(q, "M4 shank, preload plus pull and shear", D.bolt_vm(pre, p, a, 1.).max(), 900., need=1.5)
-    u = np.stack([S_.U[:, k] @ W for k in range(3)])
+    # Avoid allocating the whole nodes x components x landings array.
+    motion = max(np.linalg.norm(block @ W, axis=1).max() for block in np.array_split(S_.U, 48))
     glue, worst = math.pi * B.CELL["d"] * 3.0, max(np.linalg.norm(v[:3]) for v, _, _ in C) * G * B.CELL["m"]
     row("cell", f"glue ring 3 mm high in one holder, the whole weight of a cell on it: {worst:.0f} N", worst / glue, 5.0, need=1.5, note=" (2K epoxy or acrylic on nickel plated steel and PC-ABS, at least 5 in shear)")
-    print(f"   everything at most {np.linalg.norm(u, axis=0).max():.2f} mm")
+    print(f"   everything at most {motion:.2f} mm")
     return S_, W
 
 
+# Required certified minima in MPa on the finished parts, see BATTERY.md.
+RESIN_TRACTION = 20.
 R_FOOT, PRE_POST, C_MU = 4.5, 4000.0, .15                           # mm, core of a disc of 12 with the M6 in it; N; friction
 
 
@@ -556,10 +645,13 @@ def table():
     """Every group of HUNG as a rigid body on its screws; every part above 50 g must be in one of them or in one of the other calculations."""
     (P, J, mp), seen = robot(), {}
     mast(P, mp)
+    carriers = {}
     print("\nHung parts: mass, screws; hardest landing; the weakest screw with its wall and thread, no friction counted; needs 1.15")
     for name, (parts, screws, f0, zeta, shock) in HUNG.items():
         is_ = lambda n: re.fullmatch(parts, n) or f"@{P[n].body}" in parts.split("|")
         on, by = [n for n in P if is_(n) and P[n].kind != "fastener"], [j for j in J if re.fullmatch(screws, j.name)]
+        if name.startswith("belt panel "):
+            on.extend(n for n in belt.extras(P, name[-1]) if n not in on)
         assert on and by, (name, on, len(by))
         seen |= {n: name for n in on}
         own = combine([mp[n] for n in on])
@@ -577,6 +669,17 @@ def table():
         pull, side = np.clip(-ax, 0, None), np.linalg.norm(f - ax[..., None] * n[:, None], axis=2)
         can = np.array([screw_can(j, P) for j in by])
         use = pull / can[:, :1] + side / can[:, 1:]
+        if name in ("arm F with its drive", "arm R with its drive"):
+            carriers[name[4]] = belt.carrier(c, r, n, can, use)
+        if name.startswith("belt panel "):
+            # The panel loads now split between three inserts and the bonded,
+            # stationary motor case. Report the unassisted counterfactual too.
+            print(f"   {name} without a cured joint: SF {1/use.max():.2f}. Do not load until cured and tested per BELT.md")
+            own_forces = m * G * V
+            pull, side, use, condition, combined, adhesive = belt.cases(name[-1], c, r, n, can, own_forces, carriers[name[-1]])
+            row(name, "PU normal and shear on rigid seat", adhesive, 1., "fraction")
+            row(name, "motor screws with arm and seat", combined, 1., "fraction")
+            print(f"   critical seat stiffness case (insert N/mm, PU MPa, bond gap mm) {condition}. Also run calc_belt.py")
         i, v = np.unravel_index(use.argmax(), use.shape)
         ROWS.append((name, "its screws", 1 / use[i, v], 1.15))
         if "CARGO" in parts:

@@ -17,6 +17,25 @@ DRIVE_X = {1: (1, 0, 0), -1: (1, 0, 0)}                      # local x of the dr
 ARM_O = 9.0                                                  # |y| of the origin: body y -18.2 ... 34, output face 34.5
 ARM_C = {1: (S.PIVOT_X, ARM_O, S.PIVOT_Z), -1: (-S.PIVOT_X, -ARM_O, S.PIVOT_Z)}       # side +1 = front arm, -1 = rear arm
 
+# Only the fixed cylindrical stator supports the removable belt. The drive
+# disc, shaft and moving arm remain outside this load path.
+BELT_RADII = (60.0, 62.3, 66.0)       # case, bond face on PA12, outside shoulder
+BELT_Y = (18.5, 31.4, 33.0)           # adhesive edges and outside of the wall
+BELT_HALF = 80.0                      # symmetric about the outward radial line
+BELT_RHO = 1.10e-6                    # kg/mm3 of qualified cured compounds
+
+
+def belt_sector(side, adhesive):
+    """Cylindrical seat on the front (+1) or rear (-1) fixed actuator."""
+    r, e, b = BELT_RADII
+    y0, y1, y2 = BELT_Y
+    lo, hi, end = (r, e, y1) if adhesive else (e, b, y2)
+    profile = [(lo, y0), (hi, y0), (hi, end), (lo, end)]
+    s = cq.Workplane("XY").polyline(profile).close().revolve(2 * BELT_HALF, (0, 0, 0), (0, 1, 0)).val()
+    s = rot_y(s, -BELT_HALF).translate(Vector(S.PIVOT_X, 0, S.PIVOT_Z))
+    return s if side == 1 else rot_z(s, 180)
+
+
 R_BODY = 288.0             # nothing of the stationary body outside this radius (x-z; the covers are its surface), nor below z = S.BELLY_Z
 Y_BODY = 65.0              # nor outside |y| = 65 except the snout and what is inside pod_envelope()
 Y_TYRE = S.WHEEL_IN                                           # 68: inner side of the tread; 3 mm static clearance minimum to it

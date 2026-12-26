@@ -37,6 +37,10 @@ _other = [(p, j and j.replace("_L", "_R"), q.replace("_L", "_R"), neg(d)) for p,
 _unit = lambda t: rf"arm_(hub|tube|tip|ring|act|detent_plunger)_{t}\d?|(tip|skate|omni)_\w+_{t}\d?"
 
 
+BELT_UNDO = ("Support the panel. With the drawer out, pull the embedded wire through the sacrificial PU bond on the fixed stator. "
+             "Keep the camera pads on the panel. Strip both seats, inspect and renew per BELT.md before loading the robot.")
+
+
 def _arm(t, near, d, drawer):
     """Arm t between the plates; `near` is the wheel on the side of its trunnion, d the way out"""
     off, y = (_wheel_off, _other) if near == "L" else (_other, _wheel_off), Y_ if near == "L" else neg(Y_)
@@ -156,11 +160,16 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
         {key: "Isolate both packs and support the robot. Open the opposite drawer latch. Disconnect the leads to the belt panel and, on the left, the relay tray. "
             "Peel the sacrificial light line and carbon tape. Withdraw the socket, then release the feed bonds. Move the entire harness 12 mm towards the mid-plane before taking it out towards the front. "
             "Renew the mounting tape and feed. Inspect polarity, sliding force and insulation per LED_FLEX.md. Cable slack, adhesive separation and rework need a physical trial." for key in (LEFT_RIM, RIGHT_RIM)} | \
-        {k: "Isolate both packs and disconnect the leads. The four lug screws per pack are M4 × 16 class 10.9 with 0.8 mm washers. "
-            "Inspect the integral plate threads after removal. Target 1.1 N m subject to testing the PA12 under the washer. Keep the two separate top screws at 0.8 N m."
+        {k: "Isolate both packs and disconnect the leads. The four lug screws per pack are M4 × 12 class 10.9 with 0.8 mm washers on metal. "
+            "Inspect the integral plate threads after removal. Inspect the floor, insulation and bonds. Qualify 2.7 N m by preload tests per BATTERY.md. Require 3.45 to 4.10 kN throughout service. Keep the two separate top screws at 0.8 N m."
             for k in JOBS if "battery pack out" in k} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
+
+
+for _job, _steps in JOBS.items():
+    if any(step[0] == "belt panel" for step in _steps):
+        NOTES[_job] = NOTES.get(_job, "") + " " + BELT_UNDO
 
 
 def units():

@@ -261,6 +261,8 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - **Light line**: 40 % of its light is the most it ever gets, 3.4 W per m: the printed rim leads its heat away badly and gets some 14 K warmer than the air. A resistor of 6.8 ohm, 3 W in the lead of each line sees to that, whatever
   the software asks for.
 - **Lifting**: two climbing slings of 60 cm (EN 566, 22 kN), one at each side plate, pulled through themselves round the spoke at 90 deg just under the arch. They lie in the box of the charger, because on the robot the arms would catch them.
+- **Battery retention candidate.** The four M4 × 12 lug screws now bear on the insulated metal tray. Use the preload, isolation, joint and screening requirements in [BATTERY.md](BATTERY.md).
+- **Belt panels.** The PA12 shoulders, camera beds and sacrificial joints on the fixed stator cases require the inspections and tests in [BELT.md](BELT.md).
 - Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,
   lowest rows first: mean z about -193), bolted to the outer face of the plates inside `iface.pod_envelope()`. 1404 Wh together,
   each with its own BMS, fuse and connector, so one pack alone brings the robot home. Charged through a port on the belt.

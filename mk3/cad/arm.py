@@ -328,6 +328,12 @@ def build():
         o, a, x = actuator(sd)
         act = rs04(f"arm_act_{s}", o, a, x)
         P.append(act)
+        seat = I.belt_sector(sd, True)
+        pad = add(f"arm_saddle_{s}", seat, "base", render="rubber", kind="consumable", mass=seat.Volume()*I.BELT_RHO,
+                  pn="Belt stator bedding, one 160 degree sector", material="two-part elastomeric polyurethane, qualified on PA12 and the fixed RS04 case",
+                  process="Prime and cast in place, nominal 2.3 mm. Lot test and cut wire per BELT.md", price=3.0, verified=False)
+        for part in (act.name, f"belt_panel_{s}"):
+            K.append((pad.name, part, "PU bonded in place, cut out through the bottom after removing the drawer. Renew per BELT.md"))
         rg = f"arm_ring_{s}"
         add(rg, place(ring(), o, a, x), "base", render="alu", rho="al")
         for k, p in enumerate(rs04_rear_holes(o, a, x)):

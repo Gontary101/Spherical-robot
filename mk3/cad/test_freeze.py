@@ -92,7 +92,7 @@ class Freeze(unittest.TestCase):
         self.assertEqual(self.ran, ["calc_plate.py", "calc_arm.py"])
         self.assertEqual(self.invoke(), 0)
         self.assertNotIn("build", self.ran)
-        self.assertTrue({"printed rim", "landing in time", "modules in a landing"} <= {r[3] for r in self.report["margins"]})
+        self.assertTrue({"printed rim", "landing in time", "modules in a landing", "calc belt"} <= {r[3] for r in self.report["margins"]})
         first = self.report
         self.assertEqual(first["inputs"], {"mk3/cad/tilt.json": F.checksum(self.tilt)})
         self.assertEqual(self.invoke("--table", "--copy"), 0)
@@ -107,9 +107,20 @@ class Freeze(unittest.TestCase):
         self.assertTrue(self.invoke("--only", "landing in time"))
         self.assertTrue(self.invoke("--table"))
         self.assertEqual(self.report["steps"]["modules in a landing"]["result"], "not run")
+        self.assertEqual(self.report["steps"]["calc belt"]["result"], "not run")
         self.failure = None
         self.assertEqual(self.invoke(), 0)
-        self.assertEqual(self.ran, ["calc_landing.py", "calc_modules.py"])
+        self.assertEqual(self.ran, ["calc_landing.py", "calc_modules.py", "calc_belt.py"])
+
+    def test_belt_requires_both_landing_and_evidence(self):
+        self.assertTrue(self.invoke("--only", "calc belt"))
+        self.assertEqual(self.ran, ["build", "calc_landing.py", "calc_belt.py"])
+        self.assertEqual(self.invoke(), 0)
+        (self.margins / "calc_belt.py_--case_all.json").unlink()
+        self.assertTrue(self.invoke("--table", "--copy"))
+        self.assertFalse((self.root / "mk3/out").exists())
+        self.assertEqual(self.invoke(), 0)
+        self.assertEqual(self.ran, ["calc_belt.py"])
 
     def test_failed_prerequisite_stops_chain(self):
         self.failure = "build"
