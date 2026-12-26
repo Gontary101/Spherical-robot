@@ -1014,6 +1014,15 @@ class Play:
             self.done += [dict(e, step=k, do=o["do"], place=o["place"], took=0.0, path=0.0) for k, o in enumerate(self.steps) if k > self.i]
             self.i = len(self.steps)
             return
+        if not ok and o["do"] == "follow" and getattr(self, "continuous_follow", False):
+            # One order authorizes one initial selection. Starting a new
+            # order here would let the nearest passer-by replace the guide.
+            if self.mis.task is not None or self.mis.tasks:
+                self.mis.cancel()
+            self.stage.log.append(dict(event="continuous follow stopped", t=e["t"], why=why,
+                                       unattempted=len(self.steps)-len(self.done)))
+            self.i = len(self.steps)
+            return
         self._begin()
 
     def say(self, text):
