@@ -244,3 +244,14 @@ python "$TOOLS/campus_flight.py" flight --out flight-report.json
 ```
 
 The report includes the measured 60 Hz sphere centre, all nearby solid geometry including walking surfaces, interval velocities, translational energy and the original robot contact onsets. Each change of at least 0.2 m/s after correcting for gravity calls attention to a possible rebound. The report excludes the discontinuity that places the ball in the air. It cannot verify an impact between frames, remove a failure or establish a valid shot on its own.
+
+### Optional wait before a throw
+
+The AMD development run launched at 472.6 s. At 472.8 s person3 crossed the active football, with the recorded maximum penetration reaching 259 mm. The ground rule alone cannot prevent an airborne collision. In the separate Intel trial the ball was launched at 468.8 s. The only touch through 500 s was against capR at 471.46 s. This 2.66 s interval falls outside the direct-flight screen and requires investigation.
+
+The new staging option `--wait-throw` requires `--yield-ball`. It keeps the original zone, launch point relative to the moving robot, speed, direction and target. Before calling the throw function the event handler evaluates a quadratic distance bound in the horizontal plane. At flight time t each walker can be anywhere within its speed ceiling times (t + 0.02 s) of its current position. The extra 20 ms allows for one actor update. An overlap with the radius of the walker, ball and 10 cm margin delays the throw until the next event check. All such delays are logged. This change is restricted to the scenario. It does not expose any new measurement or control to the robot. It predicts the intended 0.8 s flight only. Bounces and other obstacles still require checks on the actual trial. The trial and independent report retain a failure if the scenario does not launch exactly once.
+
+```sh
+bash run.sh daily_round --seed 0 --yield-ball --wait-throw --slide-round --lane-clearance --street-clearance \
+    --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output tour
+```

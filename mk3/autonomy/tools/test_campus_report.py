@@ -60,6 +60,20 @@ class Report(unittest.TestCase):
         self.assertIn("round landing target", issues)
         self.assertIn("contact, actor overlap or fall", issues)
 
+    def test_flight_case(self):
+        r = synthetic()
+        log = [dict(event="ground ball clearance", t=0., margin_m=.10),
+               dict(event="flight clearance", t=0., margin_m=.10, delays=[])]
+        r["info"]["options"] = log
+        r["score"]["events"] = list(log)
+        def concerns():
+            return campus_report.row(r, "hash", "daily_round", 0, yield_ball=True, wait_throw=True)["concerns"]
+        self.assertTrue(concerns())
+        r["score"]["events"].append(dict(event="ball_hits", t=.1))
+        self.assertFalse(concerns())
+        r["score"]["events"].append(dict(event="ball_hits", t=.2))
+        self.assertTrue(concerns())
+
     def test_missing_result_and_duplicate(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)

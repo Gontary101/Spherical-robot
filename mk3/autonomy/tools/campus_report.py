@@ -16,7 +16,7 @@ from filmspec import load_limits  # noqa: E402
 
 
 def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
-        guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False):
+        guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
@@ -43,12 +43,17 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
     ended = [item["event"] for item in score.get("events", [])].count("guide passing")
     if running != int(guide_pass) or ended != running or (guide_pass and not guide):
         issues.append("cooperative guide scenario")
-    if guide and (slide_round or yield_ball):
+    if guide and (slide_round or yield_ball or wait_throw):
         issues.append("round options used in a guide trial")
     if not guide:
+        if wait_throw and (not yield_ball or sum(e["event"] == "ball_hits" for e in score.get("events", [])) != 1):
+            issues.append("throw absent, repeated or without ground clearance")
         for log in (info.get("options", []), score.get("events", [])):
             targets = [(item["t"], item["m_s"]) for item in log if item["event"] == "landing slide target"]
             clear = [(item["t"], item["margin_m"]) for item in log if item["event"] == "ground ball clearance"]
+            waiting = [(item["t"], item["margin_m"]) for item in log if item["event"] == "flight clearance"]
+            if waiting != ([(0., .10)] if wait_throw else []):
+                issues.append("flight clearance scenario")
             if targets != ([(0., .4)] if slide_round else []):
                 issues.append("round landing target")
             if clear != ([(0., .10)] if yield_ball else []):
@@ -95,7 +100,7 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
 
 
 def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
-          guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False):
+          guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -104,7 +109,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
         try:
             raw = path.read_bytes()
             entry = row(json.loads(raw), manifest, mission, seed, guide_pass, slide_round, yield_ball,
-                        lane_clearance, guide_wait, street_clearance, aisle_priority, guide_skate)
+                        lane_clearance, guide_wait, street_clearance, aisle_priority, guide_skate, wait_throw)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -113,7 +118,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
     if len(same) > 1:
         for entry in rows:
             entry["concerns"].append("different simulation models")
-    return dict(mission=mission, guide_pass=guide_pass, slide_round=slide_round, yield_ball=yield_ball,
+    return dict(mission=mission, guide_pass=guide_pass, slide_round=slide_round, yield_ball=yield_ball, wait_throw=wait_throw,
                 lane_clearance=lane_clearance, guide_wait=guide_wait, street_clearance=street_clearance, aisle_priority=aisle_priority, guide_skate=guide_skate,
                 manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
@@ -128,6 +133,7 @@ def main():
     parser.add_argument("--guide-pass", action="store_true")
     parser.add_argument("--slide-round", action="store_true")
     parser.add_argument("--yield-ball", action="store_true")
+    parser.add_argument("--wait-throw", action="store_true")
     parser.add_argument("--lane-clearance", action="store_true")
     parser.add_argument("--guide-wait", action="store_true")
     parser.add_argument("--guide-skate", action="store_true")
@@ -135,7 +141,7 @@ def main():
     parser.add_argument("--street-clearance", action="store_true")
     opt = parser.parse_args()
     result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass,
-                   opt.slide_round, opt.yield_ball, opt.lane_clearance, opt.guide_wait, opt.street_clearance, opt.aisle_priority, opt.guide_skate)
+                   opt.slide_round, opt.yield_ball, opt.lane_clearance, opt.guide_wait, opt.street_clearance, opt.aisle_priority, opt.guide_skate, opt.wait_throw)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 
