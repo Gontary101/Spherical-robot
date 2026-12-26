@@ -43,6 +43,21 @@ class Pedestrians(unittest.TestCase):
         self.assertFalse(people._ball_obstructs([0., 0.], [0., -.02]))
         self.assertTrue(people._ball_obstructs([0., 0.], [0., .02]))
 
+    def test_no_tangent_chatter(self):
+        people = self.make()
+        walker = people.dyn[0]
+        walker["p"] = np.array([-.65, 0.])
+        people.ground_ball = np.zeros(2)
+        robot = np.array([3., 3.])
+        left = people._past_ball(walker, np.array([.99, .1]), robot, 1.)
+        self.assertGreater(left[1], 0.)
+        right = people._past_ball(walker, np.array([.99, -.1]), robot, 1.)
+        np.testing.assert_array_equal(right, np.zeros(2))
+        self.assertEqual(walker["wait"], .30)
+        people.ground_ball = None
+        people._past_ball(walker, left, robot, 1.)
+        self.assertNotIn("ball_side", walker)
+
     def test_elevation(self):
         people = self.make()
         people.ball_geom = 0

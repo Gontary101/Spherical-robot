@@ -40,6 +40,10 @@ class GuideCase(unittest.TestCase):
         actors.ball_off = .45
         alternate = steer(actors, p, u, goal, robot, street=True)
         self.assertGreaterEqual(math.dist(p["p"]+.35*alternate, actors.ground_ball), actors.ball_off)
+        near = np.array([3.5, 4.])
+        np.testing.assert_array_equal(steer(actors, p, u, goal, near, street=True), np.zeros(2))
+        self.assertEqual(p["wait"], .30)
+        self.assertEqual(actors.street_event["holds"], 1)
 
     def test_market_stall_bypass(self):
         w = fixture()

@@ -114,10 +114,12 @@ class Actors:
         """Choose the nearer walking tangent around a football now on the ground."""
         ball = getattr(self, "ground_ball", None)
         if ball is None:
+            o.pop("ball_side", None)
             return u
         p = o["p"]
         d = math.dist(p, ball)
         if d > self.ball_off + .7 * speed or d == 0.:
+            o.pop("ball_side", None)
             return u
         e = (ball - p) / d
         side = np.array([-e[1], e[0]])
@@ -126,9 +128,17 @@ class Actors:
         mag = np.linalg.norm(u)
         if u @ e <= c * mag:
             return u
-        if u @ side < 0.:
-            side = -side
-        for w in (c * e + s * side, c * e - s * side):
+        # A tangent can swap sides on every 20 ms sample beside a queue.
+        # Commit to the chosen side. If the desired transverse motion
+        # reverses by more than 5% of walking speed, stop and reassess.
+        chosen = o.get("ball_side")
+        if chosen is not None and chosen * (u @ side) < -.05:
+            o["wait"] = .30
+            self.ball_event["holds"] += 1
+            return np.zeros(2)
+        first = -1. if u @ side < 0. else 1.
+        for sign in ((chosen,) if chosen is not None else (first, -first)):
+            w = c * e + sign * s * side
             # Keep the robot and other walkers clear while stepping aside.
             if any(self._off(p + ahead * w, robot) < min(0., self._off(p, robot))
                    for ahead in (.05, .15, .30)):
@@ -137,6 +147,7 @@ class Actors:
                    for other in self.dyn if other is not o and other["here"]):
                 continue
             self.ball_event["steers"] += 1
+            o["ball_side"] = sign
             return w * min(1., mag)
         self.ball_event["holds"] += 1
         return np.zeros(2)
