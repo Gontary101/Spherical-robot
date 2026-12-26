@@ -53,6 +53,10 @@ class Report(unittest.TestCase):
         log.append(dict(event="hold merged pair", t=0.))
         opts.update(shadow_search=True, hold_merge=True)
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log.append(dict(event="protect sightline", t=0.))
+        self.assertIn("protect sightline", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["protect_sightline"] = True
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         opts["guide_stride"] = True
         log.append(dict(event="guide stride", t=0., pauses=0, held=0))
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])

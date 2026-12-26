@@ -118,3 +118,28 @@ class FollowStation(unittest.TestCase):
     def test_map_boundary(self):
         self.m.person["x"] = np.array([-.1, 5.5])
         self.assertIsNone(choose(self.n, self.m.person, np.array([0., 4.])))
+
+    def test_oncoming_with_a_live_target(self):
+        self.n.low, self.n.view, self.n.SLOW = False, object(), .25
+        self.n.protect_sightline = True
+        self.m.person["trail"] = self.m.person["trail"][-1:]
+        walker = (8, 5.2, 5.8, 0., -1., .05, .2, .25, 0.)
+        self.n.people.append(walker)
+        self.step(.5)
+        np.testing.assert_array_equal(self.n.goal["xy"], self.n.pos[:2])
+        self.assertEqual(self.m.person["yield_for"], (8, 4.5))
+        self.assertEqual(self.n.people[-1], walker)
+        self.step(4.6)
+        self.assertGreater(np.linalg.norm(self.n.goal["xy"] - self.n.pos[:2]), .9)
+
+    def test_wait_is_not_a_measurement(self):
+        self.n.low, self.n.view, self.n.SLOW = False, object(), .25
+        self.n.protect_sightline = True
+        self.m.person["trail"] = self.m.person["trail"][-1:]
+        self.n.people.append((8, 5.2, 5.8, 0., -1., .05, .2, .25, 0.))
+        self.step(.5)
+        self.n.people.clear()
+        self.step(1.8)
+        self.assertEqual(self.m.person["t"], .5)
+        self.assertEqual(self.m.state, "searching")
+        self.assertIsNone(self.n.goal)
