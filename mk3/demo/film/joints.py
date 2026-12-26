@@ -65,20 +65,44 @@ class Robot:
             ij = np.array(ij); y_ = pierce.Surface.__new__(pierce.Surface); y_.tri, y_.n, y_._rim = y.tri[ij[:, 1]] @ R.T + t, y.n[ij[:, 1]] @ R.T, False; z = np.arange(len(ij)); w = max(pierce.out(x, y_, ij[:, 0], z), pierce.out(y_, x, z, ij[:, 0]), key=lambda e: e[0]); d = float(w[0])
             if first: self.raw[k] = d
             if first or self.home.get(k, 0) <= LIMIT:
-                if d > LIMIT: d = min(d, self.apart(x, y, R, t, np.concatenate([x.n[ij[:, 0]], -y_.n])))      # (edges that only graze something round, or lie on it, make it look deeper than it is)
+                if d > LIMIT: d = min(d, self.apart(x, y, R, t, np.concatenate([x.n[ij[:, 0]], -y_.n]), refine=not first and not self.home.get(k)))      # (edges that only graze something round, or lie on it, make it look deeper than it is)
                 if first: self.home[k] = d
                 d -= self.home.get(k, 0)
             else: d -= self.raw[k]
             o[k] = d, None if w[1] is None else np.round(w[1], 3).tolist()
         return o
 
-    def apart(self, x, y, R, t, n, best=1.0):
+    def apart(self, x, y, R, t, n, best=1.0, refine=False):
         """The shortest shift of y (m) that takes the two parts out of each other: what is meant by how deep they are in each other. n: normals where they cross, out of x"""
         m = n.mean(0); L = [m, *n[np.unique(np.linspace(0, len(n) - 1, 6).astype(int))], *np.eye(3), *-np.eye(3)]; L = [v / np.linalg.norm(v) for v in L if np.linalg.norm(v) > 1e-6]; r = fcl.CollisionRequest()
+        previous = 0.
         for d in (.00025, .0005, .001, .0015, .002, .003, .004, .006, .008, .012, .016, .024):
+            clear = None
             for v in L:
-                y.ob.setTransform(fcl.Transform(R, t + v * d)); hit = fcl.collide(x.ob, y.ob, r, fcl.CollisionResult())
-                if not hit: y.ob.setTransform(fcl.Transform(R, t)); return d
+                hi = d if clear is None else clear
+                y.ob.setTransform(fcl.Transform(R, t + v * hi))
+                if fcl.collide(x.ob, y.ob, r, fcl.CollisionResult()):
+                    continue
+                # A contact at exactly 4 mm otherwise reports as 6 mm.
+                # Refine only a definite rejection with no home overlap.
+                # Never change the decision or the baseline subtraction.
+                if refine and previous >= LIMIT:
+                    lo = previous
+                    while hi - lo > 1e-7:
+                        mid = (lo + hi) / 2
+                        y.ob.setTransform(fcl.Transform(R, t + v * mid))
+                        if fcl.collide(x.ob, y.ob, r, fcl.CollisionResult()):
+                            lo = mid
+                        else:
+                            hi = mid
+                    clear = hi
+                else:
+                    clear = hi
+                    break
+            if clear is not None:
+                y.ob.setTransform(fcl.Transform(R, t))
+                return clear
+            previous = d
         y.ob.setTransform(fcl.Transform(R, t)); return best
 
 
@@ -103,14 +127,27 @@ def check(r, robot, t0=0.0, t1=1e9):
             M = np.linalg.inv(pose(a, f)) @ pose(b, f)
             if last is not None:                                  # never more than STEP between two looks, or than the air there was at the last one
                 d, most = np.linalg.norm(((M - last) @ C)[:3], axis=0).max(), max(STEP, free)
-                if d > most and step > 1e-3: f -= step; step = max(step * most / d * .9, 1e-3); f += step; continue
+                if d > most:
+                    # A proposal may have been shortened to hit an exact recording sample.
+                    # Retrying it must start at the last accepted time, not f - step.
+                    step = (f - previous) * most / d * .9
+                    f = previous + step
+                    if f <= previous:
+                        raise ValueError(f"cannot resolve motion of {a} and {b} at sample {previous}")
+                    continue
                 step = min(step * (2 if d < most / 3 else 1), 1.0)
             last = M; key = (M @ C)[:3].ravel(); free = gap(M)
-            if free <= 0 and (not len(S) or np.linalg.norm((S - key).reshape(-1, 3, 8), axis=1).max(1).min() > STEP / 2):
+            # Measure both ends explicitly. A nearby sample from the interior
+            # or a preceding take must not stand in for the final position.
+            if free <= 0 and (f in (f0, f1) or not len(S) or
+                              np.linalg.norm((S - key).reshape(-1, 3, 8), axis=1).max(1).min() > STEP / 2):
                 S = robot.seen[a, b] = np.concatenate([S, key[None]]); looks += 1
-                for k, (d, at) in robot.look(a, b, M, len(S) % 10 == 0).items():
+                for k, (d, at) in robot.look(a, b, M, f in (f0, f1) or len(S) % 10 == 0).items():
                     if d > bad.get(k, (0,))[0]: bad[k] = d, f / hz, at, a, b
-            f += step
+            # No interpolation interval may straddle a change of velocity in
+            # the recording. Also visit the last sample, including short takes.
+            previous = f
+            f = min(f + step, math.floor(f) + 1.)
     return bad, looks
 
 
@@ -125,7 +162,11 @@ def air(r):
     for k in "FR":
         a, b = (np.array((r.get("bodies") or r["B"])[n], float).reshape(-1, 7)[:, 3:].T for n in ("base", "arm" + k)); w = (a * b).sum(0); y = a[0] * b[2] - a[2] * b[0] + a[1] * b[3] - a[3] * b[1]
         x = np.mod((1 if k == "F" else -1) * 2 * np.arctan2(y, w), 2 * np.pi); q[k] = np.where(x > 5.3, x - 2 * np.pi, x)      # 0 folded in, 4.27 the stop
-    n = len(q["F"]); t = np.arange(0, n - 1, .1); g = clearance(*(np.interp(t, np.arange(n), q[k]) for k in "FR")); i = int(g.argmin()); return float(g[i]), float(t[i] / r["hz"])
+    n = len(q["F"])
+    t = np.arange(10 * (n - 1) + 1) / 10
+    g = clearance(*(np.interp(t, np.arange(n), q[k]) for k in "FR"))
+    i = int(g.argmin())
+    return float(g[i]), float(t[i] / r["hz"])
 
 
 def test():
@@ -133,6 +174,9 @@ def test():
     likewise, also where each of them has been looked at against the body before. A bar pressed 0.4 mm into a round one is 0.4 mm deep, not what its end is behind the round one's surface."""
     turn = lambda q: [0, 0, 0, math.cos(q / 2), 0, math.sin(q / 2), 0]; n = 30; go, wrong = np.linspace(-3, 3, n), 0; still = [0, 0, 0, 1, 0, 0, 0] * n; rod = lambda y: pierce.rod(.003, 0, .4, y=y); post = lambda y: pierce.box((.3, y - .001, .05), (.302, y + .001, .1)); far = pierce.box((-.1, -.1, .5), (.1, .1, .51)); ring = lambda y: pierce.rod(.04, y - .01, y + .01, n=48)[..., [1, 0, 2]]
     for name, parts, ways, lo, hi in (
+            ("a slider enters a wall by 4 mm on the last sample",
+             dict(base=pierce.box((-.02, -.04, -.04), (0., .04, .04)), armF=pierce.box((.013, -.012, -.012), (.03, .012, .012))),
+             dict(armF=still[:-7] + [-.017, 0., 0., 1., 0., 0., 0.]), .00399, .00401),
             ("an arm at 20 rad/s through a wall", dict(base=post(0), armF=rod(0)), dict(armF=sum(map(turn, go), [])), LIMIT, 1),
             ("the same arm 5 mm beside it", dict(base=post(.0085), armF=rod(0)), dict(armF=sum(map(turn, go), [])), 0, .0001),
             ("two arms through each other", dict(base=far, armF=rod(0), armR=rod(.002) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), LIMIT, 1),
@@ -153,7 +197,18 @@ def main():
         t = time.time(); o, looks = report(r, robot); bad = [x for x in o if x[1] > LIMIT]; g = air(r); e += len(bad) + (not math.isfinite(g[0]) or g[0] <= 0); print(f"{p}: {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
                                                                                                  + f"by the controller's table the arms have {1e3 * g[0]:.2f} mm of air at least, at {g[1]:.3f} s", flush=True)
         for w, d, s, at in o[:12]: d > 1e-4 and print(f"   {'FAIL' if d > LIMIT else 'ok  '} {w:50s} {1e3 * d:5.1f} mm at {s:.3f} s")
-        os.makedirs(FS.OUT, exist_ok=True); V = json.load(open(f)) if os.path.exists(f) else {}; V[os.path.basename(p)[:-5]] = dict(rec=FS.sha(p), robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")), bad=[(w, round(d, 5), round(s, 3)) for w, d, s, _ in bad], air=g, looks=looks); json.dump(V, open(f, "w"), indent=1)      # filmspec.proven() asks for it
+        os.makedirs(FS.OUT, exist_ok=True)
+        if os.path.exists(f):
+            with open(f) as stream:
+                V = json.load(stream)
+        else:
+            V = {}
+        V[os.path.basename(p)[:-5]] = dict(
+            rec=FS.sha(p), robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")),
+            checker=FS.sha(__file__), samples=len(r["t"]), air=g, looks=looks,
+            bad=[(w, round(d, 5), round(s, 3)) for w, d, s, _ in bad])
+        with open(f, "w") as stream:
+            json.dump(V, stream, indent=1)
     sys.exit(1 if e else 0)
 
 
