@@ -32,11 +32,14 @@ def cover():
     bot = B.tile2(B.R0_, B.R_BOT, *B.BOT)
     return top, shapely.unary_union([pk,sho,top,bot,shapely.Point(0,0).buffer(60)])
 
-def solve(g, src, *, ambient=40., step=2., shift=(0.,0.), fan=None, k=K, h=H, hi=HI, floor=True, sealed=False):
+def solve(g, src, *, ambient=40., step=2., shift=(0.,0.), fan=None, k=K, h=H, hi=HI, floor=True, sealed=False, layers=0):
     """Source tuples contain the footprint, W into the sheet, W to air.
     Air from the first source enters the housing if fan is set in L/s.
     It flows core -> housing -> bowl. All air nodes are solved together.
     """
+    if not src or any(not np.isfinite([*rect,q,air]).all() or min(q,air)<0.
+                      or rect[1]<=rect[0] or rect[3]<=rect[2] for rect,q,air in src):
+        raise ValueError("invalid source")
     top, covered = cover()
     if min(step,k,h,hi)<=0. or not np.isfinite([step,k,h,hi,ambient,*shift]).all():
         raise ValueError("invalid physical data")
@@ -55,6 +58,24 @@ def solve(g, src, *, ambient=40., step=2., shift=(0.,0.), fan=None, k=K, h=H, hi
     x, z = X[on], Z[on]
     bowl, core, box = n, n+1, n+2
     count = n + (3 if fan is not None else 2)
+    nair = count
+    if layers:
+        if type(layers) is not int or layers < 1:
+            raise ValueError('invalid through-thickness subdivision')
+        # Construct a finite 3D block, independent of the location of holes
+        # through the sheet. No normal conduction into a through hole.
+        x0,x1,z0,z1 = src[0][0]
+        if x1-x0 < 40 or z1-z0 != 40:
+            raise ValueError('pad overhang')
+        def edges(axis,lo,hi):
+            lower = np.maximum(axis-step/2,lo)
+            upper = np.minimum(axis+step/2,hi)
+            return lower, upper, np.maximum(0.,upper-lower)
+        xl,xh,dx = edges(X,x0,x1)
+        zl,zh,dz = edges(Z,z0,z1)
+        block = (dx>1.e-9) & (dz>1.e-9)
+        nb = int(block.sum())
+        count += layers*nb
     a = (step/1000)**2
     r,c,v = [],[],[]
     b = np.zeros(count)
@@ -83,7 +104,38 @@ def solve(g, src, *, ambient=40., step=2., shift=(0.,0.), fan=None, k=K, h=H, hi
     for j,(rect,power,air)in enumerate(src):
         area1=area(rect)
         if not area1.sum():raise ValueError('heat source misses plate')
-        b[:n]+=power*area1/area1.sum()
+        if j==0 and layers:
+            idx = np.full(X.shape,-1,dtype=int)
+            idx[block] = nair + np.arange(nb)
+            delta = B.BLOCK_T*.001/layers
+            area_b = dx[block]*dz[block]*1.e-6
+            assert np.isclose(area_b.sum(),(x1-x0)*(z1-z0)*1.e-6)
+            contact = block & on
+            if not np.any(contact):
+                raise ValueError("no plate contact")
+            # Cell-centre to cell-centre conduction with the film in series.
+            resistance = .5*delta/K_BLOCK + FILM_M2K_W + .0005*t[contact]/k
+            tie(idx[contact],i[contact],dx[contact]*dz[contact]*1.e-6/resistance)
+            for layer in range(layers):
+                m = idx + nb*layer
+                if layer:
+                    tie(m[block],m[block]-nb,K_BLOCK*area_b/delta)
+                for axis in (0,1):
+                    left,right = (slice(None,-1),slice(None)),(slice(1,None),slice(None))
+                    if axis:left,right = left[::-1],right[::-1]
+                    shared = block[left]&block[right]
+                    length,width = (dx,dz) if axis==0 else (dz,dx)
+                    G = K_BLOCK*delta*width[left][shared]*2/(length[left][shared]+length[right][shared])
+                    tie(m[left][shared],m[right][shared],G)
+            # Known uniform heat flux through the 40 mm square TIM.
+            overlap = np.maximum(0., np.minimum(20.,xh[block])-np.maximum(-20.,xl[block]))
+            face = overlap * dz[block]*1.e-6
+            if abs(face.sum()-PAD_AREA)>1.e-12:
+                raise ValueError('thermal pad has no matching block')
+            hotface = m[block][face>0.]
+            b[m[block]] += power*face/PAD_AREA
+        else:
+            b[:n]+=power*area1/area1.sum()
         b[box if fan is not None and j==0 else bowl]+=air
         cuts.append(area1>0.)
     if fan is not None:
@@ -105,10 +157,17 @@ def solve(g, src, *, ambient=40., step=2., shift=(0.,0.), fan=None, k=K, h=H, hi
             add(node,up,-G)
     A=sp.coo_matrix((np.concatenate(v),(np.concatenate(r),np.concatenate(c))),shape=(count,count)).tocsc()
     y=spsolve(A,b)
+    # Check every local heat balance too. A cancellation between boxes
+    # would escape the exterior-only balance, especially with throughflow.
+    if not np.all(np.isfinite(y)) or np.linalg.norm(A@y-b, np.inf)>1.e-7:
+        raise ArithmeticError("local heat balance failed")
     loss=UA_BOWL*(y[bowl]-ambient)+UA_CORE*(y[core]-ambient)
     residual=sum(p+q for _,p,q in src)-loss
     if not abs(residual)<1e-6:raise ArithmeticError(residual)
-    return [float(y[:n][valid].max()) for valid in cuts],tuple(float(q)for q in y[n:]),float(residual)
+    peaks = [float(y[:n][valid].max()) for valid in cuts]
+    if layers:
+        peaks.append(float(y[hotface].max()) + src[0][1]*.5*delta/(PAD_AREA*K_BLOCK))
+    return peaks,tuple(float(q)for q in y[n:nair]),float(residual)
 
 # 5 W carrier and NVMe including allowance for the fan, 2.5 W router,
 # 1 W interfaces. Add 1 W for conversion loss and consumption dispersion.
@@ -117,34 +176,40 @@ FLOW = 1.0               # L/s installed. Must be measured with the wheel on.
 T_J401 = 60.0
 T_ORIN = 99.0
 PAD_AREA = .04**2
-FILM_K_W = .010
+K_BLOCK = 160.
+FILM_M2K_W = .24e-4      # ASTM D5470 area resistance, incl contacts
 PAD_M2K_W = .80e-4       # D5470 effective impedance, includes BOTH contacts
 MODULE_K_W = .131
 
 
-def path_resistance():
-    # Bound conduction through the block using only the 40 x 40 footprint.
-    return MODULE_K_W + FILM_K_W + (B.BLOCK_T*.001/160. + PAD_M2K_W)/PAD_AREA
-
-
-def computer(g, power, *, fan=FLOW, half=None, **options):
-    if half is None:
-        half = B.NX_HALF
+def coupled(g, power, *, fan=FLOW, layers=3, **options):
+    """Include finite spreading, plate perforations and the actual block depth."""
+    if type(layers) is not int or layers < 1:
+        raise ValueError("missing through-thickness subdivision")
     z = B.Z_J
+    half = B.NX_HALF
     src = [((-half, half, z+4., z+44.), power, AUXILIARY),
            ((-40., 26., -112., -75.), .5, 1.5)]
-    (tn,_),(tb,tr,ti),res = solve(g,src,fan=fan,**options)
-    return dict(plate=tn, bowl=tb, body=tr, housing=ti,
-                junction=tn+power*path_resistance(), imbalance=res)
+    (tn,_,face),(tb,tr,ti),res = solve(g,src,fan=fan,layers=layers,**options)
+    return dict(plate=tn, bowl=tb, body=tr, housing=ti, face=face,
+                junction=face+power*(MODULE_K_W+PAD_M2K_W/PAD_AREA), imbalance=res)
 
 
-def bounds(g, power, **options):
-    """Enclose uncertainty in hot floor coupling and spread across block.
+# Independent sub-cell registrations and increasing through-depth resolution.
+GRIDS = ((2., (0.,0.), 3), (1.5, (.5,1.), 4), (1., (0.,.5), 5))
 
-    A smaller footprint heats the sheet more, full spread gives another
-    air/board result. Neither an unverified extra heatsink on the carrier
-    nor a guessed contact coefficient is required for a pass.
+
+def bounds(g, power, *, grids=GRIDS, **options):
+    """Component maxima over the two floor models and all grid registrations.
+
+    These are simulation cases, not a proof over all boundary conditions.
+    The ambient, the delivered recirculation rate, the mounting pressure and
+    the coefficients from the heat transfer specification must hold together.
     """
-    corners = [computer(g,power,floor=floor,half=half,**options)
-               for floor in (True,False) for half in (20.,B.NX_HALF)]
-    return {k:max(c[k] for c in corners) for k in corners[0]}
+    cases = [coupled(g,power,floor=floor,step=step,shift=shift,layers=layers,**options)
+             for step,shift,layers in grids for floor in (True,False)]
+    if not cases:
+        raise ValueError('no grids')
+    out = {k:max(c[k] for c in cases) for k in cases[0]}
+    out['imbalance'] = max(abs(c['imbalance']) for c in cases)
+    return out
