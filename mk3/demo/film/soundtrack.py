@@ -6,6 +6,7 @@ no video rendering, no release authorization. See handoff/soundtrack.md.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -188,6 +189,40 @@ def stair_events(data, start, end):
     return sorted(events,key=lambda e:e['source_s'])
 
 
+def battery_seat(shot):
+    """First zero in the pack travel curve. The camera reaches its end at n-1."""
+    knots = np.asarray(shot['show']['way']['k'], dtype=float)
+    u, way = knots.T
+    i = np.flatnonzero(way == 0)
+    if (not len(i) or not i[0] or u[0] != 0 or u[-1] != 1 or not np.all(np.diff(u) > 0)
+            or not np.all(np.diff(way) <= 0) or not np.all(way[i[0]:] == 0)):
+        raise ValueError('re-spot the battery insertion')
+    return (shot['start'] + u[i[0]]*(shot['n']-1))/FPS
+
+
+def wheel_seat(events):
+    """Only combine the two tyre arrivals when the solver reports one landing."""
+    wheels = {k: v for k,v in events.items() if k.startswith('touch/wheel')}
+    if ({k.split(' / ')[0] for k in wheels} != {'touch/wheelL','touch/wheelR'}
+            or len(wheels) != 2 or len({v['sample'] for v in wheels.values()}) != 1
+            or len({v['physics_s'] for v in wheels.values()}) != 1):
+        raise ValueError('re-spot wheel touchdown')
+    return next(iter(wheels))
+
+
+def assembly(shots):
+    """Rebuild the cue sheet from the selected studio cut, CAD proof and unfold take."""
+    from tools.assembly_events import catalogue
+    script = Path(os.environ.get('FILM') or Path(fs.HERE)/'film.json')
+    cut = Path(fs.HERE)/json.loads(script.read_bytes())['robot']['file']
+    result = catalogue(cut, Path(fs.REC)/'unfold.json')
+    shot = shots['r_assembly']
+    key = ('audio_hz','fps','start','count')
+    if tuple(result[k] for k in key) != (HZ,FPS,shot['start'],shot['n']):
+        raise ValueError('assembly and mix use different clocks')
+    return result
+
+
 class Mix:
     def __init__(self, src, shots, score='gravity', stair_raw=None):
         self.perspective = {}
@@ -207,14 +242,15 @@ class Mix:
 
     def clip(self, track, name, start, end, at, gain, pan=0., fade=.008, speed=1., anchor=None):
         """Place an existing sound by the measured transient, not the clip boundary."""
-        begin = at if anchor is None else at-(anchor-start)/speed
+        j = samples(at)
+        if anchor is not None:
+            j -= round((samples(anchor)-samples(start))/speed)
         raw = self.x[name][samples(start):samples(end)]
         k = np.arange(0, len(raw)-1, speed)
         i = k.astype(int)
         x = raw[i]+(raw[i+1]-raw[i])*(k-i)[:, None]
         env = ramp(len(x), fade)
         x = spread(x, pan)*db(gain)*(env*env[::-1])[:, None]
-        j = samples(begin)
         count = min(N, j+len(x))-max(0, j)
         if count <= 0:
             raise ValueError(at)
@@ -262,26 +298,49 @@ class Mix:
         self.bed('places',5.3,9,123.42,FRAMES/FPS,21,.37)
 
     def bench(self):
-        # A montage of a few representative fasteners. The build animation
-        # compresses hundreds of movements into nine seconds.
+        # The opening table is a sound montage. For the moving build,
+        # spot a sparse selection of the actual seating and latch times.
         self.clip('foley','workbench',.1,2.77,.35,9,-.15,fade=.04)
-        self.clip('foley','workbench',4.,5.88,5.1,4,.21,fade=.04,anchor=5.42)
-        cues = [.174,.809,1.650,2.276,3.053,3.642]
-        for j,(at,level) in enumerate([(3.1,-13),(3.75,-16),(4.36,-17),(4.58,-21),
-                (5.63,-14),(6.14,-12),(6.53,-16),(7.7,-14),(7.94,-19),
-                (8.2,-17),(9.46,-18),(10.64,-12)]):
-            p = cues[j % len(cues)]
-            self.clip('foley','contact',p-.065,p+.245,at,level,(-1)**j*.22,
-                      speed=(.89,1,.95,1.08)[j%4],anchor=p)
-        self.clip('foley','workbench',17.85,18.86,11.54,1,.14,anchor=18.23)
-        self.clip('foley','contact',5.16,5.71,11.88,-9,.1,anchor=5.398)
+        sheet = assembly(self.shots)
+        self.assembly = sheet['sources']
+        events = sheet['events']
+
+        def seat(name, source, peak, before, after, db_gain, pan, speed=1., fade=.008):
+            row = events[name]
+            if samples(row['film_s']) != row['sample']:
+                raise ValueError(name)
+            self.clip('foley', source, peak-before, peak+after, row['film_s'],
+                      db_gain, pan, speed=speed, fade=fade, anchor=peak)
+            self.events[-1].update(shot='r_assembly', cue=name, plan_s=row['plan_s'])
+
+        seat('unit/deck with glued parts (initial slide)', 'workbench',5.425,1.425,.455,4,.21,fade=.04)
+        for label, peak, level, pan, speed in [
+                ('piece/rack',.174,-14,-.12,.89), ('piece/pinion',.809,-17,-.12,1.),
+                ('piece/arm_ring_F',1.650,-17,.16,.95), ('piece/arm_act_R',2.276,-21,-.19,1.08),
+                ('piece/drawer_face_F',3.054,-14,.16,.89), ('unit/computer lid',3.642,-12,.22,1.),
+                ('piece/dcdc24',.174,-16,-.05,.95), ('unit/battery pack L',.809,-14,.24,.92),
+                ('unit/belt panel R',1.650,-20,-.26,1.), ('screw/cap_R0',3.642,-15,-.17,1.08)]:
+            seat(label,'contact',peak,.065,.245,level,pan,speed)
+        seat('unit/hemisphere L','contactskin',3.033,.14,.38,-4,.25,.97)
+        seat('unit/hemisphere R','contactskin',3.033,.14,.38,-4,-.23,.90)
+        seat('unit/front drawer','workbench',16.645,.42,.18,0,.14,1.38)
+        seat('locked/front drawer','contact',5.398,.076,.20,-12,.14,1.03)
+        seat('unit/rear drawer','workbench',16.645,.36,.19,-2,-.14,1.25)
+        seat('locked/rear drawer','contact',6.477,.096,.23,-13,-.14,1.11)
+        seat('arm-stowed/R','contactskin',9.068,.06,.15,1,-.18,.88)
+        seat('arm-stowed/F','contactskin',6.185,.06,.14,1,.18,1.04)
+        # One common, weighty landing. End before the unrelated second knock.
+        tyre = wheel_seat(events)
+        seat(tyre,'workbench',18.231,.245,.147,1,0.,.94,fade=.018)
+        self.events[-1].update(physics_s=events[tyre]['physics_s'],
+                               pairs=[k[6:] for k in events if k.startswith('touch/wheel')])
         self.clip('drive','mechanism',.48,3.22,11.98,17,-.2,fade=.12,speed=1.19)
         self.clip('drive','gears',.91,4.84,14.24,7,.18,fade=.07,speed=1.6)
         self.clip('foley','contact',17.48,18.14,17.04,12,-.2,speed=.62,fade=.08)
         pack = self.shots['r_pack']
-        lock = (pack['start']+.82*pack['n'])/FPS
-        self.clip('foley','workbench',12.,14.41,lock,-3,.08,speed=1.1,anchor=13.90)
-        self.clip('foley','contact',6.15,6.99,lock+.09,-8,.08,anchor=6.477)
+        lock = battery_seat(pack)
+        self.clip('foley','workbench',12.,14.41,lock,-3,.08,speed=1.1,anchor=13.904)
+        self.events[-1].update(shot='r_pack',cue='battery seated')
         self.clip('drive','mechanism',7.23,8.35,18.06,4,-.14,speed=.91,fade=.08)
         self.clip('drive','gears',6.56,9.23,22.94,4,-.1,fade=.12,speed=1.19)
 
@@ -474,6 +533,7 @@ class Mix:
         report = dict(status='sound workprint',score=self.score,frames=FRAMES,fps=FPS,samples=N,sha256=self.hashes,
                       shots=[dict(id=k,start=s['start'],frames=s['n'],take=s['source'])
                              for k,s in self.shots.items()],edits=self.events)
+        report['assembly'] = self.assembly
         report['takes'] = {s['rec']: hashlib.sha256(
             Path(fs.REC,s['rec']+'.json').read_bytes()).hexdigest()
             for s in self.shots.values() if s['source'] != 'missing'}
