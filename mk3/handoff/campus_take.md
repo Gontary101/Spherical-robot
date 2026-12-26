@@ -539,6 +539,12 @@ Use the paired campus24 commands above with the campus25 archive, the extra `--b
 | cuts10.zip | `91511c5cbb5cb515c02badd50dd77606195ed7f7bd14a9399a667567e4852187` |
 | Verifier KIT.SHA256 | `62f1ce5964aa16dbf7f68f65034f50735f8e8ffebc05381e5b43752309e0bdc9` |
 
+To reconstruct the analysis kit from a checkout and its two inputs, run the following command and check both digests. The analysis revision is `fe0eebe`. It supplies the proof driver and the additional velocity interval check after the simulation package was frozen. The simulator still uses its original package unchanged.
+
+```bash
+python mk3/autonomy/tools/campus_verify_kit.py campus25.zip "$MANIFEST" cuts10.zip
+```
+
 The verifier checks both complete actor streams and retains their digests in `actor_clock.json`. On that same source, `barrier.json` measures tick distances and bounds every interpolation interval including the neighboring tick on either side of deployment. It accounts for 1 mm quantization of each coordinate of both bodies. The `sweep.json` check separately tests the interpolation of the upright pedestrian cylinders against fixed scenery, plus all pairs of pedestrian strides in relative motion. If the rounded stationary-box distance is uncertain, it intersects the measured position intervals with forward and backward velocity bounds from the rounded speed and heading. A separating axis must bound the entire uncertain stride. The test covers the recorded cylinder and its linear interpolant. Dynamic furniture, impacts, drawn clothing and robot clearance have their own checks. No kinematic screen certifies these.
 
 The new prefix again produced identical recorder bytes across the two observing runs and the passive baseline. The 100 steps agree with the campus24 start in every top-level recorder field except metadata. The 0.2 s mission is incomplete and flags both absent events. A separate 45 s synthetic fixture with a stationary robot exercised 2,701 frames, 2,251 native timestamps, 2,005 deployed samples and 63,000 relative walking intervals without a reversal. Neither exercise establishes end-to-end mission success.
