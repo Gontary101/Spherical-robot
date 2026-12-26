@@ -1,5 +1,10 @@
 """Regression for a competing film tools module called arms.py."""
+import io
+import json
+from contextlib import redirect_stdout
+from pathlib import Path
 import runpy
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 from unittest.mock import patch
@@ -60,6 +65,57 @@ class SampleCoverage(unittest.TestCase):
         x = [0., 0., -.017, 0.]
         self.assertEqual(self.slider(x, end=1. / 60), [])
         self.assertGreater(self.slider(x, start=1. / 60, end=2. / 60)[0][1], joints.LIMIT)
+
+
+class TimedPoses(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name, "slide.json")
+        fixed = [0., 0., 0., 1., 0., 0., 0.]
+        slider = fixed * 2 + [-.017] + fixed[1:]
+        self.raw = dict(hz=60, t=[.002, .018, .034], home={}, mast=[0., .001, .005],
+                        bodies=dict(base=fixed * 3, armF=slider, armR=fixed * 3),
+                        info={}, people=[[], [], []])
+        self.path.write_text(json.dumps(self.raw))
+
+    def test_synchronised_bodies_and_mast(self):
+        _, data = joints.recordings(self.path)
+        raw, film = data["source"], data["film"]
+        u = (2 / 60 - .018) / .016
+        self.assertEqual(raw["bodies"]["armF"][-7], -.017)
+        self.assertEqual(raw["mast"][-1], .005)
+        self.assertNotIn("bodies", film)
+        self.assertEqual(film["t"][-1], 2 / 60)
+        self.assertAlmostEqual(film["B"]["armF"][-1, 0], -.017 * u)
+        self.assertAlmostEqual(film["mast"][-1], .001 + .004 * u)
+        robot = joints.Robot.__new__(joints.Robot)
+        robot.G = {}
+        box = joints.pierce.box
+        robot.add("wall", "base", box((-.02, -.04, -.04), (0., .04, .04)))
+        robot.add("slider", "armF", box((.013, -.012, -.012), (.03, .012, .012)))
+        with redirect_stdout(io.StringIO()):
+            a = joints.measure(self.path, "source", raw, robot)
+            b = joints.measure(self.path, "film", film, robot)
+        self.assertEqual(a["bad"][0], ("wall / slider", .004, .034))
+        self.assertEqual(b["bad"][0], ("wall / slider", round(.017 * u - .013, 5), round(2 / 60, 6)))
+        self.assertEqual(a["samples"], b["samples"])
+
+    def test_air_uses_selected_clock(self):
+        self.raw["bodies"]["armF"][-4:] = [0., 0., 1., 0.]
+        self.path.write_text(json.dumps(self.raw))
+        _, data = joints.recordings(self.path)
+        with patch.object(joints.runpy, "run_path", return_value={"air": lambda front, rear: 3. - front}):
+            self.assertLess(joints.air(data["source"])[0], joints.air(data["film"])[0])
+
+    def test_reject_replacement_and_non_increasing_times(self):
+        with patch.object(joints.FS, "sha", side_effect=["old", "new"]):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                joints.recordings(self.path)
+        self.raw["t"][-1] = self.raw["t"][-2]
+        self.path.write_text(json.dumps(self.raw))
+        with self.assertRaisesRegex(ValueError, "sample times"):
+            joints.recordings(self.path)
 
 
 if __name__ == "__main__":

@@ -82,18 +82,36 @@ def motion(receipt, samples=None):
     """Both the mesh and the independent controller table must cover a moving shot."""
     if receipt is None:
         return "no motion proof in joints.json"
-    if not isinstance(receipt, dict) or type(receipt.get("looks")) is not int or receipt["looks"] <= 0:
-        return "missing mesh checks in joints.json"
-    values = receipt.get("air")
-    if (not isinstance(values, list) or len(values) != 2 or
-            not all(type(v) in (float, int) and math.isfinite(v) for v in values) or
-            values[0] <= 0 or values[1] < 0):
-        return "missing or invalid arm clearance in joints.json"
+    def metrics(record):
+        if not isinstance(record, dict) or type(record.get("looks")) is not int or record["looks"] <= 0:
+            return "missing mesh checks in joints.json"
+        values = record.get("air")
+        if (not isinstance(values, list) or len(values) != 2 or
+                not all(type(v) in (float, int) and math.isfinite(v) for v in values) or
+                values[0] <= 0 or values[1] < 0):
+            return "missing or invalid arm clearance in joints.json"
+    if why := metrics(receipt):
+        return why
     if receipt.get("checker") != FS.sha(str(Path(__file__).with_name("joints.py"))) or not receipt.get("checker"):
         return "different motion checker in joints.json"
     if (type(receipt.get("samples")) is not int or receipt["samples"] < 2 or
             (samples is not None and receipt["samples"] != samples)):
         return "incomplete sample coverage in joints.json"
+    if receipt.get("timeline") != FS.sha(FS.__file__) or not receipt.get("timeline"):
+        return "different film timeline in joints.json"
+    tracks = receipt.get("tracks")
+    if not isinstance(tracks, dict) or set(tracks) != {"source", "film"}:
+        return "missing source or film trajectory in joints.json"
+    for record in tracks.values():
+        if why := metrics(record):
+            return why
+        if type(record.get("samples")) is not int or record["samples"] != receipt["samples"]:
+            return "incomplete sample coverage in joints.json"
+        if record.get("bad") != []:
+            return "unchecked or colliding trajectory in joints.json"
+    if (receipt.get("bad") != [] or receipt["looks"] != sum(t["looks"] for t in tracks.values())
+            or receipt["air"] != min(t["air"] for t in tracks.values())):
+        return "inconsistent trajectory summary in joints.json"
 
 
 def coverage(shot, receipt):
