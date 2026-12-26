@@ -1,0 +1,42 @@
+#!/bin/bash
+# Execute from a fresh extracted package directory with PYTHON and the source archive.
+set -eu
+py=${PYTHON:-python}
+archive=$(realpath "$1")
+test "$(sha256sum "$archive" | cut -d" " -f1)" = "74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7"
+test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "5bff139b8ee6018169b57f6d9868d87c7c85616c03e005e482a43441dc03601e"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
+export PYTHONPATH=$PWD/mk3/autonomy
+options=(--guide-pass --guide-wait --lane-clearance --street-clearance --aisle-priority --guide-skate)
+mkdir panel
+out=panel/follow_me-0
+run_check() {
+    local rc=0
+    local name=$1
+    shift
+    "$@" || rc=$?
+    printf '%s\n' "$rc" >"$name.status"
+}
+export PYTHON="$py"
+run_check "$out" bash run.sh follow_me --seed 0 "${options[@]}" --record --keep --output "$out"
+check=mk3/autonomy/tools
+run_check panel/aggregate "$py" "$check"/campus_report.py panel follow_me --manifest-sha256 "$(sha256sum SHA256SUMS|cut -d' ' -f1)" "${options[@]}" --seeds 0 >panel/summary.json
+if [ ! -s "$out/follow_me.json" ]; then
+    echo 'No complete recording. Retain the logs and metrics.' >&2
+    exit 2
+fi
+run_check panel/clips "$py" "$check"/campus_round.py "$out"/follow_me.json "$out"/metrics.json clips --archive "$archive" --guide >panel/clips.log
+run_check panel/cadence "$py" "$check"/campus_cadence.py "$out"/follow_me.json --out cadence.json >panel/cadence.log
+run_check panel/contacts "$py" "$check"/campus_contacts.py "$out"/follow_me.json --out contacts.json >panel/contacts.log
+"$py" - <<'PY'
+import json,zipfile,hashlib
+from pathlib import Path
+artifacts=[Path(n) for n in ('clips.zip','cadence.json','contacts.json','panel/summary.json','panel/follow_me-0/start.json','panel/follow_me-0/metrics.json')]
+artifacts+=sorted(Path('panel').glob('*.status'))
+with zipfile.ZipFile('evidence.zip','x',zipfile.ZIP_DEFLATED) as z:
+    for p in artifacts:
+        if p.exists():z.write(p,p.as_posix())
+status={k.stem:int(k.read_text()) for k in Path('panel').glob('*.status')}
+print('evidence.zip',hashlib.sha256(Path('evidence.zip').read_bytes()).hexdigest(),status)
+raise SystemExit(int(len(status)!=5 or any(status.values()) or not all(p.is_file() for p in artifacts)))
+PY

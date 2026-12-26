@@ -285,10 +285,25 @@ class Params:
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm, n_min = 3.0, 8.0               # arm damping, least force that looks for the ground (N)
     v_land, v_down, v_fall, d_land = 0.22, 0.28, 0.45, 20.0      # m/s a tip comes down with: landing, at most, from which on it cannot be standing; N m s/rad
+    landing_slide = None                   # optional front skate slip target during normal driving (m/s)
     k_fall = 12.0                         # 1/s, coming down from higher than 12 mm it is that much faster
     v_swing = 5.0                         # rad/s of an arm in the air
     k_ride, d_ride, t_ride = 300.0, 8.0, 12.0    # arm stiffness about the planned posture while climbing, its torque limit
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
+
+
+def steer_for_slide(torque, reach, speed, vy, yaw_rate):
+    """Shape differential torque before the normal traction and slip limits.
+
+    The front skate cannot roll along its axle. With the arm in support
+    mode, aim for |vy + reach * yaw_rate| <= speed in a 40 ms first-order
+    response. Include zero rate even when vy alone exceeds the target.
+    This is a steering request, never a hard bound on actual skate speed.
+    """
+    lo = min(0., (-speed - vy) / reach)
+    hi = max(0., (speed - vy) / reach)
+    k = 0.45 / 0.04  # same equivalent steering inertia as the acceleration term
+    return clamp(torque, k * (lo - yaw_rate), k * (hi - yaw_rate))
 
 
 class WBC:
@@ -445,6 +460,9 @@ class WBC:
         if not r.climbing and lift[0] is None:                 # the front tip's wheels scrape sideways in a turn: help with what the
             x = p.scrape * self.mu * f[2] * tips[0, 0] * R / HW                     # drive leaves (or the robot slides down the slope)
             Td += clamp(r.w / 0.05, -1.0, 1.0) * clamp(1.8 * min(cap) - abs(Tw) - abs(Td), 0.0, x)
+        if (p.landing_slide is not None and r.hover is not None and lift[0] is None
+                and not r.climbing and not self.brake and tips[0, 0] > 0.1):
+            Td = steer_for_slide(Td, tips[0, 0], p.landing_slide, s["vy"], s["w"])
         wy = 0.1 if r.climbing else 1.0 if abs(vt) > 0.4 and Tw * vt > 0 else 0.35
         tau = [Tw / 2 - Td / 2, Tw / 2 + Td / 2, 0.0, 0.0]
         i = 0 if abs(tau[0]) - cap[0] > abs(tau[1]) - cap[1] else 1

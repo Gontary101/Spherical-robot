@@ -125,6 +125,22 @@ class SameIdentifier(unittest.TestCase):
         m.t = 15.0
         self.assertFalse(m._match(self.q, m.nav.people, True))
 
+    def test_return_after_search_began(self):
+        track = SimpleNamespace(id=5, z0=np.asarray(self.first[1:3]))
+        nav = SimpleNamespace(tracker=SimpleNamespace(tracks=[track]), prior=None, people=[self.first])
+        m = ConfirmedFollow(nav)
+        m.task = {"observations_only": True, "fixed_map": True}
+        for velocity in (0., .85):
+            self.q["v"][0] = velocity
+            for m.t in (11.3, 11.4, 28., 28.1):
+                self.assertFalse(m._match(self.q, nav.people, True))
+                self.assertEqual(self.q["t"], 10.)
+                self.assertEqual(nav.people, [self.first])
+        track.id = 7
+        nav.people = [(7, *self.first[1:])]
+        self.q["v"][:] = 0.
+        self.assertFalse(m._match(self.q, nav.people, True))
+
 
 if __name__ == "__main__":
     unittest.main()

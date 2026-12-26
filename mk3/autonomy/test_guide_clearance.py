@@ -19,12 +19,150 @@ def fixture():
 
 
 class GuideCase(unittest.TestCase):
+    def test_street_furniture(self):
+        from lane_clearance import steer
+        w = fixture()
+        w.G = [dict(name="cabinet", type="box", pos=[5., 4., .7], size=[.22, .45, .4], dyn=True)]
+        actors = Actors([person("person1", [(4.25, 4.), (4.25, 6.)])])
+        actors.lane_plan = GuidePlan(w, PERSON[0])
+        actors.street_event = dict(holds=0, steers=0)
+        p = actors.dyn[0]
+        goal = np.array([0., 1.])
+        robot = np.array([8., 7.])
+        np.testing.assert_array_equal(steer(actors, p, goal, goal, robot, street=True), goal)
+        self.assertEqual(actors.street_event["steers"], 0)
+        u = np.array([1., 0.])
+        self.assertFalse(actors.lane_plan.segment(p["p"], p["p"]+.35*u))
+        alternate = steer(actors, p, u, goal, robot, street=True)
+        self.assertEqual(actors.street_event["steers"], 1)
+        self.assertTrue(actors.lane_plan.segment(p["p"], p["p"]+.35*alternate))
+        actors.ground_ball = p["p"] + .5*alternate
+        actors.ball_off = .45
+        alternate = steer(actors, p, u, goal, robot, street=True)
+        self.assertGreaterEqual(math.dist(p["p"]+.35*alternate, actors.ground_ball), actors.ball_off)
+        near = np.array([3.5, 4.])
+        np.testing.assert_array_equal(steer(actors, p, u, goal, near, street=True), np.zeros(2))
+        self.assertEqual(p["wait"], .30)
+        self.assertEqual(actors.street_event["holds"], 1)
+
+    def test_wait_before_reversing_a_stride(self):
+        for name in ("lane0", "person1"):
+            actors = Actors([person(name, [(2., 4.), (3., 4.)], .8)])
+            actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+            event = dict(holds=0, steers=0)
+            if name == "lane0":
+                actors.lane_event = event
+            else:
+                actors.street_event = event
+            state = actors.find(name)
+            state["v"][:] = [-.8, 0.]
+            robot = np.array([4., 1.])
+            for _ in range(15):
+                actors.step(.02, robot)
+                np.testing.assert_array_equal(state["p"], [2., 4.])
+            self.assertEqual(event["reversals"], 1)
+            for _ in range(3):
+                actors.step(.02, robot)
+            self.assertGreater(state["p"][0], 2.)
+
+    def test_initial_bookshop_path(self):
+        from play import Stage
+        p = Play.__new__(Play)
+        p.i, p.stage, p.cooperative_guide = -1, Stage({}, [], True), True
+        p.stage.actors.street_event = {}
+        p.enable_aisle_priority()
+        self.assertEqual(p.stage.log[-1]["event"], "bookshop priority")
+        with self.assertRaises(ValueError):
+            p.enable_aisle_priority()
+
+    def test_bookshop_bays(self):
+        from lane_clearance import bookshop_queue
+        robot = np.array([4., 1.])
+        for y, other, bay_y in ((7.1, 6.46, 8.1), (3.85, 7.8, 3.85)):
+            route = person("person1", [(6.9, y), (6.9, 1.)], 1.05)
+            actors = Actors([route, person("visitor", [(7., other)]*2)])
+            actors.lane_plan = SimpleNamespace(segment=lambda a, b: True)
+            actors.aisle_gate = dict(reservations=0, holds=0)
+            state = actors.find("person1")
+
+            def advance():
+                before = state["p"].copy()
+                queued = bookshop_queue(actors, state, route, robot, .02)
+                self.assertLessEqual(math.dist(before, state["p"]), .021001)
+                return queued
+
+            for _ in range(220):
+                self.assertTrue(advance())
+            self.assertLess(math.dist(state["p"], (5.5, bay_y)), .002)
+            actors.leave("visitor")
+            for _ in range(120):
+                if not advance():
+                    break
+            self.assertNotIn("queue", state)
+            self.assertEqual(state["i"], 1)
+            self.assertEqual(actors.aisle_gate["reservations"], 1)
+            self.assertLess(math.dist(state["p"], (6.9, bay_y)), .002)
+
+    def test_no_blocked_bay(self):
+        from lane_clearance import bookshop_queue
+        route = person("person1", [(6.9, 5.), (6.9, 8.1)])
+        actors = Actors([route, person("visitor", [(7., 6.)]*2)])
+        actors.lane_plan = SimpleNamespace(segment=lambda a, b: False)
+        actors.aisle_gate = dict(reservations=0, holds=0)
+        state = actors.find("person1")
+        self.assertFalse(bookshop_queue(actors, state, route, np.array([4., 1.]), .02))
+        self.assertNotIn("queue", state)
+
+    def test_market_stall_bypass(self):
+        w = fixture()
+        w.G = [dict(name="stall", type="box", pos=[5., 3., .7], size=[1., .50, .4]),
+               dict(name="stall2", type="box", pos=[8., 5.5, .7], size=[.7, .8, .4])]
+        lane = person("lane1", [(2., 4.1), (9., 4.1)], 1., 0., False)
+        other = person("walker", [(5., 4.1), (4., 4.)], start=20.)
+        actors = Actors([lane, other])
+        plan = actors.lane_plan = GuidePlan(w, PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        x = actors.find("lane1")["p"]
+        for _ in range(420):
+            before = x.copy()
+            actors.step(.02, np.array([3., 1.]))
+            self.assertTrue(plan.segment(before, x))
+            self.assertLessEqual(math.dist(before, x), .0200001)
+            self.assertGreaterEqual(math.dist(x, actors.find("walker")["p"]), .62)
+        self.assertLess(math.dist(x, lane["path"][-1]), .1)
+        self.assertGreater(actors.lane_event["steers"], 0)
+        self.assertFalse(w.prior["occ"].any())
+
     def test_isolated(self):
         world = fixture()
         p = GuidePlan(world, .24)
         self.assertTrue(p.p["occ"][43, 53])
         self.assertFalse(world.prior["occ"].any())
         self.assertFalse(np.shares_memory(world.prior["occ"], p.p["occ"]))
+
+    def test_projected_corner_and_height(self):
+        w = fixture()
+        w.prior["h"] = np.zeros_like(w.prior["occ"], float)
+        w.ground_names = {"ground"}
+        w.G += [dict(name="cap", type="box", pos=[1.95, 2.54, 1.44], size=[.454, .06, .03]),
+                dict(name="sky", type="box", pos=[3.5, 2.54, 2.5], size=[.1, .06, .03]),
+                dict(name="ground", type="box", pos=[6., 3., 0.], size=[1., 1., .5])]
+        p = GuidePlan(w, .24, full_height=True)
+        self.assertTrue(p.p["occ"][24, 24])  # only 4 mm of the corner in this cell
+        self.assertTrue(p.p["occ"][25, 24])
+        self.assertFalse(p.p["occ"][25, 35])
+        self.assertFalse(p.p["occ"][30, 60])
+        self.assertFalse(w.prior["occ"].any())
+        self.assertFalse(GuidePlan(w, .24).p["occ"][24, 24])
+
+    def test_diagonal_bounds(self):
+        w = fixture()
+        w.prior["h"] = np.zeros_like(w.prior["occ"], float)
+        w.ground_names = set()
+        w.G += [dict(name="rib", type="box", pos=[2., 2., 1.2], size=[1., .02, .03], yaw=math.pi/4)]
+        p = GuidePlan(w, .24, full_height=True)
+        self.assertTrue(p.p["occ"][26, 26])
+        self.assertFalse(p.p["occ"][13, 26])
 
     def test_guard(self):
         p = GuidePlan(fixture(), .24)
