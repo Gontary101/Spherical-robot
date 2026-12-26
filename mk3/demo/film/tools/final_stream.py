@@ -101,7 +101,8 @@ def await_archive(archive, timeout):
 def accept(info, cards, seen):
     """Anchor a shot to one GPU kind and its overlapping frames to identical bytes."""
     sid = info["id"]
-    need(cards.setdefault(sid, info["gpu"]) == info["gpu"], f"changed GPU kind for {sid}")
+    device = (info["gpu"], info["backend"])
+    need(cards.setdefault(sid, device) == device, f"changed GPU kind or backend for {sid}")
     for name, sha in info["files"].items():
         need(seen.setdefault((sid, name), sha) == sha, f"conflicting context in {sid}/{name}")
 

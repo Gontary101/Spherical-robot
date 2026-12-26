@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import re
+import struct
 import tarfile
 import tempfile
 
@@ -76,6 +77,16 @@ def members(s, a, b):
             yield f"f{i:04d}{suffix}"
 
 
+def expected_profile(backend):
+    """Match the native Blender single-precision setting exactly."""
+    return dict(quality="final", engine="CYCLES", device="GPU", backend=backend, diet=False,
+                version=[5, 0, 1], resolution=[1920, 1080, 100],
+                spp=192, adaptive=True, noise=struct.unpack("f", struct.pack("f", .03))[0],
+                minimum=32, sequence="AUTOMATIC", lights="MULTIPLE_IMPORTANCE_SAMPLING", tree=True,
+                denoising=True, denoiser="OPENIMAGEDENOISE", prefilter="ACCURATE",
+                quality_denoise="HIGH", passes="RGB_ALBEDO_NORMAL", gpu_denoise=True)
+
+
 def verify_files(root, s, a, b):
     cards = set()
     for name in members(s, a, b):
@@ -92,7 +103,13 @@ def verify_files(root, s, a, b):
         need(isinstance(model, str) and model.strip() and model.split()[-1] == j.get("gpu")
              and model.strip().upper() not in ("N/A", "[N/A]", "[NOT SUPPORTED]", "UNKNOWN")
              and type(j.get("card")) is int and j["card"] > 0, f"GPU unconfirmed at {name}")
-        cards.add(model)
+        need(j.get("shot") == s["id"] and type(j.get("frame")) is type(j.get("seed")) is int
+             and j["frame"] == j["seed"] == k, f"misplaced frame at {name}")
+        profile = j.get("quality_profile")
+        backend = profile.get("backend") if isinstance(profile, dict) else None
+        need(backend in ("OPTIX", "CUDA") and profile == expected_profile(backend),
+             f"unconfirmed GPU quality profile at {name}")
+        cards.add((model, backend))
         mist = root / f"f{k:04d}_mist.exr"
         need((k in s["mist"]) == bool(j["mist_bytes"]) == mist.is_file(), f"wrong mist pass at {name}")
         for image, size in [(path.with_suffix(".exr"), j["bytes"]), (mist, j["mist_bytes"])]:
@@ -111,9 +128,9 @@ def pack(root, dest, release, s, a, b):
     need(read(root / "inputs.json") == dict(s["made_of"], world=s["scene"]), "worker had different inputs")
     final = dest / (label(s, a, b) + ".tar")
     need(not final.exists(), f"archive exists {final}")
-    card = verify_files(root, s, a, b)
+    card, backend = verify_files(root, s, a, b)
     files = {f: digest(root / f) for f in members(s, a, b)}
-    info = dict(edit=release["sha256"], id=s["id"], start=a, end=b, gpu=card, files=files)
+    info = dict(edit=release["sha256"], id=s["id"], start=a, end=b, gpu=card, backend=backend, files=files)
     payload = json.dumps(info, sort_keys=True).encode()
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
@@ -151,8 +168,8 @@ def unpack(archive, dest, release, s, a, b):
     need(seen == wanted | {"batch.json"}, "missing archive member")
     info = read(dest / "batch.json")
     hashes = {f: digest(dest / f) for f in wanted}
-    gpu = verify_files(dest, s, a, b)
-    need(info == dict(edit=release["sha256"], id=s["id"], start=a, end=b, gpu=gpu, files=hashes), "wrong edit or payload")
+    gpu, backend = verify_files(dest, s, a, b)
+    need(info == dict(edit=release["sha256"], id=s["id"], start=a, end=b, gpu=gpu, backend=backend, files=hashes), "wrong edit or payload")
     return info
 
 

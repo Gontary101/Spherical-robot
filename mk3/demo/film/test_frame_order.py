@@ -78,3 +78,20 @@ class CardStatusTests(unittest.TestCase):
                     bf.subprocess.CalledProcessError(1, "nvidia-smi")):
             with self.subTest(error=type(exc)), patch.object(bf.subprocess, "run", side_effect=exc):
                 self.assertEqual(bf.card_status(), (0, ""))
+
+    def test_native_cycles_profile(self):
+        from tools import frame_batches as batch
+
+        # No GPU is needed to inspect RNA settings or the single-precision
+        # value Blender stores for the requested adaptive threshold.
+        scene = bpy.data.scenes.new("profile_inspection")
+        self.addCleanup(bpy.data.scenes.remove, scene)
+        window = bpy.context.window
+        self.addCleanup(setattr, window, "scene", window.scene)
+        window.scene = scene
+        with patch.object(bf, "gpu", return_value="CPU"), patch.object(bf, "DIET", True):
+            bf.setup(bf.Q["final"], 2)
+            settings = bf.profile(scene, "final")
+        expected = batch.expected_profile(None)
+        expected.update(device="CPU", diet=True, gpu_denoise=False)
+        self.assertEqual(settings, expected)

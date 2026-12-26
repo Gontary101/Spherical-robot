@@ -41,7 +41,11 @@ its entry point, device, memory and disk space. Use the existing final quality
 profile only, with no draft switches or input overrides. Expose one GPU to
 nvidia-smi. The worker records its full model and memory use in MiB once after
 each frame, including any mist pass. This sample is distinct from peak usage.
-Transfers require that sample and a consistent GPU model throughout a shot.
+Transfers require that sample and a consistent GPU model and backend throughout
+a shot. Receipts bind the shot, actual frame, seed, Blender version, GPU mode,
+full textures, resolution, sampling, light selection and denoising settings.
+The worker checks those settings before the main pass and after any mist pass.
+A CPU run with a visible graphics card cannot supply a production receipt.
 
 ```bash
 export FILM_DEVICE=GPU

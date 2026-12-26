@@ -660,6 +660,20 @@ def feed(d, patience=900):
         else: time.sleep(2)
 
 
+def profile(scene, quality):
+    """Actual Cycles configuration. A visible GPU alone cannot prove its use."""
+    c, r = scene.cycles, scene.render
+    api = bpy.context.preferences.addons["cycles"].preferences.compute_device_type if c.device == "GPU" else None
+    return dict(quality=quality, engine=r.engine, device=c.device, backend=api, diet=bool(DIET),
+                version=list(bpy.app.version), resolution=[r.resolution_x, r.resolution_y, r.resolution_percentage],
+                spp=c.samples, adaptive=c.use_adaptive_sampling, noise=c.adaptive_threshold,
+                minimum=c.adaptive_min_samples, sequence=c.sampling_pattern,
+                lights=c.direct_light_sampling_type, tree=c.use_light_tree,
+                denoising=c.use_denoising, denoiser=c.denoiser, prefilter=c.denoising_prefilter,
+                quality_denoise=c.denoising_quality, passes=c.denoising_input_passes,
+                gpu_denoise=c.denoising_use_gpu)
+
+
 def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
     """Missing frames of the shots, one after the other; stops by itself after `seconds` (a rented machine gives out time in slices)."""
     t0, last = time.time(), 0.0
@@ -679,16 +693,21 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
             if act.breeze and qn == "final" and not F.get("test"):
                 why = FS.leaves(s, str(act.breeze.flying[0]["key"]) if act.breeze.flying else None)
                 if why: sys.exit(f"{s['id']}: {why}")
-            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; T = render(f + ".exr"); m = time.time(); T["mist_bytes"] = 0
+            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k
+            settings = profile(S, qn)
+            ready = time.time() - t; T = render(f + ".exr"); m = time.time(); T["mist_bytes"] = 0
             T["rooms"] = list(act.air.rooms(S.camera)) if act.air and FS.mist(s) else []
             if T["rooms"] and act.air.due(k, s["n"], S.camera): act.air.mist(S, S.camera, f + "_mist.exr", seed=k); T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
             T["mist"] = round(time.time() - m, 1); last = time.time() - t
+            if profile(S, qn) != settings or S.cycles.seed != k:
+                sys.exit("render settings changed during frame, receipt withheld")
             memory, device = card_status()
             if qn == "final" and os.environ.get("FILM_DEVICE") == "GPU" and not (device and memory > 0):
                 sys.exit("cannot identify the active GPU and its memory use, frame receipt withheld")
             # The queue matches the final word of the model name. The transfer
             # checks the complete model, including names with several spaces.
-            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=memory,
+            T = dict(quality_profile=settings, shot=s["id"], frame=k, seed=S.cycles.seed,
+                     wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=memory,
                      gpu=device.split()[-1] if device else 0, gpu_name=device, world=act.world, scene=now["world"],
                      bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"})
             with open(f + ".part", "w") as stream:
