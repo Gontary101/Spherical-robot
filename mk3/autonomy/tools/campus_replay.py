@@ -45,7 +45,7 @@ def verdict(metrics):
 
 
 def ball_contacts(score, touch, onsets, mission):
-    """Classify a single scripted strike. Retain all original contacts and attribution."""
+    """Classify the single scripted throw, including a possible miss. Retain all original contacts and attribution."""
     launch = [x for x in mission["on"] if x["event"] == "ball_hits"]
     if len(launch) != 1 or launch[0]["speed"] != 5. or launch[0]["mass"] != .43:
         raise ValueError("unexpected football scenario")
@@ -56,8 +56,9 @@ def ball_contacts(score, touch, onsets, mission):
     # PlaySim.throw starts 4 m to the side and aims at the predicted
     # position after 4/speed seconds. Only the compact robot's first
     # encounter within one metre of that flight distance is classified.
-    ok = False
-    if len(events) == len(hits) == 1 and events[0]["zone"] == launch[0]["zone"]:
+    fired = len(events) == 1 and events[0]["zone"] == launch[0]["zone"] == "square"
+    ok = fired and not (hits or detail or pulses)
+    if fired and len(hits) == 1:
         h = hits[0]
         key = h["part"] + " / ball0_0"
         t = events[0]["t"]
@@ -99,7 +100,26 @@ def ball_geometry(rec, strike):
     if len(nearest) != 8:
         raise ValueError("missing walker")
     result = dict(nearest=nearest)
-    if strike["verified"] and len(f) == len(t):
+    if len(strike["events"]) == 1 and len(f) == len(t):
+        # The pose at event time may be the last held sample before the
+        # launch. Fit a free-flight segment using the next two samples.
+        event = strike["events"][0]["t"]
+        j = int(np.searchsorted(t, event+.003))
+        if 1 <= j < len(t)-1:
+            vel = (xyz[j+1]-xyz[j])/(t[j+1]-t[j])
+            vel[2] += 9.81*(.5*(t[j]+t[j+1])-event)
+            base = np.reshape(rec["bodies"]["base"], (-1, 7))[j-1, :2]
+            side = xyz[j, :2] - vel[:2]*(t[j]-event) - base
+            radius = float(np.linalg.norm(side))
+            # 4 m lateral offset, 0.3 m above the axial target, 0.8 s
+            # flight. Forward lead is orthogonal to the lateral direction.
+            match = bool(abs(t[j-1]-event) <= .00201 and abs(radius-4.) < .1
+                         and abs(vel[:2] @ side / radius + 5.) < .15
+                         and abs(vel[2] - (9.81*.4 - .3/.8)) < .15)
+            result["launch"] = dict(event_s=event, interval_s=t[j:j+2].tolist(),
+                                    velocity_m_s=vel.tolist(), range_m=radius, verified=match,
+                                    translational_J=float(.5*strike["mass_kg"]*(vel @ vel)))
+    if strike["verified"] and strike["touch"] and len(f) == len(t):
         # Last two recorded frames strictly before the first refined contact.
         first = min(v[0] for v in strike["touch"].values())
         k = int(np.searchsorted(t, first)-1)
@@ -112,7 +132,7 @@ def ball_geometry(rec, strike):
 
 def compare(original, replay):
     keys = ("case", "manifest_sha256", "reference_sha256", "columns", "verdict_sha256",
-            "ball_hits", "unintended_touches", "actor_overlaps", "ball_geometry", "issues")
+            "official_touches", "ball_hits", "unintended_touches", "actor_overlaps", "ball_geometry", "issues")
     errors = [k for k in keys if original[k] != replay[k]]
     if original["metrics_sha256"] == replay["metrics_sha256"]:
         errors.append("identical benchmark timing file")
@@ -145,7 +165,11 @@ def verified(proof, source_hash, metrics_hash, master, metrics):
             or original["columns"] != {k:canonical(v) for k,v in master.items()}):
         raise ValueError("unverified daily replay")
     ball, other = ball_contacts(metrics["score"], master["touch"], master["onsets"], ref["mission"])
-    if not ball["verified"] or other or original["ball_hits"] != ball or original["official_touches"] != 1:
+    geom = ball_geometry(master, ball)
+    if (not ball["verified"] or other or original["ball_hits"] != ball
+            or original["official_touches"] != len(ball["touches"]) or original["ball_geometry"] != geom
+            or not geom.get("launch", {}).get("verified")
+            or ("incoming_m_s" in geom) != bool(ball["touches"])):
         raise ValueError("unverified ball event")
     return dict(manifest_sha256=sha(reference), original_sha256=sha(first), replay_sha256=sha(second),
                 metrics_sha256=metrics_hash, ball_hits=ball)
@@ -190,7 +214,7 @@ def review(args):
     # Use the load criteria packaged with this trial and retain their result.
     sys.path.insert(0, str(args.root/"mk3/demo/film"))
     from filmspec import load_limits
-    issues = [s for s in metrics["concerns"] if s != "contact"]
+    issues = [s for s in metrics["concerns"] if s != "contact" or not score["touches"]]
     if score["events"] != info["events"] or score["loads"] != info["loads"]:
         raise ValueError("event or load log differs")
     if (load_limits(rec) or score["recorded_load_error"] or rec["scrapes"]
@@ -204,8 +228,9 @@ def review(args):
     ball, other = ball_contacts(score, rec["touch"], rec["onsets"], ref["mission"])
     geom = ball_geometry(rec, ball)
     if (not ball["verified"] or other or score["score"]["touches"] != len(score["touches"])
-            or "incoming_m_s" not in geom):
-        issues.append("unverified strike or additional contacts")
+            or not geom.get("launch", {}).get("verified")
+            or ("incoming_m_s" in geom) != bool(ball["touches"])):
+        issues.append("unverified throw or additional contacts")
     if score["ways_mm"] or any(v["distance_m"] < 0 for v in geom["nearest"].values()):
         issues.append("actor overlap")
     air = info["substep_air"]

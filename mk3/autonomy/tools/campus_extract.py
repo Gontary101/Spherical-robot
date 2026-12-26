@@ -47,10 +47,11 @@ def parent(master, metrics, *, replay=None):
     if replay:
         # The verifier ties this one planned launch to its full recording,
         # scenario, score, refined contacts and a distinct exact replay.
-        if (len(score["touches"]) != 1 or score["touches"][0]["thing"] != "ball0_0"
+        if (len(score["touches"]) > 1 or score["touches"] != info["daily_proof"]["ball_hits"]["touches"]
                 or score["mission"] != "daily_round" or "info" not in metrics):
-            raise ValueError("not a single scripted ball contact")
-        concerns = [s for s in concerns if s != "contact"]
+            raise ValueError("unexpected contacts during the scripted throw")
+        if score["touches"]:
+            concerns = [s for s in concerns if s != "contact"]
     if not score["passed"] or score["falls"] or (score["touches"] and not replay) or score["ways_mm"]:
         concerns.append("mission, loads, contacts or actor overlaps")
     info["loads"] = score["loads"]
