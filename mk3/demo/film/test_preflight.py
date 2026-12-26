@@ -16,6 +16,14 @@ FS = P.FS
 
 
 class PlanTests(unittest.TestCase):
+    def test_motion_requires_measured_clearance_and_mesh_checks(self):
+        self.assertIn("no motion proof", P.motion(None))
+        self.assertIn("mesh", P.motion(dict(looks=0, air=[.006, 1.])))
+        for air in (None, [], [0., 0.], [.01, -1.], [float("nan"), 1.], [float("inf"), .1]):
+            with self.subTest(air=air):
+                self.assertIn("arm clearance", P.motion(dict(looks=1, air=air)))
+        self.assertIsNone(P.motion(dict(looks=1, air=[.006, 0.])))
+
     def test_selected_timeline_with_empty_live_folder(self):
         plan = FS.plan(Path(FS.HERE, "film.json"))
         shots = P.planned(plan, set(), {})

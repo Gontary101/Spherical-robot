@@ -6,6 +6,7 @@ import broke  # noqa: F401  first: no error reads like a verdict
 import json
 import math
 import os
+import runpy
 import sys
 import time
 
@@ -16,7 +17,8 @@ import apart
 import filmspec as FS
 import pierce
 
-sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "control"))
+# tools/arms.py checks costumes in Blender and may appear earlier on PYTHONPATH.
+ARM_TABLE = os.path.join(FS.MK3, "control", "arms.py")
 
 LIMIT, STEP = .001, .004                                          # m: how deep is too deep, as in verify.py; m: motion of any point between two looks. A place nearer than STEP / 2 to one already seen is not looked at again: so every place the robot was in is within that of one that was looked at
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
@@ -117,14 +119,13 @@ def report(r, robot, t0=0.0, t1=1e9):
 
 
 def air(r):
-    """(m, s): least air between the two arms by the controller's own table (control/arms.py), ten times between two moments of the recording: a second opinion that shares nothing with the meshes here. None: no table"""
-    try: import arms
-    except ImportError: return None
+    """(m, s): least air between the two arms by the controller's own table (control/arms.py), ten times between two moments of the recording: a second opinion that shares nothing with the meshes here."""
+    clearance = runpy.run_path(ARM_TABLE)["air"]
     q = {}
     for k in "FR":
         a, b = (np.array((r.get("bodies") or r["B"])[n], float).reshape(-1, 7)[:, 3:].T for n in ("base", "arm" + k)); w = (a * b).sum(0); y = a[0] * b[2] - a[2] * b[0] + a[1] * b[3] - a[3] * b[1]
         x = np.mod((1 if k == "F" else -1) * 2 * np.arctan2(y, w), 2 * np.pi); q[k] = np.where(x > 5.3, x - 2 * np.pi, x)      # 0 folded in, 4.27 the stop
-    n = len(q["F"]); t = np.arange(0, n - 1, .1); g = arms.air(*(np.interp(t, np.arange(n), q[k]) for k in "FR")); i = int(g.argmin()); return float(g[i]), float(t[i] / r["hz"])
+    n = len(q["F"]); t = np.arange(0, n - 1, .1); g = clearance(*(np.interp(t, np.arange(n), q[k]) for k in "FR")); i = int(g.argmin()); return float(g[i]), float(t[i] / r["hz"])
 
 
 def test():
@@ -149,8 +150,8 @@ def main():
     if not sys.argv[1:]: sys.exit("nothing named to look at")
     P = [p if os.path.exists(p) else os.path.join(FS.REC, p + ".json") for p in sys.argv[1:]]; L = [(p, FS.load(p)) for p in P]; robot = Robot(bodies=set().union(*[r["bodies"] for _, r in L])).ready(); f = os.path.join(FS.OUT, "joints.json")
     for p, r in L:
-        t = time.time(); o, looks = report(r, robot); bad = [x for x in o if x[1] > LIMIT]; g = air(r); e += len(bad) + (g is not None and g[0] <= 0); print(f"{p}: {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
-                                                                                                 + ("no table of the arms" if g is None else f"by the controller's table the arms have {1e3 * g[0]:.0f} mm of air at least, at {g[1]:.2f} s"), flush=True)
+        t = time.time(); o, looks = report(r, robot); bad = [x for x in o if x[1] > LIMIT]; g = air(r); e += len(bad) + (not math.isfinite(g[0]) or g[0] <= 0); print(f"{p}: {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
+                                                                                                 + f"by the controller's table the arms have {1e3 * g[0]:.2f} mm of air at least, at {g[1]:.3f} s", flush=True)
         for w, d, s, at in o[:12]: d > 1e-4 and print(f"   {'FAIL' if d > LIMIT else 'ok  '} {w:50s} {1e3 * d:5.1f} mm at {s:.3f} s")
         os.makedirs(FS.OUT, exist_ok=True); V = json.load(open(f)) if os.path.exists(f) else {}; V[os.path.basename(p)[:-5]] = dict(rec=FS.sha(p), robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")), bad=[(w, round(d, 5), round(s, 3)) for w, d, s, _ in bad], air=g, looks=looks); json.dump(V, open(f, "w"), indent=1)      # filmspec.proven() asks for it
     sys.exit(1 if e else 0)
