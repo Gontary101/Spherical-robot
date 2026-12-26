@@ -155,6 +155,9 @@ def execute(args):
     proof = checked_table(args.table, args.sha256)
     args.output.mkdir(parents=True, exist_ok=False)
     trial = prepare(args.mission, args.seed)
+    if args.guide_skate:
+        trial.nav.local.skate_speed = .25
+        trial.stage.log.append(dict(event="guide skate proposals", t=0., m_s=.25))
     if args.guide_pass:
         trial.enable_guide_pass()
     if args.guide_wait:
@@ -225,6 +228,7 @@ def main():
     parser.add_argument("--sha256", required=True, help="trusted SHA-256 of the CAD mass export")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
+    parser.add_argument("--guide-skate", action="store_true", help="use the same 0.25 m/s proposal bound as the round")
     parser.add_argument("--guide-pass", action="store_true", help="cooperative guide detour at occupied route points")
     parser.add_argument("--guide-wait", action="store_true", help="cooperative guide waits at blind corners")
     parser.add_argument("--slide-round", action="store_true", help="target 0.4 m/s landing slide on the round")
@@ -242,8 +246,8 @@ def main():
         parser.error("--aisle-priority requires follow_me and --street-clearance")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
-    if (args.guide_pass or args.guide_wait) and args.mission != "follow_me":
-        parser.error("--guide-pass and --guide-wait require follow_me")
+    if (args.guide_pass or args.guide_wait or args.guide_skate) and args.mission != "follow_me":
+        parser.error("guide options require follow_me")
     if (args.slide_round or args.yield_ball) and args.mission != "daily_round":
         parser.error("--slide-round and --yield-ball require daily_round")
     if args.until is None:
