@@ -265,6 +265,7 @@ class Actors(BF.Actors):
 
     def build(self, k):
         """Every piece where the plan has it at this frame, with its movement while the shutter is open."""
+        old_actions = []
         kk = np.array([k - .5, k, k + .5])
         for piece, r, p, q, V in self.motion.frame(k):
             parts = self.pieces[piece]
@@ -278,8 +279,9 @@ class Actors(BF.Actors):
             if piece in self.line: self.lay(self.parts[parts[0]], piece, float(V[1]), self.rest[piece])
             self.stood[piece] = now
             for n in parts:
-                o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and bpy.data.actions.remove(a); o.location, o.rotation_quaternion = p[1], q[1]
+                o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and old_actions.append(a); o.location, o.rotation_quaternion = p[1], q[1]
                 if not stands: BF.key_pose(o, kk, p, q)
+        if old_actions: bpy.data.batch_remove(ids=old_actions)
 
     def settle(self, body, r, p, q):
         """After the last moment of the plan (r < 0) the closed ball is let go: every body moves as in the recording of the shot, from its first moment on, at which it stands a few mm above the floor."""
