@@ -19,6 +19,28 @@ def fixture():
 
 
 class GuideCase(unittest.TestCase):
+    def test_street_furniture(self):
+        from lane_clearance import steer
+        w = fixture()
+        w.G = [dict(name="cabinet", type="box", pos=[5., 4., .7], size=[.22, .45, .4], dyn=True)]
+        actors = Actors([person("person1", [(4.25, 4.), (4.25, 6.)])])
+        actors.lane_plan = GuidePlan(w, PERSON[0])
+        actors.street_event = dict(holds=0, steers=0)
+        p = actors.dyn[0]
+        goal = np.array([0., 1.])
+        robot = np.array([8., 7.])
+        np.testing.assert_array_equal(steer(actors, p, goal, goal, robot, street=True), goal)
+        self.assertEqual(actors.street_event["steers"], 0)
+        u = np.array([1., 0.])
+        self.assertFalse(actors.lane_plan.segment(p["p"], p["p"]+.35*u))
+        alternate = steer(actors, p, u, goal, robot, street=True)
+        self.assertEqual(actors.street_event["steers"], 1)
+        self.assertTrue(actors.lane_plan.segment(p["p"], p["p"]+.35*alternate))
+        actors.ground_ball = p["p"] + .5*alternate
+        actors.ball_off = .45
+        alternate = steer(actors, p, u, goal, robot, street=True)
+        self.assertGreaterEqual(math.dist(p["p"]+.35*alternate, actors.ground_ball), actors.ball_off)
+
     def test_market_stall_bypass(self):
         w = fixture()
         w.G = [dict(name="stall", type="box", pos=[5., 3., .7], size=[1., .50, .4]),

@@ -222,6 +222,9 @@ class Actors:
         if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
             from lane_clearance import steer
             u = steer(self, o, u, d / r, robot)
+        elif hasattr(self, "street_event") and a["name"].startswith("person"):
+            from lane_clearance import steer
+            u = steer(self, o, u, d / r, robot, street=True)
         if a["name"] not in self.phones:                    # nor, out of somebody's way, into the robot
             near = self._off(o["p"] + 0.05 * u, robot)
             if near < 0 and near < self._off(o["p"], robot):
@@ -801,6 +804,14 @@ class Play:
         plan = self.stage.actors.guide_plan
         plan.corner_range = KEEP + .35
         self.stage.log.append(dict(event="guide corner wait", t=0., range_m=plan.corner_range))
+
+    def enable_street_clearance(self):
+        """Use the same furniture survey for walkers leaving the public footpath."""
+        actors = self.stage.actors
+        if self.i != -1 or not hasattr(actors, "lane_plan") or hasattr(actors, "street_event"):
+            raise ValueError("use street clearance with a fresh lane clearance survey")
+        actors.street_event = dict(event="street clearance", t=0., steers=0, holds=0)
+        self.stage.log.append(actors.street_event)
 
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""

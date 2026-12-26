@@ -1,15 +1,19 @@
-"""Optional market pedestrian steering. No coupling to robot autonomy."""
+"""Optional pedestrian steering around street and market furniture."""
 import math
 import numpy as np
 
 
-def steer(actors, state, step, toward, robot):
+def steer(actors, state, step, toward, robot, *, street=False):
     """Step around a stall or walker, testing 35 cm of the next stride."""
     p = state["p"]
     speed = np.linalg.norm(step)
     if speed < 1.e-9:
         return step
     route = actors.lane_plan
+    log = actors.street_event if street else actors.lane_event
+    if street and route.segment(p, p + (.35/speed) * step):
+        return step
+    ball = getattr(actors, "ground_ball", None)
     margin = .62
     neighbours = [k["p"] for k in actors.dyn if k is not state and k["here"]
                   and math.dist(k["p"], p) < margin + .35]
@@ -18,6 +22,10 @@ def steer(actors, state, step, toward, robot):
     def clear(u):
         if not route.segment(p, p + .35*u):
             return False
+        if ball is not None:
+            d = ball-p
+            if d @ u > 0. and np.linalg.norm(d - min(.35, d @ u)*u) < actors.ball_off:
+                return False
         for other in neighbours:
             v = other-p
             along = v @ u
@@ -31,7 +39,7 @@ def steer(actors, state, step, toward, robot):
     # Do not keep turning back toward a walker on the first step of
     # a pass. Pick a side with enough floor space for the whole body.
     perp = np.array([-toward[1], toward[0]])
-    for q in sorted(neighbours, key=lambda x: math.dist(x,p)):
+    for q in sorted(neighbours, key=lambda x: math.dist(x, p)):
         d = q - p
         gap = d @ toward
         if gap <= 0. or abs(d @ perp) >= .7:
@@ -44,7 +52,7 @@ def steer(actors, state, step, toward, robot):
                 theta = math.radians(degrees)
                 u = math.cos(theta) * toward + sign * math.sin(theta) * perp
                 if clear(u):
-                    actors.lane_event["steers"] += 1
+                    log["steers"] += 1
                     return u
         break
     # Fallback for a fixed obstruction or when both sides are crowded.
@@ -55,7 +63,7 @@ def steer(actors, state, step, toward, robot):
         for sign in (-1., 1.):
             u = np.array([c*toward[0]-sign*s*toward[1], sign*s*toward[0]+c*toward[1]])
             if clear(u):
-                actors.lane_event["steers"] += 1
+                log["steers"] += 1
                 return u * min(1., speed)
-    actors.lane_event["holds"] += 1
+    log["holds"] += 1
     return np.zeros(2)
