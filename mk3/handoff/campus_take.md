@@ -448,3 +448,63 @@ The archive SHA-256 was `84b43939d72a1f5e15fa670431ee2da8c3e3d0e2b06978368815018
 The lane scenario package `campus23.zip` uses navigation `2fa6ace`, controller `8935820` and world `29ed3ab`. The archive SHA-256 is `99f91ff5fbf1c6362e1ab667d23cb709c4bef61ee6544abcd8918fc73ea47b5c`. The external `campus_guide.sh` selects `--lane-pass` on this package. It changes how a lane walker approaches the side they have already chosen to pass the robot. Once the pedestrian has waited and started the pass, the desired direction points toward a gap 20 cm beyond the 75 cm axle exclusion. All 35 cm stride probes and the existing per-tick clearance tests remain active. The guide, robot and street walkers get no direct changes from this option.
 
 In a 140 s restart of the preceding guide scenario, the robot lost the guide at 161.7 s, eventually failing arrival four at 186.8 s. The next eleven scans contained no guide returns and the following one had only two points. The existing deadline remained 1.2 s. A paired development test from the 160 s checkpoint (SHA-256 `f682e8843463fbaa3f82ee06af4e14e3717c57460f237d79fa9f7df45fb0b010`) with the earlier lateral approach confirmed the original identifier at 162.8 s. At 182 s, the last accepted observation was at 181.8 s, with no incorrect, stale or ambiguous assignments. The new interval contained 11,000 load samples, no limit excursions and no pedestrian reversals. The conservative pedestrian gap was 157.1 mm. This partial scenario is a development check, with no proof of a fourth arrival.
+
+### Campus24 development pilot
+
+The two daily starts use seed 0, the 35.580 kg package and the same WBC and tyre law as campus17. All load limits and final braking checks apply. The versions below share the pilot's simulator and controller except for the terrain module, SHA-256 `a4e149b2edfeba6a0b5590aca49b927d2ee384a5e8711c99dbd4964e11aef366`. The lane experiment changes the behavior of simulated pedestrians. Keep its outcomes separate from the reference with the earlier walkers.
+
+The archive SHA-256 is `1d30703966a23269d463619f6a4f90a8e440e7514a0f8f1d7892072b6b2aeab8`. The SHA-256 of SHA256SUMS is `6c283575fe369df4f870a70ee6b8d72b7bda5c1d8b48f2a4eb432f4594a9d409`. Rebuild from the repository with the same measured mass file.
+
+```bash
+python mk3/autonomy/tools/campus_bundle.py campus24.zip --nav 12184b7 \
+  --control e8dfe73 --climb 12184b7 --world 29ed3ab --checkpoints \
+  --table "$MASS_TABLE" --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+```
+
+In each clean extraction, the command below starts both runs from rest. Keep the two directories separate on the same host. A restart is a diagnostic only. The first release check requires an independently measured ball impulse on both runs. The actor clock check reads the complete streams and verifies every duplicate at 60 Hz and every pedestrian displacement against the speed recorded at the native 50 Hz. The report retains reversals for review. The cuts carry the original recorded samples, the time of the cut and the actor clock identifier.
+
+```bash
+set -eu
+export OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+export PYTHONPATH=$PWD/mk3/autonomy
+sha256sum --quiet -c SHA256SUMS
+for out in tour replay
+do
+  status=0
+  python -u mk3/autonomy/tools/campus_impulse.py daily_round --table mass_properties.json \
+    --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b \
+    --seed 0 --yield-ball --wait-throw --slide-round --reverse-support --paved-support \
+    --roller-edge --lane-yield --lane-clearance --street-clearance --record --keep \
+    --scan-step 8 --scan-step 9 --scan-step 10 --output "$out" > "$out.log" 2>&1 || status=$?
+  printf '%s\n' "$status" > "$out.status"
+  test -s "$out/impact.json"
+done
+bash "$TOOLS/campus_daily_proof.sh" "$CASE" "$ARCHIVE" "$TOOLS/manifest.json" tour replay validation
+```
+
+Here `CASE` is `daily40B` or `daily40C`, `ARCHIVE` is the original campus24 ZIP, and `TOOLS` is the extracted cuts8 kit (ZIP SHA-256 `5cee5cfd2e8add9b1374ff030e2de22f73fb0f44527c1fdd11b1477b5f7837dc`). The independent reference manifest SHA-256 is `8b9dbabcf8deea36cba2aef3b52904431978da05d2067ced5cd41f9acda461c7`. Retain both exit codes. A contact, including the planned throw, can produce a nonzero status. Any exception, missing artifact or failed verification leaves the case unresolved. The proof script enforces the two full mission verdicts, measures, files, source hashes and launch and contact conditions. A local 0.2 s start with 100 integration steps produced identical recorder bytes with and without the observer, and on an independent run. The two instrumented starts had 13 frames, ten distinct actor times and three repeated rows. Both retained the expected incomplete mission and absent launch findings.
+
+#### Rear support on a rough descent
+
+The paving flag outlasts a rough patch and reduces the lift threshold from 12 to 7 mm. At 662.8 s the apparent step measured 8.51 mm above a fitted slope while the raw 80 mm profile descended by at least 6.27 mm. A second lift of the loaded rear foot removed braking support. The original reverse check alone reproduced this overload.
+
+`--paved-support` requires `--reverse-support`. It applies only in slow reverse at up to 0.30 m/s on a measured descent, before a lift or tactile reflex, with the tyre edge reading below 7 mm and no net rise over 80 mm. A lateral obstruction keeps priority. A positive planner reading below 3.5 mm and no raw 40 mm rise above 3.5 mm at either roller are necessary. As a separate check, seven-sample means 200 mm ahead of and behind the tip are compared with the support tangent. The absolute residual must be below 7 mm on every row and below 3.5 mm on each paired tyre and rear roller track. Only then can the ordinary slow-speed threshold apply to this look. Log these decisions in `reverse support.paved_vetoes`.
+
+The earlier candidate using only the local and planner observations suppressed 271 of 851 rear lifts when the independent planner incorrectly reported 0.1 mm at a real rise. The 400 mm check restored all of them. Run `python mk3/autonomy/tools/campus_paved.py --out survey.json` for the 12,096 paired looks. Each of three planner conditions had 851 original and retained lifts over 2,304 approaches to rises and 56 over 1,728 approaches to drops and level ground. The small-map tests include a continuous sinusoidal grade on which the paving response does change. The survey describes detector decisions, including existing misses. It gives no force guarantee for arbitrary profiles.
+
+The development restart at 660 s used checkpoint SHA-256 `50501c8f4bdd3bdee605d039001cfd1d754d32f8d6f4a861d670e0a14ee3b4f2` and 3,000 command steps on each host. Both modified cases retained the old WBC and enabled both terrain options. The front roller detector added zero lifts in 600 looks on this descent. Each had 57 paving decisions and one conventional reverse veto in 327 checks.
+
+| Host and scenario | Peak soft100 (N) | Peak speed magnitude (m/s) | Steps with rear lift |
+| --- | ---: | ---: | ---: |
+| Intel Xeon, original | 879.9052 | 0.7977 | 200 |
+| Intel Xeon, revised | 79.3267 | 0.4677 | 70 |
+| AMD EPYC 7B12, original | 879.9051 | 0.7977 | 200 |
+| AMD EPYC 7B12, revised | 79.3267 | 0.4677 | 70 |
+
+The 570 N soft100 limit was unchanged. On the prior 630–636 s legacy restart the same revised terrain module retained the reduction to 152.550 N and 0.255 m/s with 25 conventional vetoes and zero paving decisions. None of these windows evaluates a complete tour.
+
+#### Constricted market pass
+
+At 900 s in the earlier B recording, two real walker tracks had fresh estimates. A proposed robot-only retreat was rejected by the terrain edge layer behind the rear tip. No safety limit was removed. The historical walker had already waited and selected the side of the robot occupied by the stall. In the optional `--lane-yield` experiment, after the usual wait and side selection, the walker checks a 700 mm longitudinal strip at offsets 0.80–1.05 m opposite the axle. Only a blocked first choice and a clear alternate side allow a new proposal. An oncoming or stopped person occupying that strip has priority. The 350 mm stride check, static and dynamic clearances and original speed bounds still apply. The `lane yielding` event logs a subset of the `lane clearance` holds and steering proposals.
+
+The two paired 30 s windows used checkpoint SHA-256 `47f56f4317f2a1de30e54d440e5213ecb47beefcb2de46adb18e16681ebe16f8` (B, 900 s) and `646ccd6eb5f76cb81f21ce5cb128883a0e4321341f9ed745af6627b1d2a4ab86` (C, 800 s). B remained blocked with the historical walkers and reached the market at 927.0 s with the changed scenario. C arrived at 813.7 s with the historical walkers and 819.8 s in the variant. The conservative pedestrian gaps in the revised windows were 111.27 and 110.36 mm. There were no new contacts, overlaps, motion reversals or force excursions in either window. C retained the original contact and earlier overload in its parent record. These paired tests isolate the change to pedestrian behavior. A later full run still has to meet every mission and film criterion.
