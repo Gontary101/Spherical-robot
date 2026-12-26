@@ -6,6 +6,9 @@ the state machine still expects it. A positive motor torque that would have
 maintained the roller force then accelerates the free arm. Reducing the
 force throughout this phase can starve the next crest of pitch momentum.
 
+See the [follow-up campaigns](FOLLOWUP.md) for paired failures,
+including the force history after a rollback.
+
 ## Optional revisions 34 and 35
 
 The [last-riser reach test](REACH.md) allows a limited drive reserve
