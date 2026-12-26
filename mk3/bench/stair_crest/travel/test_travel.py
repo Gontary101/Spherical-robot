@@ -73,6 +73,24 @@ class TravelBench(unittest.TestCase):
             report.checked(data.replace('["edge"]', "[]"), jobs)
         self.assertEqual(len(report.checked(refusal, jobs, partial=True)), 1)
 
+    def test_optional_reserve(self):
+        dest = travel.build(self.root / "guard", revision=31)
+        env = dict(
+            os.environ,
+            NUMBA_DISABLE_JIT="1",
+            TREAD="best",
+            N="7",
+            OPENBLAS_NUM_THREADS="1",
+        )
+        env.pop("GYRA_MK3_MASSES", None)
+        for script in ("_travel.py", "_transfer.py", "_reserve.py"):
+            subprocess.run(
+                [sys.executable, "-I", "-B", str(HERE / script)],
+                cwd=dest,
+                env=env,
+                check=True,
+            )
+
     def test_meter_and_controller(self):
         dest = travel.build(self.root / "candidate")
         env = dict(

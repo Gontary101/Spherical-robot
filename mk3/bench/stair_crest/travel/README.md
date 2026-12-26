@@ -6,6 +6,15 @@ the state machine still expects it. A positive motor torque that would have
 maintained the roller force then accelerates the free arm. Reducing the
 force throughout this phase can starve the next crest of pitch momentum.
 
+## Optional revision 31
+
+The [stress panel](SENSITIVITY.md) identified loaded retreats after
+small changes to starting position and motor latency. The
+[reserve controller](RESERVE.md) is available as an explicit option
+with `build_travel.py /tmp/travel31 --revision 31`. Use the same
+option with `--verify`. The default remains the original revision 30.
+Neither revision authorises an ascent on hardware.
+
 ## Evidence and laws
 
 The upper joint limit in the MJCF is 4.2656 rad. The controller

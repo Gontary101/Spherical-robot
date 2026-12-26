@@ -1,0 +1,175 @@
+--- a/ctlb.py
++++ b/ctlb.py
+@@ -213,7 +213,15 @@
+     # two prior front requests, plus 'last' from the preceding tick.
+     if mem[1]>n or (mem[1]==n and mem[0]==1.):
+         return
++    late=mem[111]<-1.
+     oldest=mem[112]
++    if late:
++        # Slots 37 and 38 are free while the separate downhill
++        # controller is inactive. Keep two extra front requests.
++        fifth=mem[37]
++        fourth=mem[38]
++        mem[37]=fourth
++        mem[38]=oldest
+     older=mem[113]
+     mem[112]=older
+     mem[113]=last
+@@ -224,13 +232,14 @@
+     # Coast and accelerate under any commands still in flight at
+     # the 4 ms and 6 ms delays. Model a free joint, J=.14 kg m^2.
+     g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
+-    for lag in (2,3):
++    for lag in (2,3,4,5):
++        if lag>3 and not late:break
+         if lag==3 and mem[111]>=2.:
+             continue
+         q=s[12]
+         w=s[14]
+         for j in range(3-lag,3):
+-            u=oldest if j==0 else older if j==1 else last
++            u=fifth if j==-2 else fourth if j==-1 else oldest if j==0 else older if j==1 else last
+             a=(u-g)/.14
+             q+=dt*(w+.5*dt*a)
+             w+=dt*a
+@@ -625,6 +634,97 @@
+     tau[2]+=frac*tf
+     tau[3]+=frac*tr
+@SPACE@
++@njit(cache=True)
++def _reserve(s,mem,n,M,tau):
++    # The nominal crossing clears on an estimated angle. Near the
++    # last crown, include horizontal map uncertainty in the potential
++    # still to climb. Keep the ordinary crossing and retreat tests.
++    if mem[1]!=n or mem[0]!=1. or mem[12]>0. or mem[3]!=0. or mem[67]<=0.: return
++    a=mem[14]
++    if not 0.<a<.25:return
++    # Include the 3% odometry scale on a notch and one 6 mm rise
++    # uncertainty as a horizontal reserve, about 14 mm total.
++    angle=a+(.03*.25+SR)/RE
++    speed=mem[65]
++    target=math.sqrt(.10**2+2.*G*RE*(1.-math.cos(angle)))
++    deficit=target-speed
++    if deficit<=0.:return
++    phi,om=s[6],s[7]
++    # Only use a rolling tyre, with enough pitch range to stop.
++    slip=(R-SINK)*(.5*(s[16]+s[17])-om)-speed
++    weight=clamp(deficit/.05,0.,1.)*clamp((.20-abs(slip))/.10,0.,1.)
++    stop=phi+.018*max(om,0.)+max(om,0.)**2/(2.*40.)
++    weight*=clamp((1.32-stop)/.06,0.,1.)
++    # Ask for gravity compensation and speed error recovery in 120 ms.
++    effort=M*(R-SINK)*(G*math.sin(angle)+deficit/.12)
++    change=weight*clamp(effort-tau[0]-tau[1],0.,24.)
++    if change<=0.:return
++    # Prefer the same direct moment. Keep the retraction limited by
++    # its stopping angle and the existing torque ceiling.
++    ret=max(-s[14],0.)
++    room=s[12]-STOW-.08-.012*ret-ret**2/160.
++    front=clamp(tau[2]+12.,0.,change)*clamp(room/.06,0.,1.)
++    tau[2]-=front
++    for j in range(2):
++        tau[j]=clamp(tau[j]+.5*change,-120.,120.)
++
++@njit(cache=True)
++def _descent(s,mem,n,tau):
++    # The rear tip can still be in the air as the pitch rate
++    # dominates the front tip's descent onto the next tread.
++    if not (1.<mem[1]<n and mem[0]==0. and mem[2]<2. and mem[3]<2.):return
++    phi,om=s[6],s[7]
++    down=PX*math.cos(phi)*om
++    if down>=-VD:return
++    a=STOW-s[12]+phi
++    J=L*math.cos(a)
++    if J<.1:return
++    # Over the lower flat the next-but-one tread is two rises up.
++    # Include crest and survey errors in the touchdown band.
++    gap=R-SINK+PX*math.sin(phi)+L*math.sin(a)-TR-2.*.1286
++    if not -.03<gap<.035:return
++    v=s[5]+down+J*(om-s[14])
++    g=-G*ARM_G*math.cos(a)
++    tau[2]=min(tau[2],max(-40.,g+12.*(v+.2)/J))
++
++@njit(cache=True)
++def _travel(s,mem,n,tau):
++    if mem[1]!=n or mem[0]!=1.:return
++    if mem[12]>0.:
++        # Retreat can unload a rear roller or push the elbow past
++        # vertical. Keep the end impedance active even when the
++        # return branch requests support.
++        j=3
++        a=STOW-s[13]-s[6]
++    elif mem[3]==0.:
++        j=2
++        a=STOW-s[12]+s[6]
++    else:return
++    q=s[10+j]
++    w=s[12+j]
++    if q<QMAX-.20:return
++    # In addition to the nominal 15 mrad, reserve the free swing
++    # under 200 rad/s² for a 10 ms lag plus one sample.
++    gap=.015+.5*200.*.012**2
++    g=-G*ARM_G*math.cos(a)
++    cap=g+950.*(QMAX-gap-q)-18.*w
++    tau[j]=min(tau[j],max(-80.,cap))
++
++@njit(cache=True)
++def _allowance(s,mem,n,P):
++    if mem[1]!=n or mem[0]!=1. or mem[3]!=2. or mem[12]>0.:return P
++    phi,om=s[6],s[7]
++    a=STOW-s[13]-phi
++    closing=s[3]+PX*math.sin(phi)*om-L*math.sin(a)*(s[15]+om)
++    # At small lever arms the load-transfer controller loses authority.
++    # Predict that cutoff over one command and a 10 ms transport
++    # interval, and reserve the full response time before the riser.
++    jr=L*math.cos(a-.012*(s[15]+om))
++    if closing<=0. or jr>=.10:return P
++    adjusted=P.copy()
++    adjusted[4*NK+41]+=.004*closing
++    return adjusted
++
+ @njit(cache=False)
+ def control_climb(s,P,mem,X,H,n,M,dt,tau):
+     """The way up (ctl.control); a step that fails is gone back down with the controller above, the same as for the way down. P: the climber's table and then this one's (NB).
+@@ -643,7 +743,7 @@
+         previous=tau[3]
+         idx=mem[1]
+         planted=mem[0]==1. and mem[3]==2.
+-        params=P
++        params=_allowance(s,mem,n,P)
+         control(s,params,mem,X,H,n,M,dt,tau)
+         if first_rest and mem[0]==1. and mem[3]==2.:
+             # At the first settled notch the rear roller and main wheels
+@@ -688,6 +788,9 @@
+         if 1.0>0.:_share_pitch_brake(s,mem,n,X,H,tau)
+         _cushion(s,mem,n,X,H,M,tau)
+         _load_wheels(s,mem,n,X,P,M,tau,dt,last_drive,planted and idx==n)
++        _reserve(s,mem,n,M,tau)
++        _descent(s,mem,n,tau)
++        _travel(s,mem,n,tau)
+         if n>2 and mem[1]==2. and mem[0]==0. and mem[2]==0. and mem[30]==0.:
+             # During free retraction a step in motor torque gives a
+             # timing marker. Only the arm/link inertia follows pitch,
+@@ -695,13 +798,20 @@
+             mem[79]=.14*s[14]-.11*s[7]
+             mem[80]=mem[112]
+             jump=abs(prior-mem[112])
+-            if momentum!=0. and s[14]<-.1 and 2.4<s[12]<4. and jump>=10.:
++            if momentum!=0. and s[14]<-.1 and 2.4<s[12]<4. and (jump>=10. or min(-prior,-mem[112])>20.):
+                 g=-G*ARM_G*math.cos(STOW-s[12]+s[6])
+                 effort=(mem[79]-momentum)/dt+g+.15*s[14]-.8
+                 # k-3 or k-4 drove the preceding sample. Two clear
+                 # k-3 responses identify 4 ms. Contradictions or
+                 # insufficient evidence retain both transport delays.
+-                if abs(effort-prior)<.25*jump:
++                # During fast free retraction both nominal histories
++                # predict substantial braking. Less than half the
++                # weaker request suggests additional transport delay.
++                if min(-prior,-mem[112])>20. and effort>-.5*min(-prior,-mem[112]):
++                    mem[111]=-2.
++                elif jump<10. or mem[111]<-1.:
++                    pass
++                elif abs(effort-prior)<.25*jump:
+                     mem[111]=-1.
+                 elif mem[111]>=0. and abs(effort-mem[112])<.25*jump:
+                     mem[111]+=1.
