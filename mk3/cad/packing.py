@@ -5,6 +5,7 @@
 Regions of the ball (outline S.wheel_profile() turned about the axle): centre |y| <= 65; bowls (stationary, iface.pod_envelope);
 arm sweep (must stay empty because the arms pass through it); wheels (hub, disc, shell, tread, cap)."""
 import json
+from types import SimpleNamespace
 
 import numpy as np
 from matplotlib.path import Path
@@ -72,7 +73,8 @@ def test():
     W = cq.Workplane
     P = [W().circle(100).extrude(80).faces(">Z").shell(-3).translate((3, -9, 20)), W().sphere(45).cut(W().circle(12).extrude(200, both=True)).translate((-120, 60, -50)),
          W("XZ").circle(150).extrude(1.5).translate((0, 120, 0))]
-    occ = sample([type("P", (), {"shape": p.val()}) for p in P])[3]
+    fixtures = ("test_cup", "test_bored_ball", "test_sheet")
+    occ = sample([SimpleNamespace(name=name, shape=p.val()) for name, p in zip(fixtures, P, strict=True)])[3]
     for n, p in enumerate(P, 1):
         got, exact = (occ == n).sum() * 0.064, p.val().Volume() / 1000
         print(f"{got:7.1f} cm3 sampled, {exact:7.1f} exact")
