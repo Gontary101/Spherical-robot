@@ -90,3 +90,61 @@ empty working directories. Retain any discrepancy on a new run.
 
 The [historical safety decision](../../../handoff/stairs.md) and the
 [hardware limitations](HARDWARE.md) still apply to all revisions.
+
+## Revision 33
+
+The [normal approach guard](DESCENT.md) and
+[braking projection](BRAKING.md) addressed the four targeted
+regressions of revision 31. The 180 perturbations all passed on
+both hosts, including the 10 ms extrapolation. Two different
+failures appeared on the seven-riser cohort.
+
+| Result | B | C |
+|---|---:|---:|
+| Proposed | 1,861 | 1,861 |
+| Grip refusal | 248 | 248 |
+| Started | 1,613 | 1,613 |
+| Reached the landing | 1,611 | 1,611 |
+| Reached the landing within limits | 1,611 | 1,611 |
+| Retried departures | 192 | 188 |
+| Nonpositive joint margin | 1 | 1 |
+| No positive vertical group at some point during the last ascent | 0 | 0 |
+| Within limits on the separate 180-row panel | 180 | 180 |
+
+The [two failure analyses](REACH.md) agree with the B scores and
+support records. Both hosts gave the same verdicts on all 1,861
+proposals. On `pair/37102` two placement timeouts prevented the
+seventh ascent. On `pair/37396` the robot started to retreat on the
+last ascent, rolled back over a previous edge and exceeded the rear
+upper limit by 18.732 mrad. It finished with five completed risers.
+Nine of the thirteen checks failed, including both root loads.
+Neither stop code 10 is counted by the historical fall indicator.
+
+There were 515 and 481 intervals without a positive vertical group
+in active ascent, affecting 391 and 377 starts. All were on risers
+two to six, with durations of 2 to 8 ms and none under simultaneous
+arm placement commands. After the rollback on `pair/37396` the
+full-flight scan found six further intervals of 10, 22, 26, 24, 56
+and 10 ms on both hosts. The active-ascent measure excludes them.
+The absence of a seventh-riser interruption in that measure cannot
+establish a successful climb.
+
+On each host 13 departures had a seventh-riser front interruption
+lasting at least 18 ms during dual commands. The longest remained
+32 ms on `history/33052`. The available reactions fell short of the
+weight impulse by 5.621 N s on that interval.
+
+### Verification
+
+For `GYRA-crest33-campagnes.zip`, SHA-256
+`497798048b14b8c2f8b99e92be44f031dd3e325c041760415bdebe6a2adf9e3a`,
+use the commands below from a fresh extraction. The replay comparisons
+include the fourteen regression trials and the two failed missions.
+
+```sh
+sha256sum --quiet -c SHA256SUMS
+python -B verify33.py
+python -B "$GYRA/mk3/bench/stair_crest/travel/build_scan.py" rebuilt --revision 33
+python -B receipt.py bench.zip rebuilt >receipt-repeat.json
+cmp receipt.json receipt-repeat.json
+```
