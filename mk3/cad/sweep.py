@@ -121,11 +121,16 @@ ERR = {}                                                                      # 
 
 class Body:
     """Surface of one part (or group), with its (r, y) region about a pivot."""
-    def __init__(self, name, V_, F, err):
-        self.name, self.V, self.F, self.err = name, V_, F, err
+    def __init__(self, name, V_, F, err, *, shape=None):
+        self.name = name
+        self.shape = shape if err > TOL else None
+        self.set_mesh(V_, F, err)
         ERR[name] = max(err, ERR.get(name, 0.0))
-        self.m = bvh(V_, F)
-        self.y = (V_[:, 1].min(), V_[:, 1].max())
+
+    def set_mesh(self, vertices, faces, error):
+        tree = bvh(vertices, faces)
+        self.y = (vertices[:, 1].min(), vertices[:, 1].max())
+        self.V, self.F, self.err, self.m = vertices, faces, error, tree
 
     def region(self, c):
         """(y from, y to) of the surface for every mm of radius about the axis through c, its largest radius, its error."""
@@ -169,19 +174,17 @@ FIT = {("shaft", "snout"): 0.3, ("shaft", "drive"): 0.4, ("hub", "snout"): 0.4, 
 FREE = ("skate_", "omni_", "tip_end_screw")                         # turns on the tip axle
 
 
-def swept_surface(shape):
-    """Keep the original measured error, refining if the target is missed.
-
-    A long toroidal edge may exceed the requested chordal tolerance by an
-    order of magnitude. The error of that *whole* part is subtracted at
-    every point on it. Use the same verified upper bound as the assembly
-    proof on such shapes. Never reduce the allowance on an existing mesh.
-    """
-    vertices, faces, err = surface(shape, TOL)
-    if err <= TOL:
-        return vertices, faces, err
-    vertices, faces = tri(shape, TOL)
-    return vertices, faces, TOL
+def refine(b):
+    """Only for an unresolved pair. The original allowance stays valid until
+    tri has independently checked a finer tessellation of the exact solid."""
+    if b.shape is None:
+        return
+    v, f = tri(b.shape, TOL)
+    # The stationary group can be a temporary concatenation of base + mast.
+    # Retain this object in every group, also for the subsequent wheel test.
+    b.set_mesh(v, f, TOL)
+    b.shape = None
+    ERR[b.name] = b.err
 
 
 def bodies(mods):
@@ -196,7 +199,8 @@ def bodies(mods):
     for p in parts:
         if p.name.startswith("bearing") and p.body in ("wheelL", "wheelR"):                    # its inner ring stands still
             rotor[p.name] = cyl(28.25, (0, -300, 0), (0, 300, 0))
-    M = {p.name: swept_surface(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape) for p in parts}
+    shapes = {p.name: p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape for p in parts}
+    M = {k: surface(v, TOL) for k, v in shapes.items()}
     arm, base, near_w, wheel, mast = {1: [], -1: []}, [], [], {1: [], -1: []}, []
     for sd, t in A.TAG.items():
         c = A.pt(A.at(sd), (S.ARM_L, 0, 0)).toTuple()
@@ -207,12 +211,12 @@ def bodies(mods):
                 if p.name.startswith(FREE):
                     W["outer" if sd * m[0][:, 1].mean() > A.YM else "inner"].append(m)
                 else:
-                    arm[sd].append(Body(p.name, *m))
+                    arm[sd].append(Body(p.name, *m, shape=shapes[p.name]))
         arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m)[:2], c, 0.125, solid_core=True), merged(m)[2]) for k, m in W.items() if m]
     for p in parts:
         V_, F, err = M[p.name]
         if p.body in ("base", "mast"):
-            (mast if p.body == "mast" else base).append(Body(p.name, V_, F, err))
+            (mast if p.body == "mast" else base).append(Body(p.name, V_, F, err, shape=shapes[p.name]))
         elif p.body in ("wheelL", "wheelR"):
             wheel[1 if p.body == "wheelL" else -1].append((p.name, V_, F, err))
             F = F[np.abs(V_[:, 1][F]).min(1) < 75]
@@ -254,6 +258,27 @@ def minimum(f, box_, rho, budget=20000):
 
 
 def against_body(arm, base, ok):
+    """Resolve the complete sweep with measured per-part errors. An inconclusive
+    bound warrants a second mesh only for solids involved in that bound.
+    Repeat the *whole* search including the radial prune and angular slope
+    with the new vertices, faces and error. Revolved envelopes are not solids
+    that can be replaced by a single mesh of the original part.
+    """
+    rows, apart = _against_body(arm, base, ok)
+    uncertain = {name for row in rows if not row[4] for name in row[1:3]}
+    changed = False
+    for group in (*arm.values(), base):
+        for b in group:
+            if b.name in uncertain and b.shape is not None:
+                print(f"refining {b.name}: measured {b.err:.5f} mm, target {TOL} mm", flush=True)
+                refine(b)
+                changed = True
+    if changed:
+        return _against_body(arm, base, ok)
+    return rows, apart
+
+
+def _against_body(arm, base, ok):
     out, apart = [], [9e9, ""]
     for sd in (1, -1):
         c = (sd * S.PIVOT_X, 0, S.PIVOT_Z)
@@ -284,10 +309,11 @@ def path(s, end):
     return unfold(s / (S.STOW_DEG - min(end) + LEAD), end)
 
 
-def near(a, ys):
+def near(a, other):
     """The part of a surface that lies within NEED of a range of y: the rest can not come that close to a body in this range."""
     y = a.V[:, 1][a.F]
-    F = a.F[(y.max(1) > ys[0] - NEED - 0.5) & (y.min(1) < ys[1] + NEED + 0.5)]                  # 0.5: more than any error
+    ys, margin = other.y, NEED + a.err + other.err
+    F = a.F[(y.max(1) >= ys[0] - margin) & (y.min(1) <= ys[1] + margin)]
     return Body(a.name, a.V[np.unique(F)], np.searchsorted(np.unique(F), F), a.err) if len(F) else None
 
 
@@ -300,7 +326,7 @@ def arm_arm(arm, where, box_, slope):
         G_[sd] = [Body(f"arm {A.TAG[sd]}", *merged([(a.V, a.F, a.err) for a in rest]))] + [a for a in arm[sd] if "tip wheel" in a.name]
     for a0 in G_[1]:
         for b0 in G_[-1]:
-            a, b = near(a0, b0.y), near(b0, a0.y)
+            a, b = near(a0, b0), near(b0, a0)
             if not a or not b:
                 out.append((max(a0.y[0] - b0.y[1], b0.y[0] - a0.y[1]) - a0.err - b0.err, a0.name, b0.name, [], True))
                 continue
