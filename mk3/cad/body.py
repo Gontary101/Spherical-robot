@@ -1,10 +1,10 @@
 """
-Body module. Two identical 5 mm side plates are the frame; a bent pan and a machined channel tie them; the mast box stands on the ring between the drives and carries the bays.
+Body module. Two handed plates with integral arches form the sides of the frame; a bent pan and a machined channel tie them; the mast box stands on the ring between the drives and carries the bays.
 Whatever can be is C2 symmetric about z, so the front part is also the rear one and the left one also the right one.
 
     bowls       on the outer face of each plate, one ring of sectors around the hub with equal gaps: a crescent battery pack 13S3P under the axle, contactor (left)
                 or regen clamp (right) above it, two trays of terminals, in front of the pack the relays (left) or the 12 V side (right), behind it the battery connector.
-                On top the computer in a sealed housing (left) and the converters (right): the plate takes their heat, and that of the resistors. Wires on arcs
+                On top the computer in a cross-ventilated housing (left) and the converters (right): the plate takes their heat, and that of the resistors. Wires on arcs
                 around the axle. Take the wheel off (5 screws) and all of it is open, one hex key each for M3 and M5
     belly       two equal cargo drawers on one pan, front and rear, 1.8 l each; one quarter turn of a knob, no tool
     centre      mast box: LiDAR on two rods with a rack, E-stop and sockets in front of it, a cargo bay behind it; IMU in the middle of the deck
@@ -33,14 +33,14 @@ R_FLANGE, T_WEB = (228.0, 238.0), 1.5     # printed rim: its flange lies under t
 R_PLATE = 244.5                        # metal backing ends here
 R_SLOT = 246.0                         # retain access slots of the printed part
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
-R_HEAT = 123.0                         # top of the closed middle of the side plates
+R_HEAT = 130.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
 Y_BOX = 33.0                           # centre box between the arms, outside of its 2 mm walls
 
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet; mill the seat of the printed rim (3.4 mm stay, its end rounded 1.5 mm) and the pockets on the inner face, drill and finish two 1.20 mm insulated feed bores per plate before anodising; countersink M4 and M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
+    "plate": dict(material="7075-T651 billet, certified yield >=430 MPa and tensile >=490 MPa in service directions, 27 mm finished depth", process="CNC mill both faces, 5 mm web with 20 mm integral ribbed arch, 15 mm at panel seats, 5 mm cutter R0.4, R3 at spoke roots and R1.25 end roots, finish two 1.20 mm insulated feed bores before anodising, drill and tap per side including four M4 through 7 mm integral lands for the battery", finish="black anodise, mask threads and fits", fit="2 x 8 N7 for the arm detent pins", qty_note="one L and one R, different drilling patterns, machining quotation required"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(material="7075-T651, require certified yield >=430 MPa and tensile >=490 MPa in service directions", process="mill channel from stress-relieved plate, alternate faces, R4 inside and R7 outside, tap 14 M4 through", finish="black anodise, mask threads", price=180.0, note="Budget estimate only, obtain quote and flatness report"),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
@@ -261,44 +261,143 @@ def spoke(p, q, w, w1=None):
     return cq.Solid.makeLoft([f(p, w / 2), f(q, (w1 or w) / 2)], True)
 
 
-R_ARCH, W_ARCH, A_ARCH = 236.5, 15.0, 10.0          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
-T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((12.0, 10.0), (9.0, 8.0))
+R_ARCH, W_ARCH, A_ARCH = 235.75, 13.5, 10.0          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
+T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((12.0, 10.0), (9.0, 8.6))
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
 SPOKE_A = 48.5                        # where it passes under the arch
 SPEC["plate_rim"] = dict(material="PA12, sintered (MJF or SLS), black", process="five pieces a side, each printed flat on its inner face; thin nuts M3 pressed into their pockets with a drop of glue", finish="as printed, dyed black", price=20.0,
                          qty_note="pieces 0 and 4 are mirror images, as 1 and 3")
 SPEC["panel_bush"] = dict(material="aluminium tube 7.4 x 4.3 (turned), 1.7 and 5.1 mm long", process="turn, deburr", finish="plain", price=1.5)
 SPEC["rim_nut"] = dict(pn="hexagon thin nut ISO 4035 M3, steel 04, zinc plated", supplier="fastener dealer", price=0.05)
-SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1", process="roll to a radius of 236.5 mm (middle), filled with sand; saw to 160 deg, drill 9", finish="anodise black", price=24.0,
-                        fit="bonded to the plate with structural acrylic, one M3 at each of the nine places")
 
 
-def arch():
-    """Without it 50 N at the top of the rim closed the seam to the wheel (5 mm); the arms sweep the whole strip between the plates there, so nothing else can hold it."""
-    a, b, w = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2, T_ARCH
-    return solid(sector(a, b, A_ARCH, 180 - A_ARCH, YO, YO + H_ARCH, 40).cut(sector(a + w, b - w, A_ARCH - 1, 181 - A_ARCH, YO + w, YO + H_ARCH - w, 40)).clean())
+def _arch_sector(ri, ro, a, b, y, h):
+    # True arcs, unlike body.sector's polygonal approximation.
+    return (cq.Workplane("XY").moveTo(ri, y).lineTo(ro, y)
+            .lineTo(ro, y + h).lineTo(ri, y + h).close()
+            .revolve(b - a, (0, 0), (0, -1)).val()
+            .rotate((0, 0, 0), (0, 1, 0), -a))
 
 
-def arch_points():
-    """Where the arch is screwed to its plate; at 166 deg the belt panel's screw does it."""
-    (x0, z0), (x1, z1) = SPOKE(1)
-    u = shapely.LineString([(x0, z0), (x1, z1)]).intersection(shapely.Point(0, 0).buffer(R_ARCH, 256).exterior)
-    return [pxz(R_ARCH, a) for a in (14.0, 90.0)] + [(m * u.x, u.y) for m in (1, -1)]
+# Open pockets close off torsional warping at each rib without a bonded lid.
+# All radii are cut from the wheel side, with the same cutter and axial reach.
+H_CROWN, ARCH_PITCH, ARCH_RIB, ARCH_OUTER = 20., 14., 1.15, 1.35
+ARCH_MILL, ARCH_CORNER = 2.5, .4
+ARCH_RISE = (18., 146.)
+ARCH_END_WEB = 2.6
 
 
-def side_plate(trim=None, *, blank_radius=None):
+def arch_pockets():
+    """Axial passes (start, end in degrees) in each raised span.
+
+    Subdivide the intervals between rim screws into equal bays. A screw is
+    at the middle of its bay, so only half a pitch is needed between the
+    first transverse wall and the first screw. Limit the count by the
+    required access for the head and the end mill diameter.
+    """
+    mm = math.radians(1.) * R_ARCH
+    a, b = ARCH_RISE
+    supports = [(a, ARCH_END_WEB / 2), (48.52, 1.6), (90., 4.5),
+                (131.48, 1.6), (b, ARCH_END_WEB / 2)]
+    for (lo, left), (hi, right) in zip(supports, supports[1:]):
+        start, stop = lo + left / mm, hi - right / mm
+        heads = [x for x in RIM_AT_ARCH if start < x < stop]
+        divisions = [start]
+        for x, y in zip([start] + heads, heads + [stop]):
+            end = x == start or y == stop
+            gap = (y - x) * mm
+            n = max(1, round(gap / ARCH_PITCH + .5 * end))
+            minimum = ARCH_RIB + max(2 * ARCH_MILL, 7.7)
+            while n > 1 and gap / (n - .5 * end) < minimum:
+                n -= 1
+            pitch = (y - x) / (n - .5 * end)
+            divisions.extend(x + (i + (1. if x == start else .5)) * pitch
+                             for i in range(n - end))
+        divisions.append(stop)
+        for x, y in zip(divisions, divisions[1:]):
+            l = x + (ARCH_RIB / (2 * mm) if x > start else 0.)
+            r = y - (ARCH_RIB / (2 * mm) if y < stop else 0.)
+            if (r - l) * mm <= 2.15 * ARCH_MILL:
+                raise ValueError(f"short pocket {l:g} to {r:g}")
+            if any(min(t - l, r - t) * mm < 3.1 for t in heads if x <= t <= y):
+                raise ValueError(f"rim screw at a transverse web {l:g} to {r:g}")
+            yield l, r
+
+
+def _arch():
+    lo, hi = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2
+    shape = _arch_sector(lo, hi, A_ARCH, 180. - A_ARCH, YO, H_ARCH)
+    half = math.degrees(ARCH_END_WEB / (2 * R_ARCH))
+    a, b = ARCH_RISE[0] - half, ARCH_RISE[1] + half
+    crown = _arch_sector(lo, hi, a, b, YO + H_ARCH, H_CROWN - H_ARCH)
+    # The two original panel seats retain a 15 mm height. Leave a 1.5 degree
+    # land at each end so the cutter cannot run into the end fillets.
+    land = math.degrees(math.asin(4.5 / 235.))
+    sides = [(A_ARCH + 1.5, a), (b, 150. - land),
+             (150. + land, 165. - land), (165. + land, 180. - A_ARCH - 1.5)]
+    tools = []
+    floor = YO + T_ARCH
+    for start, stop in [*sides, *arch_pockets()]:
+        outside = ARCH_OUTER if a < start < b else T_ARCH
+        tool = _arch_sector(lo + T_ARCH, hi - outside, start, stop, floor, H_CROWN + 1.)
+        tool = solid(tool.fillet(ARCH_MILL, [e for e in tool.Edges() if e.BoundingBox().ylen > H_CROWN]))
+        tool = solid(tool.fillet(ARCH_CORNER, [e for e in tool.Edges() if abs(e.Center().y - floor) < 1e-5]))
+        tools.append(tool)
+    shape = solid(shape.fuse(crown).clean().cut(*tools).clean())
+    c, s = pxz(1., 10.)
+    plane = cq.Plane(origin=(225*c, 0, 225*s), xDir=(-s, 0, c), normal=(-c, 0, -s))
+    cut = (cq.Workplane(plane).moveTo(-2, 67.).lineTo(0, 67.)
+           .bezier([(6., 67.), (7., 80.), (12., 80.)], includeCurrent=True)
+           .lineTo(12., 85.).lineTo(-2., 85.).close().extrude(-25.).val())
+    return solid(shape.cut(cut, cut.mirror("YZ")).clean())
+
+
+def with_arch(plate):
+    """Mill the side plate and open-channel arch as one piece before drilling."""
+    shape = solid(plate.fuse(_arch()).clean())
+    edges = []
+    for e in shape.Edges():
+        u, v = e.startPoint(), e.endPoint()
+        if abs(u.y - 65.) > 1e-5 or abs(v.y - 65.) > 1e-5:
+            continue
+        if e.geomType() == "CIRCLE" and abs(e.arcCenter().x) + abs(e.arcCenter().z) < 1e-5:
+            if min(abs(e.radius() - r) for r in (229., 242.5)) < 1e-5 and e.Length() < 50.:
+                edges.append(e)
+        elif e.geomType() == "LINE" and abs(e.Length() - 13.5) < 1e-5:
+            if all(abs(math.degrees(math.atan2(p.z, abs(p.x))) - 10.) < 1e-5 for p in (u, v)):
+                edges.append(e)
+    if len(edges) != 12:
+        raise ValueError(f"expected 12 root edges on the complete plate, found {len(edges)}")
+    # The clearance to the outer lip limits the outer radius. The inside of
+    # each spoke is accessible to a larger corner cutter from the wheel side.
+    inner = [e for e in edges if e.geomType()=="CIRCLE" and
+             abs(e.radius()-229.) < 1e-5 and e.Center().z>100.]
+    if len(inner)!=3:
+        raise ValueError(f"{len(inner)} inside spoke roots")
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    import cadquery as cq
+    tool = BRepFilletAPI_MakeFillet(shape.wrapped)
+    for e in edges:
+        tool.Add(3.0 if e in inner else 1.25, e.wrapped)
+    joined = solid(cq.Shape.cast(tool.Shape()))
+    if not joined.isValid():
+        raise ValueError("invalid multi-radius plate")
+    return joined
+
+
+def side_plate(trim=None, *, blank_radius=None, crown=None):
     """Left plate. Webs run between the screws of pan, deck, packs and arms; full metal where a converter or a resistor gives off its heat."""
     if trim is not None and blank_radius is not None:
         raise ValueError("specify one plate envelope")
     radius = R_PLATE if blank_radius is None else blank_radius
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
-    s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-100, 100, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
+    s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-81, 81, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 20, 22) + [(204, 74), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
         s = s.fuse(spoke(*SPOKE(m), *W_SPOKE[0]))
-    s = s.fuse(spoke((0, 70), (0, 279), *W_SPOKE[1]))
+    s = s.fuse(spoke((0, 70), (0, 279), *(W_SPOKE[1] if crown is None else crown)))
     s = s.fuse(extrude_xz(hull2d(arc(13.6, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     w = pockets()
     for m in (1, -1):
@@ -444,11 +543,9 @@ P_PRINT = 30.0                         # MPa under a screw head or washer on a p
 
 # A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for the pan (3 of its 3.4 mm), where the drawers pass
 def frame(k):
-    k.both("plate", side_plate(), "LR", rho="al")
+    k.both("plate", with_pack_lands(with_arch(side_plate())), "LR", rho="al7075")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al7075")
-    k.both("rim_arch", arch(), "LR", rho="al")
-    k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
     for i, q in enumerate(rims()):
         for t, f, m in (("L", q, 1), ("R", c2(q), -1)):
             k.add(f"plate_rim_{t}{i}", f, key="plate_rim", render="nylon", rho="pa12", way=(m * pxz(1, RIM_OFF[i])[0], 0.0, pxz(1, RIM_OFF[i])[1]))
@@ -459,9 +556,7 @@ def frame(k):
         x, z = pxz(r, a)
         k.both(f"rim_nut{i}", nut_at(a, r, YP - (0 if top else plate_seat(a)[0])), "LR", key="rim_nut", render="steel", rho="steel", kind="fastener")
         k.link2(f"rim_nut{i}_{{s}}", f"plate_rim_{{s}}{p}", "pressed into its pocket, a drop of glue", "LR")
-        k.screw2(f"rim_screw_{{s}}{i}", 3, (x, YO + (H_ARCH if top else 0), z), (0, -1, 0), ["rim_arch_{s}" if top else "plate_{s}", f"plate_rim_{{s}}{p}", f"rim_nut{i}_{{s}}"], head="BHCS" if top else "FHCS", L=20 if top else plate_seat(a)[1], max_engage=H_NUT, T=.3, **kw)      # 0.3 N m: 28 MPa on the print under a nut
-    for i, (x, z) in enumerate(arch_points()):
-        k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + H_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=18, max_engage=3.4, T=.6, tool_len=60, step="B1 frame")
+        k.screw2(f"rim_screw_{{s}}{i}", 3, (x, YO + (T_ARCH if top else 0), z), (0, -1, 0), ["plate_{s}", f"plate_rim_{{s}}{p}", f"rim_nut{i}_{{s}}"], head="BHCS" if top else "FHCS", L=6 if top else plate_seat(a)[1], max_engage=H_NUT, T=.3, **kw)      # 0.3 N m: 28 MPa on the print under a nut
     kw = dict(end="pem", head="FHCS", grade="8.8", step="B1 frame", tool_len=60)
     f = lambda n, x, z, m, y=1: k.screw2(n, 4, (x, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", m], tags="LR", **kw)
     for i, x in enumerate(PAN_X):
@@ -516,6 +611,21 @@ def pack_outline(o, lugs=False):
 
 def lug(sg, r, d):
     return pxz(r, -90 + sg * (48.9 + math.degrees(d / r)))
+
+
+PACK_LAND = 2.0  # extra depth on the inside, within the former M4 press nut envelope
+PACK_M4 = dict(end="tap", grade="10.9", T=1.1, washer=True, L=15.2)  # 16 mm incl. 0.8 mm washer
+
+
+def with_pack_lands(plate):
+    """Four integral lands, turned profile Ø6.8 with R0.5 out to Ø7.8."""
+    r, f = 3.4, .5
+    mid = f / math.sqrt(2.)
+    land = (cq.Workplane("XY").moveTo(0., YP - PACK_LAND).lineTo(r, YP - PACK_LAND)
+            .lineTo(r, YP - f).threePointArc((r+f-mid, YP-f+mid), (r+f, YP))
+            .lineTo(0., YP).close().revolve(360., (0., 0.), (0., 1.)).val())
+    locations = [lug(sign, radius, offset) for sign in (1, -1) for radius, offset, _ in LUG]
+    return solid(plate.fuse(*(land.translate(Vector(x, 0., z)) for x, z in locations)).clean())
 
 
 def post_insert(sg, r0=3.0):
@@ -588,7 +698,7 @@ def foot_round(y, r=2.0):
 
 
 BOND = "bonded: a ring of 2K adhesive 3 mm high on the wall of each pocket, none on the cell's end (vent)"      # carries the shear between the holders in a landing; the pack is replaced as a whole
-H_LUG = 8.2                            # lugs of the pack with its floor: an M4 x 14 with its washer ends 0.2 behind the plate. The arm's tube passes there
+H_LUG = 8.2                            # pack lugs and floor, with the washer an M4 x 16 ends flush with the land
 
 
 def packs(k):
@@ -621,7 +731,7 @@ def packs(k):
     k.link2("pack_frame_{s}", "pack_floor_{s}", "bonded with 2K polyurethane, all around", "LR")
     for i, (sg, j) in enumerate([(sg, j) for sg in (1, -1) for j in (0, 1)]):
         x, z = lug(sg, *LUG[j][:2])
-        k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=15.2, tool_len=130, step="B6 packs")      # the kernel counts from under the washer, the screw from its head
+        k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", tool_len=130, step="B6 packs", **PACK_M4)
     a, b = yt - 5.3, yt - 2.2                                       # shoulder of the liner under the screw's cone; its flange lies on the outer holder
     for i, (x, z) in enumerate(P):
         q = lambda r, u, v, r0=None: cyl(r, (x, u, z), (x, v, z)) if r0 is None else tube(r0, r, (x, u, z), (x, v, z))
@@ -688,14 +798,18 @@ SPEC.update({
     # computer
     "j401": dict(pn="Seeed 102110769 reComputer J401 carrier with 256 GB NVMe and M.2 WiFi card", supplier="Seeed Studio", price=179.0, verified=True, source="vendor drawing: 100 x 80, ports on one 100 mm edge; hole positions scaled from a photo, measure before printing the housing"),
     "orin_nx": dict(pn="NVIDIA Jetson Orin NX 16 GB (900-13767-0000-000)", supplier="Seeed / Arrow", price=699.0, verified=True, source="NVIDIA: 69.6 x 45 mm SO-DIMM; price of autumn 2025 dealers"),
-    "heat_block": dict(material="6061-T6 45 x 40 x 8", process="saw, face", finish="none, sealed into the housing with silicone, thermal paste to the plate", price=6.0),
+    "heat_block": dict(material="6061-T6 45 x 40 x 8.5", process="saw, face", finish="none, sealed into the housing with silicone, thermal film to the plate, effective impedance incl contacts at most 0.24 K cm2/W under preload, ASTM D5470", price=6.0),
     "can_if": dict(pn="InnoMaker USB2CAN (gs_usb, 1 Mbit/s)", supplier="InnoMaker", price=29.0, verified=True, source="vendor drawing: 50 x 31 board; height 14 from another listing"),
     "router": dict(pn="Teltonika RUT241 (LTE, WiFi, 2 x Ethernet, 9-30 V)", supplier="Teltonika dealers", price=170.0, verified=True, source="Teltonika flyer 2025: 83 x 25 x 74 mm, 130 g, 9-30 V DC; dealer price"),
-    "comp_tray": dict(PRINT, price=34.0, qty_note="floor, walls and posts in one piece, smoothed and sealed"),
-    "comp_cover": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0", process="routed", finish="none", price=9.0),
+    "comp_tray": dict(PRINT, price=34.0, qty_note="floor, walls and posts in one piece, smoothed, inlet facing the core"),
+    "comp_cover": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0", process="routed, outlet and fan holes", finish="none", price=9.0),
     "comp_gasket": dict(material="silicone sponge cord 2.4 mm, pressed to 1 mm", process="cut, glued to a ring in the groove", price=3.0),
     "carrier": dict(PRINT, price=9.0),
-    "comp_fan": dict(pn="Sunon MF25100V1-1000U-A99, 25 x 25 x 10, 5 V", supplier="DigiKey", price=6.0, verified=False, source="usual size of the class; on the fan connector of the J401"),
+    "comp_fan": dict(pn="Noctua NF-A4x10 5V PWM, 40 x 40 x 11, without corner pads", supplier="Noctua", price=17.0, verified=True,
+                     source="Manufacturer, 32 mm hole spacing and 11 mm overall without pads. Check hole clearance and wiring on receipt.",
+                     url="https://www.noctua.at/en/products/nf-a4x10-5v-pwm/specifications"),
+    "nx_pad": dict(pn="soft insulating gap filler, 40 x 40 mm, compressed 0.50 mm", supplier="by performance specification", price=8.0, material="dielectric gap pad", verified=False,
+                   source="Require total impedance at both contacts ≤ 0.80 K cm²/W installed (D5470). Confirm stack height and compression load with the module vendor."),
     "plugs": dict(pn="angled plugs: 3 x USB-A 3.0, USB-C, 2 x RJ45, 5.5 x 2.5", supplier="cable dealers", price=24.0, verified=False, source="usual sizes"),
     "data_lead": dict(pn="ready-made cables: USB 3 (4.5 mm), Ethernet 100 Mbit/s flat pairs, USB-C", supplier="cable dealers", price=8.0, verified=False, source="usual diameters"),
 })
@@ -755,7 +869,10 @@ A_WING = (57.0, 123.0)
 R_CAN = 104.0                          # the adapters: terminals toward the hub, USB toward the gap in front of the outer boards
 CAR_ITEMS = [("can_if0", "can_if", A_WING[0], R_CAN, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("can_if1", "can_if", A_WING[1], R_CAN, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0),
              ("reg5", "reg5", 53.2, 170.5, 0.0, 17.8, 17.8, Y_CAR + 3.6, .003, 0), ("amp", "amp", 61.4, 170.5, 0.0, 17.8, 19.4, Y_CAR + 3.6, .003, 0), ("coil_drv", "led_drv", 130.6, 158.0, 0.0, 25.4, 17.8, Y_CAR + 3.6, .003, 0)]
-FAN = (120.2, 175.5)                     # angle, radius of the fan that stirs the air in the housing
+FAN = (120.0, 168.0)                     # exhaust on the outside of the cover, facing the wheel cavity
+INTAKE = (58.0, 168.0)                   # from the open centre, beyond the heat spreader
+AIR_IN, AIR_OUT = 20.0, 18.5             # radii in mm
+NX_HALF, BLOCK_T = 22.5, 8.5              # half-width and thickness of the machined heat spreader
 WP = dict(minus=-WT, plus=WT)           # the two terminal blocks of a tray: middle across; in the rear tray plus is the lower one, too
 
 
@@ -937,7 +1054,7 @@ def dial(k):
     wires(k)
 
 
-# ---- computer: one sealed housing on top of the left bowl. Module down on the plate through a block of aluminium, above the board a carrier with the router and the adapters
+# ---- computer: one ventilated housing on top of the left bowl. Module down on the plate through a block of aluminium, above the board a carrier with the router and the adapters
 J_HOLES = ((46.3, 3.8), (-46.3, 3.8), (46.3, 62.4), (-46.3, 62.4))
 CAR_POSTS = ((57.5, 91.0), (-57.5, 91.0), (57.5, 140.0), (-57.5, 140.0))
 LID_POSTS = ((75.8, 48.6), (75.8, 131.4), (124.0, 46.6), (124.0, 133.4), (192.0, 47.4), (192.0, 90.0), (192.0, 132.6))      # r, deg
@@ -975,8 +1092,9 @@ def comp_tray():
     s = s.fuse(*[cyl(3.6, (x, YO, Z_J + z), (x, Y_J, Z_J + z)) for x, z in J_HOLES], *[cyl(4.0, (x, YO, z), (x, Y_CAR, z)) for x, z in CAR_POSTS],
                *[flat(shapely.unary_union([shapely.Point(x, z).buffer(4.6), shapely.LineString([(x * .955 - z * .045, z * .955 + x * .045), (x * .955 + z * .045, z * .955 - x * .045)]).buffer(1.0)]).convex_hull, YO, TF + 1) for x, z in C_LUGS])
     s = s.fuse(*[cyl(3.8, (x, YO, z), (x, Y_LID, z)) for x, z in [pxz(*q) for q in LID_POSTS]])
-    s = s.cut(box(-22.9, 22.9, YO - 1, YO + 9, Z_J + 3.6, Z_J + 44.4), *[gland(*v)[0] for v in GLANDS.values()])
-    return solid(s.clean())
+    s = s.cut(box(-NX_HALF-.4, NX_HALF+.4, YO - 1, YO + 9, Z_J + 3.6, Z_J + 44.4), *[gland(*v)[0] for v in GLANDS.values()])
+    x, z = pxz(INTAKE[1], INTAKE[0])
+    return solid(s.cut(cyl(AIR_IN, (x, YO-1, z), (x, YO+R_TIL+1, z))).clean())
 
 
 def carrier():
@@ -993,7 +1111,9 @@ def carrier():
     g = g.difference(shapely.unary_union(cut)).buffer(-1.5).buffer(1.5)
     f = Y_CAR + 1.6
     s = flat(max(g.geoms, key=lambda v: v.area) if hasattr(g, "geoms") else g, Y_CAR, f)
-    s = s.fuse(*[pocket(a, r, t, wr, wt, y0, y0 + 4.0, f) for n, kind, a, r, t, wr, wt, y0, *_ in CAR_ITEMS], pocket(FAN[0], FAN[1] - 12.5, 0, 25, 25, f - .01, f + 4, f))
+    s = s.fuse(*[pocket(a, r, t, wr, wt, y0, y0 + 4.0, f) for n, kind, a, r, t, wr, wt, y0, *_ in CAR_ITEMS])
+    # Keep a through passage under the extractor. Retain the perimeter of
+    # the PA12 carrier and the snap-fit pockets.
     x, z = pxz(FAN[1], FAN[0])
     s = s.cut(cyl(11.8, (x, Y_CAR - 1, z), (x, f + 1, z)))
     return solid(max(s.clean().Solids(), key=lambda v: v.Volume()))
@@ -1016,12 +1136,12 @@ def computer(k):
     k.add("comp_tray", comp_tray(), render="nylon", rho="pa12")
     for i, (x, z) in enumerate(C_LUGS):
         fixing(k, f"comp_screw{i}", ["comp_tray"], x, z, TF + 1, "L", 8, "B7 dial")
-    k.add("heat_block", box(-22.5, 22.5, YO, YO + 8, Z_J + 4, Z_J + 44), render="alu", rho="al")
+    k.add("heat_block", box(-NX_HALF, NX_HALF, YO, YO + BLOCK_T, Z_J + 4, Z_J + 44), render="alu", rho="al")
     k.link("heat_block", "comp_tray", "sealed in with silicone")
     k.add("j401", j401(), render="pcb", mass=0.115, kind="cots")
     k.add("orin_nx", box(-34.8, 34.8, Y_J - 9.0, Y_J - 5.2, Z_J + 1.5, Z_J + 46.5), render="motor_black", mass=0.028, kind="cots")
     k.link("orin_nx", "j401", "SO-DIMM socket, two clips")
-    k.add("nx_pad", box(-20, 20, YO + 8, Y_J - 9.0, Z_J + 4, Z_J + 44), key="pad", render="tpu", mass=0.004, kind="consumable")
+    k.add("nx_pad", box(-20, 20, YO + BLOCK_T, Y_J - 9.0, Z_J + 4, Z_J + 44), render="tpu", mass=0.003, kind="consumable")
     k.link("orin_nx", "heat_block", "gap pad")
     for i, (x, z) in enumerate(J_HOLES):
         k.screw(f"j401_screw{i}", 3, (x, Y_J + 1.6, Z_J + z), (0, -1, 0), ["j401", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=60, step="C computer on the bench")
@@ -1030,17 +1150,28 @@ def computer(k):
         k.screw(f"carrier_screw{i}", 3, (x, Y_CAR + 1.6, z), (0, -1, 0), ["carrier", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=60, step="C computer on the bench")
     for it in CAR_ITEMS:
         unit_(k, lambda q: q, it, "carrier")
-    a, r = FAN
-    x, z = pxz(r, a)
-    ring_ = blk(a, r - 12.5, 0, 25, 25, Y_CAR + 1.6, Y_CAR + 11.6).cut(cyl(11.6, (x, 0, z), (x, 200, z)))
-    ring_ = ring_.fuse(cyl(5.5, (x, Y_CAR + 1.8, z), (x, Y_CAR + 11.0, z)), blk(a, r - 12, 0, 24, 1.6, Y_CAR + 1.8, Y_CAR + 2.8), blk(a, r - .8, 0, 1.6, 24, Y_CAR + 1.8, Y_CAR + 2.8))
-    k.add("comp_fan", solid(ring_.clean()), render="motor_black", mass=0.008, kind="cots")
-    k.link("comp_fan", "carrier", "snap pocket")
     k.add("router", box(-41.5, 41.5, Y_CAR + 1.6, Y_CAR + 26.0, 84.0, 158.0), render="motor_black", mass=0.130, kind="cots")
     k.link("router", "carrier", "reclosable tape")
     g = tile2(R0_, RC1, *TOP, c=6.0)
     k.add("comp_gasket", flat(g.difference(g.buffer(-R_TIL)), Y_LID, Y_LID + 1.0), render="rubber", mass=0.003, kind="consumable")
-    k.add("comp_cover", flat(g, Y_LID + 1.0, Y_LID + 2.5), render="polycarb", rho="pc")
+    f = Y_LID + 2.5
+    a, r = FAN
+    x, z = pxz(r, a)
+    k.add("comp_cover", flat(g, Y_LID + 1., f).cut(cyl(AIR_OUT, (x, f-2., z), (x, f+1., z))), render="polycarb", rho="pc")
+    # Manufacturer envelope, without the removable silicone corners.
+    # Hub and spokes are a keep-out representation, no impeller kinematics.
+    ring_ = blk(a, r-20., 0, 40., 40., f, f+11.).cut(cyl(18.5, (x,f-1.,z), (x,f+12.,z)))
+    fan = ring_.fuse(cyl(8.5, (x, f+1., z), (x, f+10., z)),
+                     blk(a, r-19., 0, 38., 1.6, f+9., f+10.),
+                     blk(a, r-.8, 0, 1.6, 38., f+9., f+10.))
+    holes = [rt(a, r+d, t) for d in (-16.,16.) for t in (-16.,16.)]
+    # The kernel measures the full clamped thickness on the hole axis.
+    # Drill the M3 keep-out with the cover, then open the factory fan holes
+    # to the drawing clearance after the grip length is known.
+    k.add("comp_fan", solid(fan.clean()), render="motor_black", mass=.010, kind="cots")
+    for j,(u,v) in enumerate(holes):
+        k.screw(f"fan_screw{j}", 3, (u, f-1.5, v), (0,1,0), ["comp_cover","comp_fan"], end="nut", washer=True,
+                head="SHCS", L=19.5, tool_len=55, T=.12, step="C fan on the lid")
     for i, q in enumerate(LID_POSTS):
         x, z = pxz(*q)
         if i < 2:
@@ -1732,7 +1863,7 @@ def bays(k):
 # ------------------------------------------------------------------------------------------------ belt panels: front and rear face of the ball, with camera, lights, speaker
 A_PAN = (-17.6, 34.0)                  # polar; below it follows the face of the drawer
 Y_PAN = (-55.6, 33.0)                 # 4.4 mm to the plate: there the printed rim goes when the wheel's edge pushes it aside
-PAN_SCREWS = ((-14.0, 238.0, ()), (15.0, 235.0, ("rim_arch_{R}", "plate_{R}")), (30.0, 235.0, ("rim_arch_{R}",)))      # polar, radius, through what: beside the arm's actuator, where the plate has metal, or through its arch
+PAN_SCREWS = ((-14.0, 238.0, False), (15.0, 235.0, True), (30.0, 235.0, True))  # angle, radius, head on a full-height arch land
 CAM_G, CAM_TILT = (268.9, -25.0), 20.0  # middle of the camera's glass (x, z; y 0), degrees below the horizontal. It stands upright, colour lens at the bottom: 58 deg wide, 87 deg high.
                                        # From there it sees the ground 60 mm in front of the belt, 283 mm away (it measures from 280 on), and 2 mm stay to the arm actuator
 CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.sin(math.radians(CAM_TILT)) - 25.05, 0.0)      # polar angle of its axis, back (along the axis), y
@@ -1856,11 +1987,11 @@ def belt_panel():
 def belts(k):
     k.both("belt_panel", belt_panel(), render="nylon", rho="pa12")
     a, r, y = CAM
-    for i, (d, rs, through) in enumerate(PAN_SCREWS):
+    for i, (d, rs, on_arch) in enumerate(PAN_SCREWS):
         x, z = pxz(rs, d)
         k.both(f"panel_bush{i}", cyl(R_BUSH, (x, -(YO if d > 20 else YP + T_WEB + .1), z), (x, -YP + .1, z)), key="panel_bush", render="alu", rho="al")
-        k.link2(f"panel_bush{i}_{{s}}", "rim_arch_{R}" if d > 20 else "plate_{R}", "bonded with a drop of acrylic, so that it stays when the panel leaves")
-        k.screw2(f"panel_screw_{{s}}{i}", 4, (x, -YO - (H_ARCH if through else 0), z), (0, 1, 0), [*(through or ("plate_{R}",)), f"panel_bush{i}_{{s}}", "belt_panel_{s}"], end="insert", head="BHCS" if through else "FHCS", grade="8.8", step="B10 belt panels", tool_len=60)
+        k.link2(f"panel_bush{i}_{{s}}", "plate_{R}", "bonded with a drop of acrylic, so that it stays when the panel leaves")
+        k.screw2(f"panel_screw_{{s}}{i}", 4, (x, -YO - (H_ARCH if on_arch else 0), z), (0, 1, 0), ["plate_{R}", f"panel_bush{i}_{{s}}", "belt_panel_{s}"], end="insert", head="BHCS" if on_arch else "FHCS", grade="8.8", step="B10 belt panels", tool_len=60)
     k.both("camera", cam_box(0, r, r + 24.0), render="alu", mass=0.074, kind="cots")
     k.both("camera_front", cam_box(0, r + 24.0, r + 25.05), render="glass", mass=0.001, kind="consumable")
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
@@ -2058,7 +2189,7 @@ def _pack(s):
 
 
 def _comp(n):
-    return n in ("comp_tray", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "plugs_top", "ant_plugs", "comp_fan", *GLANDS) or n.startswith(("j401_screw", "carrier_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
+    return n in ("comp_tray", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "plugs_top", "ant_plugs", *GLANDS) or n.startswith(("j401_screw", "carrier_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
 
 
 def _drawer(t):
@@ -2081,4 +2212,4 @@ def _rim(t, i):
     return lambda q: q in n
 
 
-UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), *[(f"lock {t}", re.compile(rf"latch_(shaft|crank|case|cover|bolt\d)_{t}").fullmatch) for t in "FR"], ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R")), *[(f"rim piece {t}{i}", _rim(t, i)) for t in "LR" for i in range(5)]]
+UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), ("computer lid", lambda n: n in ("comp_cover","comp_fan") or n.startswith("fan_screw")), *[(f"lock {t}", re.compile(rf"latch_(shaft|crank|case|cover|bolt\d)_{t}").fullmatch) for t in "FR"], ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R")), *[(f"rim piece {t}{i}", _rim(t, i)) for t in "LR" for i in range(5)]]

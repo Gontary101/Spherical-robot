@@ -501,8 +501,28 @@ def fea_cases():
     return out
 
 
+def cap_joint():
+    """Countersunk bearing stress at the high-preload end of T = K F d.
+
+    Only credit the projected annulus of a 90 degree cone over the
+    polycarbonate. Reserve 0.05 mm for the recessed head and 0.10 mm for
+    wall variation. Use the tighter limit of the two plastics at the seat.
+    The assumed lower nut factor requires a tightening trial on real inserts.
+    """
+    r = kernel.FHCS[4][0] / 2
+    t = W.T_CAP - .05 - .10
+    if not 0 < t < r - kernel.CLEAR[4]/2:
+        raise ValueError("cap thickness is outside the conical seat")
+    projected = math.pi * (r**2 - (r - t)**2)
+    preload = 1000 * W.CAP_TORQUE / (.15 * 4.)
+    return preload, preload / projected
+
+
 def main():
     x = core()
+    force, pressure = cap_joint()
+    row("tightening", "pole cover M4", f"{W.CAP_TORQUE:g} N m, K ≥ 0.15, {force:.0f} N, annular pressure",
+        pressure, min(SY["pc"], SY["pa12"]), "MPa")
     soft, h1, P = hemisphere()
     F6, d6, _ = pole()
     lip = W.RO * (1 - math.cos(math.radians(W.B_CAP)))

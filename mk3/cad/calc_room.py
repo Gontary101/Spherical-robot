@@ -611,7 +611,7 @@ def landings(pl, HH, *, keep_fields=False):
 
 ON_FEED = ("flex_guide_", "flex_saddle_", "led_lead_")  # follows the web and must stay clear of rubber too
 ON_RING = ("plate_rim", "rim_strip", "led_line")                       # bend with the printed rim,
-ON_PLATE = ("plate_", "rim_arch", "arch_screw", "rim_screw", "rim_nut", "belt_panel", "panel_screw")        # with the plate's end
+ON_PLATE = ("plate_", "rim_screw", "rim_nut", "belt_panel", "panel_screw")        # with the plate's end
 
 
 def landed_room(res, pl, sol):
@@ -800,7 +800,7 @@ def behind(pl, res, sol):
     """The rim bends aside and meets what stands behind it: with which force, the rim pressed between it and the wheel (rigid parts, soft rim)."""
     name, S, *_ = sol
     ang, S_ = np.array([s[2] for s in pl.st]), pl.ring.S
-    ok = np.array([not n.startswith((*ON_RING, *ON_FEED, "plate_", "rim_", "arch_")) and n != ARMS for n in name])[S[:, 0].astype(int)] & (S[:, 3] < 60.2) & (S[:, 2] > calc_ring.R_PLATE)
+    ok = np.array([not n.startswith((*ON_RING, *ON_FEED, "plate_", "rim_")) and n != ARMS for n in name])[S[:, 0].astype(int)] & (S[:, 3] < 60.2) & (S[:, 2] > calc_ring.R_PLATE)
     ok &= ~(np.array([n.startswith(("belt_panel", "drawer")) for n in name])[S[:, 0].astype(int)] & (S[:, 2] > pl.D.B.R_BACK) & (S[:, 3] > .1 - pl.D.B.Y_BACK))
     Q, near = S[ok], {}
     for i, (p, q, a, h) in enumerate(pl.st):

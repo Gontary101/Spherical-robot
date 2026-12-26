@@ -70,8 +70,8 @@ SPEC = {
     "disc": dict(material="7075-T6 sheet 3 mm", process="waterjet", finish="deburred", price=48.0),
     "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 17 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
     "web": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM on its side, 4 lines of 0.4", finish="as printed", price=0.4),
-    "white_ring": dict(material="PA12 filament, natural white", process="FDM, 5 per wheel", finish="as printed", price=0.7),
-    "cap": dict(material="polycarbonate sheet 1.5 mm, 420 x 420, smoke or black", process="dry 3 h at 120 C, drape over the printed mould at 185 C, trim, drill 5", finish="matt", price=16.0,
+    "white_ring": dict(material="PA12 filament, natural white", process="FDM, 5 per wheel, finish the cap countersinks through the PA12", finish="as printed", price=0.7),
+    "cap": dict(material="polycarbonate, 1.0 mm finished wall, 420 x 420 blank, smoke or black", process="dry 3 h at 120 C, form over the printed mould at 185 C, check wall with gauge, trim, countersink five holes through the white ring in assembly", finish="matt", price=16.0,
                 note="mould: 4 printed quarters, shared by both wheels (US$ 10 in the price)"),
     "plug": dict(material="EPP foam 20 g/l (1.3 lb/ft3), 3 layers of 50 mm sheet", process="hot-wire cut, bonded with contact adhesive", finish="-", price=14.0,
                  source="JSP ARPRO at 20 g/l, ASTM D3575: 100 / 162 / 310 kPa at 25 / 50 / 75 %"),
@@ -179,7 +179,8 @@ W_WEB, WEB, A_WEB = 10.0, (66.0, 226.0), 70.0      # lattice between them: width
 R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge centres the shell
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
-T_CAP, B_SCR = 1.5, 29.9              # polycarbonate; its screws, deg from the axle
+CAP_TORQUE = .18                       # N m, M4 into the shell insert, see calc_wheel.cap_joint
+T_CAP, B_SCR = 1.0, 29.9              # polycarbonate; its screws, deg from the axle
 T_IN, T_WEB, T_FLOOR, T_SIDE = 1.0, 1.2, 2.4, 1.4      # inner wall and webs of the box, floor of the main cell at the step, walls behind the lips of the crown pads
 WEBS = (88.0, 109.0)                   # circular webs of the box: under the middle of the crown, at the step
 
@@ -431,7 +432,14 @@ def ring_section(g=0.05):
 def white_ring():
     """A fifth of the ring; its inner flange lies under the cap, its toe holds down the side pads; a cap screw in its middle."""
     r = sec(ring_section(), -2 * HALF + 0.05, 2 * HALF - 0.05)
-    return solid(r.cut(*[cyl(3.1, dirv(B_SCR, d) * 300.0, dirv(B_SCR, d) * 320.0) for d in (0.0,)]))          # room for the cone of the M4 head
+    # The ISO 10642 head extends below the PC skin. Match the cap's 90°
+    # countersink through the first portion of the white supporting land.
+    n = dirv(B_SCR, 0)
+    seat = n * (RO - .05)
+    dk, clearance = kernel.FHCS[4][0], kernel.CLEAR[4]
+    sink = cone(dk / 2 + .2, clearance / 2, seat + .01 * n,
+                seat - ((dk - clearance) / 2 + .2) * n)
+    return solid(r.cut(cyl(3.1, n * 300., n * 320.), sink).clean())
 
 
 # ---- tread: half spaces are big boxes; a block is a layer cut by planes through the robot's centre, with 45 deg chamfers
@@ -612,7 +620,7 @@ def build():
                 J.append(Joint(f"rim_{s}{k}{i}", 4, t(P3(R_RIM, a + d, Y_D)), (0, sg, 0), [f"disc_{s}", f"star_{s}", m], end="insert", grade="8.8", L=14, tool_len=120, step="W0 disc and star to the shell"))
         for k in range(SEG // 2):
             n = dirv(B_SCR, PHASE + 72.0 * k)
-            J.append(Joint(f"cap_{s}{k}", 4, t(n * (RO - 0.05)), t(n * -1), [f"cap_{s}", f"white_ring{k}_{s}", f"shell{2 * k}_{s}"], end="insert", head="FHCS", grade="8.8", L=12, precut=(f"white_ring{k}_{s}",), tool_len=120, step="W6 cap"))
+            J.append(Joint(f"cap_{s}{k}", 4, t(n * (RO - 0.05)), t(n * -1), [f"cap_{s}", f"white_ring{k}_{s}", f"shell{2 * k}_{s}"], end="insert", head="FHCS", grade="8.8", L=12, T=CAP_TORQUE, precut=(f"white_ring{k}_{s}",), tool_len=120, step="W6 cap"))
         for k in range(5):
             J.append(Joint(f"disc_{s}{k}", 5, t(P3(51.5, PHASE + HALF + 72.0 * k, Y_D + T_DISC)), n_in, [f"disc_{s}", f"hub_{s}"], grade="10.9", L=12, tool_len=120, step="W2 disc to hub"))
 

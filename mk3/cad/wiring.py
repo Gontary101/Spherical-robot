@@ -49,6 +49,7 @@ W = [
     ("MOSFET of the light lines, bowl R", "light line L, through the front harness", 26, 1, 0.95, "insulated 2-pin feed and sliding flex, see LED_FLEX.md", 12, 0.37, 0.45, "6.8 R 3 W and latched 0.45 A limiter at driver"),
     (V12, "emergency stop loop and relay coils", 24, 1, 1.00, "M3 ferrule", 12, 0.6, 1.2, "PTC 2 A"),
     ("DC-DC 24 V", "console NL4MP 24 V, router (bowl L), Ethernet switch", 20, 1, 0.80, "Neutrik NL4FX / 2 x 4 pin", 24, 2, 4, "DC-DC 4 A"),
+    ("reg 5 V (D24V25F5), on 12 V in the housing", "cover fan, full speed, tachometer to board", 28, 1, 0.22, "4-pin detachable, common ground, PWM open", 5, 0.07, 0.15, "regulator 2.5 A"),
     ("reg 5 V (D24V25F5), on 12 V in the housing", "loudspeaker amplifier, radio receiver", 24, 1, 0.40, "solder", 5, 0.8, 1.5, "regulator 2.5 A"),
     ("amplifier", "two loudspeakers 8 R in parallel", 22, 1, 0.80, "JST SM", 5, 0.5, 1.0, "amplifier"),
     # data
