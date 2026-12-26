@@ -36,7 +36,8 @@ class FrameBatches(unittest.TestCase):
             (root / f"f{k:04d}.exr").write_bytes(stub)
             if mist:
                 (root / f"f{k:04d}_mist.exr").write_bytes(stub)
-            data = dict(gpu="T4", gpu_name="Tesla T4", card=1234, rooms=s["rooms"][k], world=s["world"], scene=s["scene"],
+            data = dict(quality_profile=batch.expected_profile("OPTIX"), shot=s["id"], frame=k, seed=k,
+                        gpu="T4", gpu_name="Tesla T4", card=1234, rooms=s["rooms"][k], world=s["world"], scene=s["scene"],
                         made_of=s["made_of"], bytes=len(stub), mist_bytes=len(stub) if mist else 0)
             (root / f"f{k:04d}.json").write_text(json.dumps(data))
 
@@ -90,6 +91,37 @@ class FrameBatches(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "GPU unconfirmed"):
             self.publish()
 
+    def test_gpu_presence_alone_is_insufficient(self):
+        p = self.raw / "f0001.json"
+        original = batch.read(p)
+        changes = dict(quality="check", device="CPU", backend="NONE", diet=True, version=[5, 0, 0],
+                       resolution=[960, 540, 100], spp=64, minimum=16, noise=.04, adaptive=False, tree=False,
+                       sequence="TABULATED_SOBOL", lights="FORWARD_PATH_TRACING", denoising=False,
+                       prefilter="FAST", quality_denoise="BALANCED", passes="RGB", gpu_denoise=False)
+        for key, value in changes.items():
+            with self.subTest(key=key):
+                altered = dict(original["quality_profile"], **{key: value})
+                p.write_text(json.dumps(dict(original, quality_profile=altered)))
+                with self.assertRaisesRegex(ValueError, "GPU quality profile"):
+                    self.publish()
+        p.write_text(json.dumps(dict(original, quality_profile=None)))
+        with self.assertRaisesRegex(ValueError, "GPU quality profile"):
+            self.publish()
+
+    def test_reject_foreign_receipt(self):
+        p = self.raw / "f0001.json"
+        original = batch.read(p)
+        for field, value in (("shot", "other"), ("frame", 2), ("seed", 3), ("frame", True)):
+            p.write_text(json.dumps(dict(original, **{field: value})))
+            with self.assertRaisesRegex(ValueError, "misplaced frame"):
+                self.publish()
+
+    def test_backend_change(self):
+        p = self.raw / "f0001.json"
+        p.write_text(json.dumps(dict(batch.read(p), quality_profile=batch.expected_profile("CUDA"))))
+        with self.assertRaisesRegex(ValueError, "different GPU"):
+            self.publish()
+
     def test_conflicting_context(self):
         x = self.publish()
         i = batch.unpack(x, self.check / "a", self.contract, self.s, 0, 2)
@@ -97,6 +129,8 @@ class FrameBatches(unittest.TestCase):
         stream.accept(i, cards, seen)
         with self.assertRaisesRegex(ValueError, "changed GPU"):
             stream.accept(dict(i, gpu="L4"), cards, seen)
+        with self.assertRaisesRegex(ValueError, "changed GPU"):
+            stream.accept(dict(i, backend="CUDA"), cards, seen)
         (self.raw / "f0002.exr").write_bytes(b"a different!")
         y = self.publish(2, 4)
         j = batch.unpack(y, self.check / "b", self.contract, self.s, 2, 4)
