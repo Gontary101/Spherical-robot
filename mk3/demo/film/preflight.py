@@ -78,7 +78,7 @@ def controller(name):
         return daily_check.check(home, compiled=snapshot)
 
 
-def motion(receipt):
+def motion(receipt, samples=None):
     """Both the mesh and the independent controller table must cover a moving shot."""
     if receipt is None:
         return "no motion proof in joints.json"
@@ -89,6 +89,11 @@ def motion(receipt):
             not all(type(v) in (float, int) and math.isfinite(v) for v in values) or
             values[0] <= 0 or values[1] < 0):
         return "missing or invalid arm clearance in joints.json"
+    if receipt.get("checker") != FS.sha(str(Path(__file__).with_name("joints.py"))) or not receipt.get("checker"):
+        return "different motion checker in joints.json"
+    if (type(receipt.get("samples")) is not int or receipt["samples"] < 2 or
+            (samples is not None and receipt["samples"] != samples)):
+        return "incomplete sample coverage in joints.json"
 
 
 def coverage(shot, receipt):
@@ -204,6 +209,8 @@ def inspect(path=None):
 
         def validate():
             r = FS.rec(name)
+            if not FS.posed(shot):
+                note(motion(joints.get(name), len(r["t"])), sid)
             if shot["controller"] == "daily_guided" or name.startswith("round_"):
                 from tools import daily_check
                 note(daily_check.check(Path(FS.RELEASED, daily_check.NAME), shot=shot,

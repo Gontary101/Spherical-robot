@@ -40,7 +40,12 @@ class PlanTests(unittest.TestCase):
         for air in (None, [], [0., 0.], [.01, -1.], [float("nan"), 1.], [float("inf"), .1]):
             with self.subTest(air=air):
                 self.assertIn("arm clearance", P.motion(dict(looks=1, air=air)))
-        self.assertIsNone(P.motion(dict(looks=1, air=[.006, 0.])))
+        good = dict(looks=1, air=[.006, 0.], checker=FS.sha(str(Path(__file__).with_name("joints.py"))), samples=16)
+        self.assertIsNone(P.motion(good, 16))
+        self.assertIn("checker", P.motion(dict(good, checker="earlier")))
+        self.assertIn("checker", P.motion(dict(looks=1, air=[.006, 0.])))
+        for n in (None, True, 0, 1, 15, 17, 16.):
+            self.assertIn("sample coverage", P.motion(dict(good, samples=n), 16))
 
     def test_selected_timeline_with_empty_live_folder(self):
         plan = FS.plan(Path(FS.HERE, "film.json"))
