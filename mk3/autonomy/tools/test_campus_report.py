@@ -107,6 +107,26 @@ class Report(unittest.TestCase):
         r["score"]["events"] = [event]
         self.assertIn("paved support", concerns())
 
+    def test_barrier_clearance_evidence(self):
+        r = synthetic()
+        log = dict(event="barrier clearance", t=0., standoff_m=.05, stride_m=.35, delays=0, holds=0)
+        lane = dict(event="lane clearance", t=0., holds=0, steers=0)
+        r["info"]["options"] = [log, lane]
+        event = dict(log, holds=6, delays=3)
+        r["score"]["events"] = [event, dict(lane, holds=9), dict(event="way_blocked"), dict(event="way free again")]
+
+        def concerns(active=True):
+            return campus_report.row(r, "hash", "daily_round", 0, barrier_clearance=active, lane_clearance=True)["concerns"]
+
+        self.assertFalse(concerns())
+        self.assertIn("barrier clearance", concerns(active=False))
+        for value in (None, True, 2.5, -1, 10):
+            r["score"]["events"][0] = dict(event, holds=value)
+            self.assertIn("barrier clearance", concerns())
+        r["score"]["events"][0] = event
+        r["score"]["events"].pop()
+        self.assertIn("market closure absent, repeated or unreleased", concerns())
+
     def test_lane_yield_evidence(self):
         r = synthetic()
         log = dict(event="lane yielding", t=0., holds=0, steers=0)

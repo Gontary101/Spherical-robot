@@ -17,7 +17,7 @@ from filmspec import load_limits  # noqa: E402
 
 def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
         guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
-        guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False, paved_support=False, lane_yield=False):
+        guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False, paved_support=False, lane_yield=False, barrier_clearance=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
@@ -52,6 +52,21 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
     if running != int(guide_pass) or ended != running or (guide_pass and not guide):
         issues.append("cooperative guide scenario")
     for prefix, log in ((True, info.get("options", [])), (False, score.get("events", []))):
+        closures = [item for item in log if item["event"] == "barrier clearance"]
+        if len(closures) != int(barrier_clearance) or barrier_clearance and (guide or not lane_clearance):
+            issues.append("barrier clearance")
+        elif closures:
+            mode, = closures
+            lane = [item for item in log if item["event"] == "lane clearance"]
+            if (mode["t"] != 0. or mode["standoff_m"] != .05 or mode["stride_m"] != .35
+                    or any(type(mode[k]) is not int or mode[k] < 0 or prefix and mode[k]
+                           for k in ("delays", "holds"))
+                    or len(lane) != 1 or mode["holds"] > lane[0]["holds"]):
+                issues.append("barrier clearance")
+            if not prefix:
+                appearances = [item["event"] for item in log if item["event"] in ("way_blocked", "way free again")]
+                if appearances != ["way_blocked", "way free again"]:
+                    issues.append("market closure absent, repeated or unreleased")
         yielding = [item for item in log if item["event"] == "lane yielding"]
         if len(yielding) != int(lane_yield) or lane_yield and (guide or not lane_clearance):
             issues.append("lane yielding")
@@ -159,7 +174,7 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
 
 def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False, yield_ball=False, lane_clearance=False,
           guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
-          guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False, paved_support=False, lane_yield=False):
+          guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False, paved_support=False, lane_yield=False, barrier_clearance=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -169,7 +184,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
             raw = path.read_bytes()
             entry = row(json.loads(raw), manifest, mission, seed, guide_pass, slide_round, yield_ball,
                         lane_clearance, guide_wait, street_clearance, aisle_priority, guide_skate, wait_throw, reverse_support,
-                        guard_merge, turn_landing, shadow_search, hold_merge, guide_stride, roller_edge, lane_pass, paved_support, lane_yield)
+                        guard_merge, turn_landing, shadow_search, hold_merge, guide_stride, roller_edge, lane_pass, paved_support, lane_yield, barrier_clearance)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -180,7 +195,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
             entry["concerns"].append("different simulation models")
     return dict(mission=mission, guide_pass=guide_pass, slide_round=slide_round, yield_ball=yield_ball, wait_throw=wait_throw,
                 reverse_support=reverse_support, guard_merge=guard_merge, turn_landing=turn_landing, shadow_search=shadow_search, hold_merge=hold_merge,
-                guide_stride=guide_stride, roller_edge=roller_edge, lane_pass=lane_pass, paved_support=paved_support, lane_yield=lane_yield,
+                guide_stride=guide_stride, roller_edge=roller_edge, lane_pass=lane_pass, paved_support=paved_support, lane_yield=lane_yield, barrier_clearance=barrier_clearance,
                 lane_clearance=lane_clearance, guide_wait=guide_wait, street_clearance=street_clearance, aisle_priority=aisle_priority, guide_skate=guide_skate,
                 manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
@@ -202,6 +217,7 @@ def main():
     parser.add_argument("--lane-clearance", action="store_true")
     parser.add_argument("--guide-wait", action="store_true")
     parser.add_argument("--guard-merge", action="store_true")
+    parser.add_argument("--barrier-clearance", action="store_true")
     parser.add_argument("--lane-yield", action="store_true")
     parser.add_argument("--lane-pass", action="store_true")
     parser.add_argument("--guide-stride", action="store_true")
@@ -214,7 +230,7 @@ def main():
     opt = parser.parse_args()
     result = panel(opt.folder, opt.mission, opt.seeds, opt.manifest_sha256, opt.guide_pass,
                    opt.slide_round, opt.yield_ball, opt.lane_clearance, opt.guide_wait, opt.street_clearance, opt.aisle_priority, opt.guide_skate,
-                   opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride, opt.roller_edge, opt.lane_pass, opt.paved_support, opt.lane_yield)
+                   opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride, opt.roller_edge, opt.lane_pass, opt.paved_support, opt.lane_yield, opt.barrier_clearance)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 
