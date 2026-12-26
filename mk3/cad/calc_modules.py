@@ -424,12 +424,25 @@ def battery(h=7.0):
             row(q, f"foot must not open at its edge: {mo[i]:.1f} N m with {p[i]:.0f} N of pull, {a[i]:.0f} N across; {lab(i)}", mo[i] + max(p[i], 0) * R_FOOT / 1e3, PRE_POST * R_FOOT / 1e3, "N m", 1.15)
             row(q, f"M6 of 7075 in the plate, preload and pull ({p.max():.0f} N)", (PRE_POST + max(p.max(), 0)) / 20.1, MAT["al7075"][2], need=1.5)
             row(q, "its thread (7075, 4 mm bear) in the steel insert", PRE_POST + max(p.max(), 0), .5 * math.pi * 6 * 4.0 * .75 * 503 * .577, "N", 1.5)
-            row(q, "flange of the insert, 11 on a bore of 8, on the plate (6061)", PRE_POST + max(p.max(), 0), math.pi / 4 * (11 ** 2 - 8 ** 2) * 276, "N", 1.5)
-            row(q, "the plate under that flange, 2.6 mm, shear", PRE_POST + max(p.max(), 0), math.pi * 8 * 2.6 * 276 * .577, "N", 1.5)
+            row(q, "flange of the insert, 11 on a bore of 8, on the plate (7075-T651)", PRE_POST + max(p.max(), 0), math.pi / 4 * (11 ** 2 - 8 ** 2) * D.C.SY["plate7075"], "N", 1.5)
+            row(q, "the plate under that flange, 2.6 mm, shear", PRE_POST + max(p.max(), 0), math.pi * 8 * 2.6 * D.C.SY["plate7075"] * .577, "N", 1.5)
         else:
-            i = (a / 1.3 / .15 / 2 + p).argmax()                    # M4 8.8 through frame and floor into the plate's nut
-            j = 4
-            row(q, f"M4 keeps the lug from slipping: {a[i]:.0f} N across with {p[i]:.0f} N of pull, {lab(i)}", a[i] / C_MU + max(p[i], 0), D.C.preload(4, "8.8") * .5, "N", 1.15, " (half the preload: plastic under the washer creeps)")
+            # M4 in the integral land. Use the PA12 washer pressure limit and the deck's effective
+            # thread convention. Count full pull and transverse reaction.
+            bolt = B.PACK_M4
+            if (bolt["grade"], bolt["end"]) != ("10.9", "tap"):
+                raise ValueError("update the battery bolt check for this joint")
+            pre = bolt["T"] * 1e3 / (.2 * 4)
+            area = math.pi / 4 * (kernel.WASHER[4][1]**2 - kernel.CLEAR[4]**2)
+            row(q, "M4 washer on PA12, nominal pressure before creep", pre / area, B.P_PRINT, need=1.)
+            slip = a / C_MU + np.maximum(p, 0)
+            i = slip.argmax()
+            row(q, f"M4 keeps the lug from slipping: {a[i]:.0f} N across with {p[i]:.0f} N of pull, {lab(i)}", slip[i], pre * .5, "N", 1.15, " (half the preload: plastic under the washer creeps)")
+            le = min(B.YO - B.YP + B.PACK_LAND, bolt["L"] - B.H_LUG) - 2*kernel.PITCH[4]
+            sy, d = D.C.SY["plate7075"], kernel.TAPDRILL[4]
+            row(q, "M4 thread in plate, nominal preload plus pull", pre + max(p.max(), 0), .5 * math.pi * d * le * sy / math.sqrt(3), "N", 1.5)
+            row(q, "M4 bearing on tapped wall", a.max(), d * le * sy, "N", 1.5)
+            row(q, "M4 shank, preload plus pull and shear", D.bolt_vm(pre, p, a, 1.).max(), 900., need=1.5)
     u = np.stack([S_.U[:, k] @ W for k in range(3)])
     glue, worst = math.pi * B.CELL["d"] * 3.0, max(np.linalg.norm(v[:3]) for v, _, _ in C) * G * B.CELL["m"]
     row("cell", f"glue ring 3 mm high in one holder, the whole weight of a cell on it: {worst:.0f} N", worst / glue, 5.0, need=1.5, note=" (2K epoxy or acrylic on nickel plated steel and PC-ABS, at least 5 in shear)")
@@ -451,21 +464,23 @@ HUNG = {
     "LiDAR": (r"lidar|lidar_plug|lidar_cable", r"lidar_screw.*", 80, L.BOLTED, "Livox Mid-360: " + NONE + "; manual: do not drop"),
     "head of the mast": (r"lidar.*|mast_cap", r"rod_screw.*", 60, L.BOLTED, ""),
     "guide of the mast": (r"guide_block|servo|servo_clip|pinion|rod_pad.*|pad_spring.*|bushing.*", r"guide_screw.*", 80, L.BOLTED, "servo: " + NONE),
-    "computer in its tray": (r"comp_tray|comp_cover|carrier|j401|orin_nx|heat_block|router|comp_fan|can_if.*|reg5.*|amp.*|coil_drv.*|plugs.*|cam_[FR]|ant_.*|usb.*|eth_lead|dc_lead|patch|can_lead.*", r"comp_(screw|bolt).*", 60, L.BOLTED,
+    "computer in its tray": (r"comp_tray|comp_cover|fan_screw.*|carrier|j401|orin_nx|heat_block|router|comp_fan|can_if.*|reg5.*|amp.*|coil_drv.*|plugs.*|cam_[FR]|ant_.*|usb.*|eth_lead|dc_lead|patch|can_lead.*", r"comp_(screw|bolt).*", 60, L.BOLTED,
                              "Orin NX: no figure found (data sheet DS-10712-001 not reachable); RUT241: tested after IEC 60068-2-27, level not published"),
     "computer board": (r"j401|orin_nx|plugs", r"j401_screw.*", 60, L.BOLTED, "as above"),
-    "carrier with router": (r"carrier|router|can_if.*|reg5.*|amp.*|coil_drv.*|comp_fan|plugs_top|ant_.*", r"carrier_screw.*", 60, L.BOLTED, "as above"),
+    "carrier with router": (r"carrier|router|can_if.*|reg5.*|amp.*|coil_drv.*|plugs_top|ant_.*", r"carrier_screw.*", 60, L.BOLTED, "as above"),
     "contactor": (r"contactor|contactor_studs", r"contactor_screw.*", 80, L.BOLTED, ""),
     "tray with the contactor": (r"tray_main_L|contactor.*|guard_L|.*fuse.*(?<!pack)_L", r"guard_screw_L.*", 60, L.BOLTED, ""),
     "tray R": (r"tray_main_R|guard_R", r"guard_screw_R.*", 60, L.BOLTED, ""),
-    "belt panel F": (r"belt_panel_F|camera_F|cam_plug_F|speaker_F|power_button.*|light_.*_F.*|led_.*F", r"panel_screw_F.*", 50, L.BOLTED, "camera, speaker: " + NONE),
-    "belt panel R": (r"belt_panel_R|camera_R|cam_plug_R|speaker_R|charge_socket|light_.*_R.*|led_.*R", r"panel_screw_R.*", 50, L.BOLTED, "camera, speaker: " + NONE),
+    "belt panel F": (r"belt_panel_F|panel_bush\d_F|camera_F|cam_plug_F|speaker_F|power_button.*|light_.*_F.*", r"panel_screw_F.*", 50, L.BOLTED, "camera, speaker: " + NONE),
+    "belt panel R": (r"belt_panel_R|panel_bush\d_R|camera_R|cam_plug_R|speaker_R|charge_socket|light_.*_R.*", r"panel_screw_R.*", 50, L.BOLTED, "camera, speaker: " + NONE),
     "camera F": (r"camera_F|cam_plug_F", r"camera_screw_F.*", 80, L.BOLTED, "RealSense D435i: none in the data sheet of March 2026"),
     "camera R": (r"camera_R|cam_plug_R", r"camera_screw_R.*", 80, L.BOLTED, "as above"),
     "face of drawer F": (r"drawer_face_F", r"face_screw_F.*", 80, L.BOLTED, ""),
     "face of drawer R": (r"drawer_face_R", r"face_screw_R.*", 80, L.BOLTED, ""),
-    "arch on the rim L": (r"rim_arch_L|plate_rim_L\d|rim_nut\d+_L|rim_strip_L|panel_bush\d_R|led_l\w+_L", r"arch_screw_L.*", 80, L.BOLTED, "its printed rim and light line"),
-    "arch on the rim R": (r"rim_arch_R|plate_rim_R\d|rim_nut\d+_R|rim_strip_R|panel_bush\d_F|led_l\w+_R", r"arch_screw_R.*", 80, L.BOLTED, "its printed rim and light line"),
+    # Load the printed rim directly on its M3 fasteners. The carbon
+    # strip and light line ride on it. The aluminium arch is now frame.
+    "printed rim L": (r"plate_rim_L\d|rim_strip_L|led_l\w+_L", r"rim_screw_L\d+", 80, L.BOLTED, "its light line"),
+    "printed rim R": (r"plate_rim_R\d|rim_strip_R|led_l\w+_R", r"rim_screw_R\d+", 80, L.BOLTED, "its light line"),
     "front bay with what is in it": (r"bay_F|console_lid|out_.*|estop.*|harness_bay|servo_if.*", r"bay_screw_F.*", 50, L.BOLTED, "emergency stop, sockets: " + NONE),
     "rear bay with its cargo": (r"bay_R|bay_lid|CARGO", r"bay_screw_R.*", 50, L.BOLTED, ""),
     "lid of the console": (r"console_lid|out_.*|estop.*", r"console_screw.*", 60, L.BOLTED, ""),
@@ -486,7 +501,9 @@ INS = {3: (4.0, 6.4, 500.0), 4: (5.6, 7.9, 900.0)}                  # heat-set i
 def strong(p):
     """Yield (MPa) of what a part is made of"""
     r = p.rho or ""
-    if re.fullmatch(r"deck|belly_pan|drawer_[FR]|mast_box", p.name):
+    if re.fullmatch(r"plate_[LR]|deck", p.name):
+        return D.C.SY[D.metal(p.name)]
+    if re.fullmatch(r"belly_pan|drawer_[FR]|mast_box", p.name):
         return 193.0
     return {"al": 276.0, "al7075": 503.0, "pa12": 42.0, "petg": 45.0, "asa": 40.0, "pc": 30.0, "steel": 235.0, "ss": 200.0, "tpu": 25.0}.get(r, 140.0 if not r else 30.0)        # bought parts: cast aluminium
 
@@ -497,7 +514,17 @@ def screw_can(j, P):
     hd, t, e = 2 * d if j.washer else HEAD_D.get(d, 1.7 * d), min(i["grip"], 2 * d), i["engagement"]
     pull = [AS[d] * 640, .577 * strong(a) * math.pi * hd * min(i["grip"], 2 * d)]
     side = [AS[d] * 640 * .577, 1.5 * strong(a) * d * t]
-    if j.end == "tap":
+    if j.name.startswith("rim_screw_"):
+        # The thin steel nut is pressed into PA12. Check the plastic left
+        # under it and the metal floor separately from the nut thread.
+        metal = B.T_ARCH if j.head == "BHCS" else B.YO - B.YP - B.T_WEB - .1
+        web = i["grip"] - metal - (0. if j.head == "BHCS" else .1)  # clearance at plate seat
+        nylon = strong(P[j.members[1]])
+        pull.extend((.5 * .75 * math.pi * d * e * .577 * strong(b),
+                     math.pi * hd * metal * .577 * strong(a),
+                     math.pi * 5.5 * web * .577 * nylon))
+        side.extend((1.5 * strong(a) * d * metal, 1.5 * nylon * d * web))
+    elif j.end == "tap":
         pull.append(.5 * .75 * math.pi * d * e * .577 * strong(b))
         side.append(1.5 * strong(b) * d * min(e, 2 * d))
     elif j.end == "insert":
