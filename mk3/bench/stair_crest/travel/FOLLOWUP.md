@@ -278,3 +278,13 @@ python -B "$GYRA/mk3/bench/stair_crest/travel/build_scan.py" rebuilt --revision 
 python -B receipt.py bench.zip rebuilt >receipt-repeat.json
 cmp receipt.json receipt-repeat.json
 ```
+
+### Rear recontacts after withdrawal
+
+The [local load and momentum study](RECONTACT.md) supports keeping
+the simulated take. The separate manufacturer brief identifies the
+plate, bearing, roller and actuator tests still needed before
+hardware use. No passive warning was connected to the pilot.
+For the local replays, CSV signals and French test brief use
+`GYRA-crest35-contacts.zip`, SHA-256
+`0ba0ea432f1ea9fa452c07411f84a53e1adc08e3e2117892ea88de7f5be1af05`.
