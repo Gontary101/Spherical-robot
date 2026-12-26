@@ -26,6 +26,10 @@ case "$(sha256sum "$archive" | cut -d" " -f1)" in
         index=c0bf1e6609ef73a77c334b301a9d170119fb8f2b3fe5b303dd87adeb0030f9d4
         test "$#" -eq 1
         options+=(--guard-merge --turn-landing --shadow-search) ;;
+    daba93724d4fa987f8370dc8030cc2142717fbca46cb7b3b984fc1b7ee68dc44)
+        index=6e572ce4b41cb8f56cd32602d61720935c1c8de3444425767a28cea0f6d7fba5
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride) ;;
     *) echo "Unknown guide package" >&2; exit 2 ;;
 esac
 test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "$index"
