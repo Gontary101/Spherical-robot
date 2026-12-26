@@ -136,6 +136,19 @@ def guide_windows(master, metrics, report):
     return windows
 
 
+def include_proof(root, proof):
+    """Attach the exact reference and reports whose digests travel with every cut."""
+    expected = json.loads((root / "audit.json").read_bytes())["daily_proof"]
+    files = {name: (proof / (name+".json")).read_bytes() for name in ("manifest", "original", "replay")}
+    for name in (*files, "metrics"):
+        data = files[name] if name in files else (root / "metrics.json").read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected[name+"_sha256"]:
+            raise ValueError(f"{name} changed after the replay check")
+    for name, data in files.items():
+        with (root / (name+".json")).open("xb") as stream:
+            stream.write(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -169,6 +182,8 @@ def main():
     status = extract(args.source, args.metrics, args.output, cuts, slim_except={"round_sense"}, proof=args.proof)
     (args.output / "sources.json").write_text(json.dumps(evidence, indent=2))
     (args.output / "metrics.json").write_bytes(args.metrics.read_bytes())
+    if args.proof:
+        include_proof(args.output, args.proof)
     with zipfile.ZipFile(str(args.output)+".zip", "x", zipfile.ZIP_DEFLATED, compresslevel=3) as z:
         for p in sorted(args.output.glob("*.json")):
             z.write(p, p.name)

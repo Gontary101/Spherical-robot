@@ -49,6 +49,28 @@ class Round(unittest.TestCase):
         with self.assertRaises(ValueError):
             cr.guide_windows(rec, dict(score=score), report)
 
+    def test_replay_bundle(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            proof = root/"proof"
+            proof.mkdir()
+            expected = {}
+            for name in ("manifest", "original", "replay", "metrics"):
+                path = (root if name == "metrics" else proof)/(name+".json")
+                path.write_bytes(json.dumps(dict(name=name), indent=2).encode()+b"\n")
+                expected[name+"_sha256"] = cr.digest(path)
+            (root/"audit.json").write_text(json.dumps(dict(daily_proof=expected)))
+            path = proof/"original.json"
+            original = path.read_bytes()
+            path.write_bytes(original.strip())
+            with self.assertRaisesRegex(ValueError, "original changed"):
+                cr.include_proof(root, proof)
+            self.assertFalse((root/"manifest.json").exists())
+            path.write_bytes(original)
+            cr.include_proof(root, proof)
+            for path in proof.iterdir():
+                self.assertEqual((root/path.name).read_bytes(), path.read_bytes())
+
     def test_different_sources(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
