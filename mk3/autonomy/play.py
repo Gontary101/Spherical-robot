@@ -464,6 +464,11 @@ class Stage:
             if who is not None:
                 self.throw_log["delays"].append(dict(t=round(t, 3), pedestrian=who))
                 return False
+            from flight_clearance import obstruction
+            obstacle = obstruction(sim, e["speed"], self.throw_log["geometry_margin_m"])
+            if obstacle is not None:
+                self.throw_log["delays"].append(dict(t=round(t, 3), **obstacle))
+                return False
         return sim.throw("ball0", e["speed"])
 
     def door_swings(self, e, sim, nav, t):
@@ -650,12 +655,11 @@ class PlaySim(Touching, Sim):
         j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
         if j < 0:
             return True
-        T = 4.0 / speed
-        aim = s["pos"] + [s["v"] * math.cos(s["yaw"]) * T, s["v"] * math.sin(s["yaw"]) * T, 0.0]
-        p = s["pos"] + np.array([-math.sin(s["yaw"]) * 4.0, math.cos(s["yaw"]) * 4.0, 0.3])
+        from flight_clearance import launch
+        p, velocity, _ = launch(s, speed)
         q, v = m.jnt_qposadr[j], m.jnt_dofadr[j]
         d.qpos[q:q + 3], d.qpos[q + 3:q + 7] = p, [1, 0, 0, 0]
-        d.qvel[v:v + 3] = (aim - p) / T + [0, 0, 0.5 * 9.81 * T]
+        d.qvel[v:v + 3] = velocity
         d.qvel[v + 3:v + 6] = 0
         return True
 
@@ -819,7 +823,7 @@ class Play:
         self.enable_ball_clearance()
         if not hasattr(self.stage, "throw_log"):
             self.stage.throw_log = dict(event="flight clearance", t=round(float(self.sim.t), 3),
-                                        margin_m=.10, delays=[])
+                                        margin_m=.10, geometry_margin_m=.02, delays=[])
             self.stage.log.append(self.stage.throw_log)
 
     def enable_recovery_sweep(self):

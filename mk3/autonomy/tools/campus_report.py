@@ -51,8 +51,9 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
         for log in (info.get("options", []), score.get("events", [])):
             targets = [(item["t"], item["m_s"]) for item in log if item["event"] == "landing slide target"]
             clear = [(item["t"], item["margin_m"]) for item in log if item["event"] == "ground ball clearance"]
-            waiting = [(item["t"], item["margin_m"]) for item in log if item["event"] == "flight clearance"]
-            if waiting != ([(0., .10)] if wait_throw else []):
+            waiting = [(item["t"], item["margin_m"], item.get("geometry_margin_m"))
+                       for item in log if item["event"] == "flight clearance"]
+            if waiting != ([(0., .10, .02)] if wait_throw else []):
                 issues.append("flight clearance scenario")
             if targets != ([(0., .4)] if slide_round else []):
                 issues.append("round landing target")
