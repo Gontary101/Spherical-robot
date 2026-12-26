@@ -50,6 +50,16 @@ class Report(unittest.TestCase):
         log.append(dict(event="shadow search", t=0.))
         self.assertIn("shadow search", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, shadow_search=True, **opts)["concerns"])
+        log.append(dict(event="hold merged pair", t=0.))
+        opts.update(shadow_search=True, hold_merge=True)
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["guide_stride"] = True
+        log.append(dict(event="guide stride", t=0., pauses=0, held=0))
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log[-1]["held"] = 1
+        self.assertIn("guide stride", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["guard_merge"] = False
+        self.assertIn("hold requires merge guard", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         del log[1:]
         r["info"]["skate_speed"] = None
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)

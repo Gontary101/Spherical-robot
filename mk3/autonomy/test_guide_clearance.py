@@ -170,6 +170,19 @@ class GuideCase(unittest.TestCase):
         self.assertFalse(p.allow(np.array([4., 4.]), np.array([6., 4.])))
         self.assertEqual(p.holds, 1)
 
+    def test_guide_reversing_stride(self):
+        plan = GuidePlan(fixture(), .24)
+        plan.stride = dict(pauses=0, held=0)
+        a, b = np.array([1., 1.]), np.array([1.015, 1.])
+        self.assertTrue(plan.allow(a, b))
+        self.assertFalse(plan.allow(b, a))
+        self.assertFalse(plan.allow(np.array([4., 4.]), np.array([6., 4.])))
+        for _ in range(14):
+            self.assertFalse(plan.allow(b, a))
+        self.assertTrue(plan.allow(b, a))
+        self.assertEqual(plan.stride, dict(pauses=1, held=15))
+        self.assertEqual(plan.holds, 1)
+
     def test_no_shortcut(self):
         a, b, c = np.array([[4.1, 4.], [4.01, 4.], [4.4, 5.]])
         guide = person("guide", [a, b, c], .9, 0., False)
