@@ -197,6 +197,9 @@ def execute(args):
         trial.enable_throw_wait()
     if args.lane_clearance:
         trial.enable_lane_clearance()
+    if args.barrier_clearance:
+        from barrier_clearance import BarrierGuard
+        BarrierGuard(trial.stage)
     if args.lane_yield:
         event = dict(event="lane yielding", t=0., holds=0, steers=0)
         trial.stage.actors.lane_yield = event
@@ -246,6 +249,10 @@ def execute(args):
     warnings = concerns(score, air.summary, trial.identity)
     if args.wait_throw and sum(e["event"] == "ball_hits" for e in score["events"]) != 1:
         warnings.append("missing or repeated throw")
+    if args.barrier_clearance:
+        closure = [e["event"] for e in score["events"] if e["event"] in ("way_blocked", "way free again")]
+        if closure != ["way_blocked", "way free again"]:
+            warnings.append("market closure absent, repeated or unreleased")
     result = dict(info=info, score=score, concerns=warnings, frames=len(out["t"]),
                   forces=out["forces"], press=out["press"], touch=out["touch"], scrapes=out["scrapes"],
                   recording_saved=False)
@@ -270,6 +277,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--until", type=float)
     parser.add_argument("--guard-merge", action="store_true", help="reject a centroid shared by two close tracks")
+    parser.add_argument("--barrier-clearance", action="store_true", help="deploy the closure on clear floor and queue walkers along its whole width")
     parser.add_argument("--lane-yield", action="store_true", help="walkers check both sides of a constricted pass after waiting")
     parser.add_argument("--lane-pass", action="store_true", help="lane walkers steer toward passing clearance before turning sharply")
     parser.add_argument("--guide-stride", action="store_true", help="pause a walking guide before reversing a moving stride")
@@ -302,6 +310,8 @@ def main():
         parser.error("--wait-throw requires --yield-ball")
     if args.street_clearance and not args.lane_clearance:
         parser.error("--street-clearance requires --lane-clearance")
+    if args.barrier_clearance and (not args.lane_clearance or args.mission != "daily_round"):
+        parser.error("--barrier-clearance requires daily_round and --lane-clearance")
     if args.lane_yield and (not args.lane_clearance or args.mission != "daily_round"):
         parser.error("--lane-yield requires daily_round and --lane-clearance")
     if args.lane_pass and (not args.lane_clearance or args.mission != "follow_me"):

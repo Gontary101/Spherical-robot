@@ -6,6 +6,10 @@ import numpy as np
 def steer(actors, state, step, toward, robot, *, street=False):
     """Step around a stall or walker, testing 35 cm of the next stride."""
     p = state["p"]
+    barrier = getattr(actors, "barrier_guard", None) if not street else None
+    if barrier is not None and barrier.hold(p, toward):
+        actors.lane_event["holds"] += 1
+        return np.zeros(2)
     # Once _round has actually started a pass, steer toward a 20 cm
     # margin beyond its axle clearance before the next stride forces a
     # sharp lateral turn. This affects only the preferred direction. The
@@ -39,6 +43,8 @@ def steer(actors, state, step, toward, robot, *, street=False):
                   and math.dist(k["p"], p) < margin + .35]
 
     def clear(u):
+        if barrier is not None and barrier.intersects(p, u):
+            return False
         if not route.segment(p, p + .35*u):
             return False
         if ball is not None:
