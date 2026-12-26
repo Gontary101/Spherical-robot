@@ -249,6 +249,9 @@ largest deviations were about 4.97 µJ and 4.39 × 10⁻¹¹ N. The full
 differences remain in `warmC`. This trial alone cannot establish
 the cause of that numerical drift.
 
+The [paired retraction tests](RETRACTION.md) examine the effect of
+additional torque after the final release on these contacts and loads.
+
 ### Independent campus take
 
 The 33001 shot uses a surveyed, unladen simulation on the campus.
