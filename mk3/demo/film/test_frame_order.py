@@ -49,3 +49,32 @@ class FrameOrderTests(unittest.TestCase):
             with self.subTest(k=k):
                 ov.update(k)
                 self.assertEqual(set(ov.ob), {"path", "goal"} if k in (0, 2) else set())
+
+
+@unittest.skipUnless(importlib.util.find_spec("bpy"), "Blender Python required")
+class CardStatusTests(unittest.TestCase):
+    def test_single_sample(self):
+        for line, expected in [
+            (" 958, Tesla T4\n", (958, "Tesla T4")),
+            (" 0 , NVIDIA RTX 6000 Ada Generation  \n", (0, "NVIDIA RTX 6000 Ada Generation")),
+            ('4, "Example, with comma"\n', (4, "Example, with comma")),
+        ]:
+            with self.subTest(line=line), patch.object(bf.subprocess, "run") as run:
+                run.return_value.stdout = line
+                self.assertEqual(bf.card_status(), expected)
+                run.assert_called_once_with(
+                    ["nvidia-smi", "--query-gpu=memory.used,name", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=10, check=True)
+
+    def test_unavailable_or_ambiguous(self):
+        for line in ("", "4", "4,", "0, [N/A]", "-1, T4", "500, T4\n900, L4",
+                     "500, T4\n500, T4", "[N/A], Tesla T4", '1,"unclosed', "5, a, b"):
+            with self.subTest(line=line), patch.object(bf.subprocess, "run") as run:
+                run.return_value.stdout = line
+                self.assertEqual(bf.card_status(), (0, ""))
+
+    def test_driver_error(self):
+        for exc in (FileNotFoundError(), bf.subprocess.TimeoutExpired("nvidia-smi", 10),
+                    bf.subprocess.CalledProcessError(1, "nvidia-smi")):
+            with self.subTest(error=type(exc)), patch.object(bf.subprocess, "run", side_effect=exc):
+                self.assertEqual(bf.card_status(), (0, ""))

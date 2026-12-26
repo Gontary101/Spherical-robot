@@ -9,6 +9,7 @@ robot, the clutter or the people's paths: every pose comes from a recording (dem
 Scene: CAMPUS (the packed town), for home, inside and end WORKSHOP (world/workshop.py), both with the checksum in scenes.json; SCENE=any: another file, SCENE=boxes: a simple stand-in. Robot: mk3/out/robot.glb.
 Output per shot in out/raw/<quality>/<shot>/: f####.exr (scene-linear RGB) + f####.json. FILM_DEVICE=GPU renders on the graphics card.
 """
+import csv
 import hashlib
 import json
 import math
@@ -682,13 +683,38 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
             T["rooms"] = list(act.air.rooms(S.camera)) if act.air and FS.mist(s) else []
             if T["rooms"] and act.air.due(k, s["n"], S.camera): act.air.mist(S, S.camera, f + "_mist.exr", seed=k); T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
             T["mist"] = round(time.time() - m, 1); last = time.time() - t
-            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), gpu=card("name"), world=act.world, scene=now["world"], bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
+            memory, device = card_status()
+            if qn == "final" and os.environ.get("FILM_DEVICE") == "GPU" and not (device and memory > 0):
+                sys.exit("cannot identify the active GPU and its memory use, frame receipt withheld")
+            # The queue matches the final word of the model name. The transfer
+            # checks the complete model, including names with several spaces.
+            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=memory,
+                     gpu=device.split()[-1] if device else 0, gpu_name=device, world=act.world, scene=now["world"],
+                     bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"})
+            with open(f + ".part", "w") as stream:
+                json.dump(T, stream)
+            os.replace(f + ".part", f + ".json")
+            print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {memory} MB", flush=True)
+
+
+def card_status():
+    """Single visible device. A sample taken after the frame is not its peak."""
+    try:
+        proc = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,name", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, timeout=10, check=True)
+        (memory, name), = csv.reader(proc.stdout.strip().splitlines(), skipinitialspace=True, strict=True)
+        memory, name = int(memory), name.strip()
+        if memory >= 0 and name and name.upper() not in ("N/A", "[N/A]", "[NOT SUPPORTED]", "UNKNOWN"):
+            return memory, name
+    except (OSError, ValueError, csv.Error, subprocess.SubprocessError):
+        pass
+    return 0, ""
 
 
 def card(what="memory.used"):
-    """Graphics memory in use (MB) or the name of the card, 0 without a card."""
-    try: a = subprocess.run(["nvidia-smi", f"--query-gpu={what}", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout.split(); return int(a[0]) if what == "memory.used" else a[-1]
-    except (OSError, IndexError, ValueError): return 0
+    """Compatibility helper for stand-alone wind and scene tests."""
+    memory, name = card_status()
+    return memory if what == "memory.used" else name.split()[-1] if name else 0
 
 
 def opt(name, default):

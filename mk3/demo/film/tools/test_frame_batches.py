@@ -36,7 +36,7 @@ class FrameBatches(unittest.TestCase):
             (root / f"f{k:04d}.exr").write_bytes(stub)
             if mist:
                 (root / f"f{k:04d}_mist.exr").write_bytes(stub)
-            data = dict(gpu="T4", rooms=s["rooms"][k], world=s["world"], scene=s["scene"],
+            data = dict(gpu="T4", gpu_name="Tesla T4", card=1234, rooms=s["rooms"][k], world=s["world"], scene=s["scene"],
                         made_of=s["made_of"], bytes=len(stub), mist_bytes=len(stub) if mist else 0)
             (root / f"f{k:04d}.json").write_text(json.dumps(data))
 
@@ -74,8 +74,20 @@ class FrameBatches(unittest.TestCase):
 
     def test_mixed_gpu(self):
         p = self.raw / "f0001.json"
-        p.write_text(json.dumps(dict(batch.read(p), gpu="L4")))
+        p.write_text(json.dumps(dict(batch.read(p), gpu="L4", gpu_name="NVIDIA L4")))
         with self.assertRaisesRegex(ValueError, "different GPU"):
+            self.publish()
+
+    def test_same_suffix_different_gpu(self):
+        p = self.raw / "f0001.json"
+        p.write_text(json.dumps(dict(batch.read(p), gpu_name="Another T4")))
+        with self.assertRaisesRegex(ValueError, "different GPU"):
+            self.publish()
+
+    def test_missing_gpu_memory(self):
+        p = self.raw / "f0001.json"
+        p.write_text(json.dumps(dict(batch.read(p), card=0)))
+        with self.assertRaisesRegex(ValueError, "GPU unconfirmed"):
             self.publish()
 
     def test_conflicting_context(self):

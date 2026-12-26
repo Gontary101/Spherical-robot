@@ -38,7 +38,10 @@ throughout the job. Assign a whole shot to one GPU kind, one Blender per
 device. Do not mix takes or resume in a folder from a different edit.
 The worker inventory runs before the existing production worker and reports
 its entry point, device, memory and disk space. Use the existing final quality
-profile only, with no draft switches or input overrides.
+profile only, with no draft switches or input overrides. Expose one GPU to
+nvidia-smi. The worker records its full model and memory use in MiB once after
+each frame, including any mist pass. This sample is distinct from peak usage.
+Transfers require that sample and a consistent GPU model throughout a shot.
 
 ```bash
 export FILM_DEVICE=GPU
