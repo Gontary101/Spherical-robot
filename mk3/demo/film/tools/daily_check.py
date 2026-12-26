@@ -6,6 +6,8 @@ another and each clip to the measured mission. No geometry authorization.
 import hashlib
 import json
 import math
+from pathlib import Path
+import runpy
 import re
 
 
@@ -72,7 +74,7 @@ def mission(score, report):
     need(not score["falls"] and not score["loads"]["beyond"] and not score["recorded_load_error"],
          "fall or force limit exceeded")
     need(not score["ways_mm"] and not report["actor_overlaps"], "non-robot actors overlap")
-    need(not report["unintended_touches"], "unplanned contact")
+    need(not report["unintended_touches"] and report["unintended_refined"] == [], "unplanned contact")
     need(not report["issues"], "unresolved mission findings")
     ball = report["ball_hits"]
     need(ball["verified"] is True and len(ball["events"]) == 1, "missing evidence for the scheduled football launch")
@@ -99,22 +101,30 @@ def mission(score, report):
     need(launch["verified"] is True and launch["event_s"] == event["t"] and abs(launch["range_m"] - 4.) < .1
          and event["t"] < first < last and energy(launch["velocity_m_s"], launch["translational_J"])
          and abs(launch["velocity_m_s"][2] - (9.81 * .4 - .3 / .8)) < .15, "unconfirmed football motion")
-    if count:
-        target = ball["touches"][0]
-        key = target["part"] + " / ball0_0"
-        need(target["kind"] == "loose" and .6 <= target["t"] - event["t"] <= 1., "off-schedule football impact")
-        need(key in ball["touch"] and key in ball["onsets"] and ball["onsets"][key], "missing football force history")
-        low, high = event["t"] + .6, event["t"] + 1.
-        need(ball["touch"].keys() == ball["onsets"].keys()
-             and all(low <= a <= b <= high and depth > 0 for a, b, depth in ball["touch"].values())
-             and all(rows and all(low <= a <= b <= high and peak >= 0 and impulse >= 0
-                                  for a, b, peak, impulse in rows) for rows in ball["onsets"].values()),
-             "inconsistent football force history")
-        need(abs(target["t"] - ball["touch"][key][0]) <= .01, "impact time changed")
+    # An uncounted strike can happen between the mission's 100 Hz checks.
+    # Treat its complete force history exactly like a counted strike.
+    need(ball["refined_only"] is (bool(ball["touch"]) and count == 0), "inconsistent official counter")
+    if count or ball["refined_only"]:
+        need(len(ball["touch"]) == 1 and ball["onsets"].keys() == ball["touch"].keys(),
+             "missing or extra football force history")
+        key, = ball["touch"]
+        part, thing = key.split(" / ")
+        a, b, depth = ball["touch"][key]
+        need(part and thing == "ball0_0" and event["t"]+.6 <= a <= b <= event["t"]+1. and depth > 0
+             and len(ball["onsets"][key]) == 1, "inconsistent football force history")
+        first, last, peak, impulse = ball["onsets"][key][0]
+        need((a, b) == (first, last) and peak > 0 and impulse > 0, "inconsistent football force history")
+        tick = (round(a * 1e6) + 9999) // 10000
+        need(count == int(tick * 10000 <= round(b * 1e6)), "100 Hz counter disagrees with contact interval")
+        if count:
+            target = ball["touches"][0]
+            need(target["kind"] == "loose" and target["part"] == part
+                 and .6 <= target["t"] - event["t"] <= 1. and target["t"] == tick/100,
+                 "off-schedule football impact")
         need(energy(geometry["incoming_m_s"], geometry["incoming_translational_J"]), "inconsistent incident energy")
     else:
         need(ball["touch"] == {} and ball["onsets"] == {} and "incoming_m_s" not in geometry
-             and "incoming_translational_J" not in geometry, "unreported football impact")
+             and "incoming_translational_J" not in geometry and "impact" not in geometry, "unreported football impact")
     need(report["force_samples"] >= round(score["seconds"] * 500), "missing load samples")
 
 
@@ -133,7 +143,7 @@ def replay(original, repeat):
     need(repeat["differences"] == [], "daily replay reports differences")
     for key in ("case", "reference_sha256", "frames", "force_samples", "official_touches", "ball_geometry",
                 "columns", "verdict_sha256", "manifest_sha256", "ball_hits",
-                "unintended_touches", "actor_overlaps", "issues"):
+                "unintended_touches", "unintended_refined", "actor_overlaps", "issues"):
         need(original[key] == repeat[key], f"daily replay differs at {key}")
     for key in ("recording_file", "metrics_file"):
         a, b = original[key], repeat[key]
@@ -199,6 +209,49 @@ def clearance(info, score, geometry):
          "incomplete pedestrian clearance")
 
 
+def impact(proof, original, repeat, metrics):
+    """Check the accepted substeps against the archived replay and recompute the vector balance."""
+    checker = runpy.run_path(str(Path(__file__).resolve().parents[3] / "autonomy/tools/campus_balance.py"))
+    path = proof / "impact.json"
+    raw = read(path)
+    strike, geometry = original["ball_hits"], original["ball_geometry"]
+    trace = sha(path)
+    need(trace == geometry["trace_sha256"] and raw["recording_sha256"] == repeat["source_sha256"]
+         and raw["metrics_sha256"] == repeat["metrics_sha256"], "different replay trace")
+    need(raw["start_s"] == 0 and raw["event_s"] == strike["events"][0]["t"]
+         and raw["samples"] == repeat["force_samples"] and raw["observer_sha256"] == checker["OBSERVER"]
+         and checker["digest"](raw["obstacles"]) == checker["OBSTACLES"], "different observer, world or clock")
+    rows = raw["contacts"]
+    obstacles = set(raw["obstacles"])
+    physical = {k: v for k, v in metrics["touch"].items() if k.split(" / ")[-1] in obstacles}
+    need(physical == strike["touch"], "unexpected obstacle contact in mission measurements")
+    score = metrics["score"]
+    need(score.get("refined_touches", rows) == rows
+         and score["score"].get("refined_touches", len(rows)) == len(rows), "contact log differs")
+    if not strike["touch"]:
+        need(rows == [] and "impact" not in geometry, "unreported replay contact")
+        # A miss still needs observations covering launch and the full flight.
+        steps = raw["steps"]
+        last = raw["event_s"]
+        for i, step in enumerate(steps):
+            need(0 < step["h"] <= .002 and abs(step["t"] - last - step["h"]) <= (1e-7 if not i else 1.1e-10),
+                 "missing accepted steps for missed ball")
+            last = step["t"]
+        need(last >= raw["event_s"] + 1.099999, "incomplete flight of missed ball")
+        return
+    need(len(rows) == 1 and rows[0]["thing"] == "ball0_0" and len(rows[0]["records"]) == 1,
+         "unexpected physical contact")
+    result = checker["balance"](raw, trace, strike)
+    need(result == geometry["impact"] and result["verified"] is True, "different impulse proof")
+    # Accepted times in the touch and onset columns are rounded to microseconds.
+    part = rows[0]["records"][0]["part"]
+    sampled = [round(s["t"], 6) for s in raw["steps"] if round(s["t"] * 1e6) % 10000 == 0
+               and any(c["other"] == part and c["depth_m"] > 0 for c in s["contacts"])]
+    official = strike["touches"]
+    need(bool(sampled) == bool(official) and (not sampled or sampled[0] == official[0]["t"]),
+         "100 Hz contact count or time differs from the accepted trace")
+
+
 def release(root, compiled):
     manifest = plant(root, compiled)
     packages(manifest)
@@ -210,7 +263,8 @@ def release(root, compiled):
     need(original["reference_sha256"] == sha(proof / "manifest.json"), "different source manifest")
     need(original["frames"] == metrics["frames"] and metrics["recording_saved"] is True, "missing recording")
     need(original["force_samples"] == metrics["forces"]["samples"], "different load coverage")
-    expected_concerns = ["contact"] if metrics["score"]["touches"] else []
+    touched = metrics["score"]["touches"] or metrics["score"].get("refined_touches")
+    expected_concerns = ["contact"] if touched else []
     need(not metrics["scrapes"] and metrics["concerns"] == expected_concerns, "unresolved parent findings")
     contact = {k: v for k, v in metrics["touch"].items() if k.endswith(" / ball0_0")}
     need(contact == original["ball_hits"]["touch"], "mission football contact history changed")
@@ -226,6 +280,7 @@ def release(root, compiled):
     need(set(audit["clips"]) == {"round_" + name for name in SHOTS}, "missing or extra daily clips")
     need(compiled["law"] == audit["law"] and compiled["masses"] == audit["masses"], "different physics")
     mission(metrics["score"], original)
+    impact(proof, original, repeat, metrics)
     def route(rows):
         return [(s["do"], s["place"]) for s in rows]
 
