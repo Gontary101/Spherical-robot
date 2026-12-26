@@ -10,6 +10,7 @@ import zipfile
 
 import numpy as np
 
+import branch_power
 import supply
 import wiring
 
@@ -68,7 +69,8 @@ def screen(u, w, v, missing_last, packs=2):
                 reserve_W=peak.reserve_w, minimum_V=peak.voltage_v, peak_A=peak.current_a,
                 branch_peak_A=branch.max(axis=0).tolist(), branch_budget_A=wiring.MOTOR_PEAK_A,
                 steps_over_branch=int(over.sum()), steps_over_torque=int(bad_torque.any(axis=1).sum()),
-                violation=bool(peak.reserve_w < 0 or over.any() or bad_torque.any()))
+                violation=bool(peak.reserve_w < 0 or over.any() or bad_torque.any()),
+                **branch_power.diagnostics(branch, total_w / voltage / packs, u, w, v, spec.RS04, packs, DT))
 
 
 def campaign(archive, host, packs):

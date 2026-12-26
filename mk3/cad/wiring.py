@@ -19,7 +19,9 @@ BL, BR = "battery bus L (WAGO, bowl L rear)", "battery bus R (WAGO, bowl R rear)
 ML, MR = "motor bus L (WAGO, bowl L front)", "motor bus R (WAGO, bowl R front)"
 V12 = "12 V board (PTC fuses, bowl R)"
 # from, to, AWG, parallel wires per pole, length m, connector, volt, amp continuous, amp peak (seconds), fuse
-MOTOR_PEAK_A = 20  # declared peak budget per RS04 branch
+# AMASS XT catalogue pp.13-14, XT30(2+2) power contacts. No pulse rating credited.
+# Confirm the exact mating pair and 14 AWG termination before release, see BRANCH.md.
+MOTOR_PEAK_A = 20
 W = [
     ("cells L", "BMS L", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
     ("cells R", "BMS R", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
