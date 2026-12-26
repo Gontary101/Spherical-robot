@@ -65,6 +65,16 @@ class GuideCase(unittest.TestCase):
                 actors.step(.02, robot)
             self.assertGreater(state["p"][0], 2.)
 
+    def test_initial_bookshop_path(self):
+        from play import Stage
+        p = Play.__new__(Play)
+        p.i, p.stage, p.cooperative_guide = -1, Stage({}, [], True), True
+        p.stage.actors.street_event = {}
+        p.enable_aisle_priority()
+        self.assertEqual(p.stage.log[-1]["event"], "bookshop priority")
+        with self.assertRaises(ValueError):
+            p.enable_aisle_priority()
+
     def test_bookshop_bays(self):
         from lane_clearance import bookshop_queue
         robot = np.array([4., 1.])
