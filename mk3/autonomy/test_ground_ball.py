@@ -75,7 +75,7 @@ class Pedestrians(unittest.TestCase):
     def test_wait_for_throw(self):
         stage = play.Stage.__new__(play.Stage)
         stage.actors = self.make()
-        stage.throw_log = dict(delays=[])
+        stage.throw_log = dict(geometry_margin_m=.02, delays=[])
         stage.full = True
         walker = stage.actors.dyn[0]
         launches = []
@@ -88,7 +88,8 @@ class Pedestrians(unittest.TestCase):
         self.assertEqual(stage.throw_log["delays"], [dict(t=12., pedestrian="walker")])
         self.assertFalse(launches)
         walker["p"][:] = [14.1, 5.4]
-        self.assertTrue(stage.ball_hits(dict(speed=5.), sim, None, 12.1))
+        with patch("flight_clearance.obstruction", return_value=None):
+            self.assertTrue(stage.ball_hits(dict(speed=5.), sim, None, 12.1))
         self.assertEqual(launches, [("ball0", 5.)])
 
     def test_swept_flight(self):
@@ -107,3 +108,26 @@ class Pedestrians(unittest.TestCase):
             path = u*(1j*(4.-5.*t) + speed*t)
             gap = np.abs(path - complex(*walker["p"])) - radius
             self.assertEqual(bool(stage._throw_obstruction(s, 5.)), gap.min() <= 0.)
+
+    def test_ballistic_geometry(self):
+        import mujoco as mj
+        import flight_clearance as flight
+        model = mj.MjModel.from_xml_string("""
+        <mujoco><worldbody>
+        <body name="base"><freejoint/><geom type="sphere" size=".3"/></body>
+        <body name="ball0" pos="5 6 1"><freejoint/><geom name="ball0_0" type="sphere" size=".11" pos="0 0 .11"/></body>
+        <geom name="wall" type="box" pos="0 4 1" size=".1 .1 1"/>
+        <geom name="rail" type="box" pos="1 2 1.5" size=".4 .02 .2"/>
+        <geom name="floor" type="plane" size="1 1 .1"/>
+        </worldbody></mujoco>""")
+        data = mj.MjData(model)
+        mj.mj_forward(model, data)
+        before = data.geom_xpos.copy()
+        sim = SimpleNamespace(s=dict(yaw=0., v=.4, pos=np.array([0., 0., .5])),
+                              r=SimpleNamespace(m=model, d=data))
+        self.assertEqual(flight.obstruction(sim, 5., .02)["geom"], "wall")
+        sim.s["pos"][0] = 1.
+        self.assertEqual(flight.obstruction(sim, 5., .02)["geom"], "rail")
+        sim.s["pos"][0] = 2.
+        self.assertIsNone(flight.obstruction(sim, 5., .02))
+        np.testing.assert_array_equal(before, data.geom_xpos)

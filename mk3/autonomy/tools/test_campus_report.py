@@ -63,7 +63,7 @@ class Report(unittest.TestCase):
     def test_flight_case(self):
         r = synthetic()
         log = [dict(event="ground ball clearance", t=0., margin_m=.10),
-               dict(event="flight clearance", t=0., margin_m=.10, delays=[])]
+               dict(event="flight clearance", t=0., margin_m=.10, geometry_margin_m=.02, delays=[])]
         r["info"]["options"] = log
         r["score"]["events"] = list(log)
         def concerns():
