@@ -22,7 +22,7 @@ From a repository with both commits, use Python 3.13 and the versions in [requir
 
 ```sh
 python mk3/autonomy/tools/campus_bundle.py campus.zip \
-    --nav ec74ac6 --world 29ed3ab --checkpoints \
+    --nav 0f2a127 --world 29ed3ab --checkpoints \
     --table /path/to/cad/mass_properties.json \
     --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
 python -m zipfile -e campus.zip run
@@ -138,3 +138,37 @@ In the integrated seed 0 development run a front inner roller hit the edge of `p
 The 0.40 m/s variant was selected for development. Controllers diverge before the seam. This is a comparison over a short manoeuvre with different trajectories and machines. The failed parent run remains failed. Even a restart using the original controller at 300 s on another CPU diverged before the impact.
 
 On the legacy round the simulator recorded a 221 mm overlap of person1 with the grounded football beginning at 384.6 s. Separately, the mission prescribes a 0.43 kg football launched at 5 m/s toward the moving robot. It struck capL at 432.54 s. Keep the impact in the official touch count and in the stricter screening result. Neither an official mission pass nor a reaction by the staged pedestrian suffices to claim contact-free travel.
+
+## Pedestrian and corner trials
+
+Development build `0f2a127` with world `29ed3ab` and the table above produced SHA-256 `8b239795b899096c553db51ec36d9e735f2ff251005cef93a88df500d226d2bf` for the archive including checkpoint support. The following two commands exercise the optional rules. Keep the options in the panel manifest and in the independent report. Do not mix trajectories or results from the variants.
+
+```sh
+bash run.sh follow_me --seed 0 --guide-pass --guide-wait --lane-clearance --street-clearance \
+    --record --keep --output guide
+bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --street-clearance \
+    --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output tour
+```
+
+* `--guide-wait` changes the cooperative guide's response to a blocked body-width line between walker and robot. At a blind corner the guide waits for the robot to come within the existing following band of 1.75 + 0.35 m. The guide still checks the next step against furniture and actors. The robot still obtains the guide position from its own measurements.
+* `--lane-clearance` checks the next 35 cm of the three market walkers' paths against projected furniture. A passing walker tries the sides with room for a pedestrian and maintains 62 cm of separation between centres when approaching another walker. The rule only tests the current positions of the others. They can still approach from another direction. The test does not replace checking the recorded poses.
+* `--street-clearance` extends this survey to the free street walkers. An attempted step into an obstacle during a manoeuvre around the robot leads to a 300 ms pause before reconsidering the path. Elsewhere they can use a clear alternative direction. The café walkers remain on their dedicated routes. A stationary obstruction can cause a wait of indefinite duration.
+* The ground ball rule now commits to the selected side. If the desired transverse motion reverses by more than five percent of nominal walking speed, the walker pauses for 300 ms. The previous rule could reverse at the 50 Hz actor rate. In a separate actor-only replay of 375–391 s of the 520 s rehearsal, the original trajectory of person1 was reconstructed to 0.48 mm mean position error. The revised rule reached the next waypoint with 300 mm minimum planar separation from the ball. Robot motion was held to the recorded path and cannot establish the result in closed loop.
+
+The first occupied-corner run reached three stops by 130.4 s. The last correct observation before a loss was at 188.0 s. At 206.1 s the earlier controller assigned lane1 to the guide's old identifier. The run ended at 230 s with 105 incorrect and one ambiguous fresh association. The guide crossed a wall cap by 9.5 mm and lane1 crossed a stall by 338 mm. The independent full-height trial had no incorrect confirmations. It lost the guide at 175.7 s and failed at 200.9 s. Its recorded walkers intersected a cabinet and a stall.
+
+For a separate diagnostic, a restart at 180 s of the first run used the full-height actor survey, market steering, shorter corner range and stricter association from `f5c28c6`. The fourth arrival was at 195.4 s. All four arrival ages in this composite trial were zero. There were 1,890 fresh confirmations in 1,955 scans without a recorded incorrect or ambiguous association. In the 15.5 s restart alone, 7,750 force samples had no exceedances. Across 931 frames and 5,161 narrow-phase checks, minimum sampled distances were 141 mm between actors, 254 mm between actor and robot, and 94 mm between actor and static scenery. Earlier penetrations remain in the original history. This restart cannot be used for a film or counted as a complete trial.
+
+## Seven rehearsal windows
+
+The 520 s development run completed the first 12 of 20 stops with 261,687 accepted force samples. The original source SHA-256 was `1cd7efbe57e3dfc490c9aeec7cad8383c8df8c0bf7defe6219d6c5b2574b6cb9`. Its source archive `bbaeabb1638b0aac4453715d00e35d5e8792b788fb15db4c14353c983bb1dafb` predates the package manifest. The body masses, tyre law, WBC and low-level controls matched the `c6_guided` reference in the film checkout. With film plan SHA-256 `e5d49a6c36aa1d0ac192d4034c0c6aca9ca64503080ce6b704e734bc4048131f`, the seven excerpt files contained 4,740 camera frames. There were no overlaps in 36,959 narrow-phase checks. No visible projection of the base fell outside the frame. The CAD freeze check failed for all seven. Keep the parent issues including the actor and ball overlap, required impact and incomplete mission. Any change to the camera or film plan requires repeating the checks.
+
+| Shot | Original excerpt interval (s) | Selected interval (s) |
+| --- | ---: | ---: |
+| zebra | 212.7–227.7 | 215.683–223.683 |
+| kerb_low | 235.0–245.4 | 238.450–242.450 |
+| people | 258.5–270.7 | 259.700–266.700 |
+| wide | 271.5–282.8 | 272.300–278.800 |
+| sense | 346.8–355.8 | 347.400–352.400 |
+| cafe | 477.4–489.4 | 480.417–486.417 |
+| desk | 501.7–510.8 | 502.600–508.800 |
