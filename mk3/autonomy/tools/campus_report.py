@@ -68,7 +68,10 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
     ok = [s["step"] for s in score["steps"] if s["ok"]]
     if ok != list(range(n)) or len(score["steps"]) != n or not score["finished"] or not score["passed"]:
         issues.append("mission or loads")
-    if score["touches"] or score["ways_mm"] or score["falls"]:
+    if "refined_touches" in score and (score.get("contact_window_s") != [0., seconds]
+                                       or score["score"].get("refined_touches") != len(score["refined_touches"])):
+        issues.append("accepted contact history")
+    if score["touches"] or score.get("refined_touches") or score["ways_mm"] or score["falls"]:
         issues.append("contact, actor overlap or fall")
     if (not math.isfinite(air["chord_bound_m"]) or not air["per_person"] or air["chord_bound_m"] <= 0
             or air["samples"] != round(seconds * 500) + 1):

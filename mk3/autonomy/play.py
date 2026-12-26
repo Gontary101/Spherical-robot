@@ -1215,6 +1215,8 @@ class Play:
         result = self.result(time.time() - wall)
         if rec and self.full:
             check_recorded_loads(result, R.out)
+            import contact_log
+            contact_log.attach(result, sim, R)
         return result
 
     def result(self, wall=0.0):
