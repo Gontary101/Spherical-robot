@@ -65,6 +65,65 @@ class DailyChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "columns"):
             dc.replay(row, repeat)
 
+    @staticmethod
+    def launch(hit=False):
+        event = dict(event="ball_hits", zone="square", t=2.)
+        touches = [dict(t=2.75, thing="ball0_0", kind="loose", part="capL")] if hit else []
+        score = dict(mission="daily_round", physics="full", camera="final", finished=True, passed=True,
+                     steps=[dict(ok=True)], falls=0, loads={"beyond": []}, recorded_load_error=None, seconds=4.,
+                     ways_mm={}, touches=touches, events=[event], score=dict(touches=len(touches)))
+        ball = dict(events=[event], touches=touches, mass_kg=.43, speed_m_s=5., verified=True, touch={}, onsets={})
+        geom = dict(nearest={str(i): dict(distance_m=.06) for i in range(8)},
+                    launch=dict(event_s=2., interval_s=[2.016, 2.034], velocity_m_s=[5., 0., 3.549],
+                                translational_J=.215 * (25. + 3.549 ** 2), range_m=4., verified=True))
+        if hit:
+            geom.update(incoming_m_s=[4., 0., 0.], incoming_translational_J=3.44)
+            ball["touch"]["capL / ball0_0"] = [2.75, 2.764, .001]
+            ball["onsets"]["capL / ball0_0"] = [[2.75, 2.764, 12., .08]]
+        report = dict(official_touches=len(touches), force_samples=2000, issues=[], actor_overlaps={},
+                      unintended_touches=[], ball_geometry=geom, ball_hits=ball)
+        return score, report
+
+    def test_measured_launch_with_or_without_contact(self):
+        for hit in (False, True):
+            dc.mission(*self.launch(hit))
+
+    def test_launch_requires_motion_even_without_contact(self):
+        score, report = self.launch()
+        report["ball_geometry"]["launch"]["velocity_m_s"] = [0., 0., 0.]
+        with self.assertRaisesRegex(ValueError, "football motion"):
+            dc.mission(score, report)
+
+    def test_missed_ball_cannot_have_a_contact(self):
+        score, report = self.launch()
+        report["ball_hits"]["onsets"] = {"capL / ball0_0": [[2.75, 2.764, 12., .08]]}
+        with self.assertRaisesRegex(ValueError, "unreported football impact"):
+            dc.mission(score, report)
+
+    def test_hit_requires_matching_force_history(self):
+        score, report = self.launch(True)
+        report["ball_hits"]["onsets"] = {}
+        with self.assertRaisesRegex(ValueError, "force history"):
+            dc.mission(score, report)
+
+    def test_same_speed_does_not_prove_a_staged_throw(self):
+        score, report = self.launch()
+        report["ball_geometry"]["launch"]["range_m"] = .1
+        with self.assertRaisesRegex(ValueError, "football motion"):
+            dc.mission(score, report)
+
+    def test_other_onsets_block_the_scene(self):
+        score, report = self.launch(True)
+        report["ball_hits"]["onsets"]["capL / ball0_0"].append([3.9, 3.95, 10., .01])
+        with self.assertRaisesRegex(ValueError, "force history"):
+            dc.mission(score, report)
+
+    def test_miss_still_requires_pedestrian_clearance(self):
+        score, report = self.launch()
+        report["ball_geometry"]["nearest"]["0"]["distance_m"] = -.001
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            dc.mission(score, report)
+
     def test_actor_overlap_and_accidental_hit_block_before_ball(self):
         score = dict(mission="daily_round", physics="full", camera="final", finished=True, passed=True,
                      steps=[dict(ok=True)], falls=0, loads={"beyond": []}, recorded_load_error=None,
