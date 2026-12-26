@@ -13,11 +13,17 @@ def steer(actors, state, step, toward, robot, *, street=False):
     log = actors.street_event if street else actors.lane_event
     if street and route.segment(p, p + (.35/speed) * step):
         return step
+    near_robot = math.dist(p, robot) < 1.6
+    if street and near_robot:
+        # A sidestep around the robot may point into a cabinet. Give the
+        # robot time to move instead of alternating between both headings.
+        state["wait"] = .30
+        log["holds"] += 1
+        return np.zeros(2)
     ball = getattr(actors, "ground_ball", None)
     margin = .62
     neighbours = [k["p"] for k in actors.dyn if k is not state and k["here"]
                   and math.dist(k["p"], p) < margin + .35]
-    near_robot = math.dist(p, robot) < 1.6
 
     def clear(u):
         if not route.segment(p, p + .35*u):
