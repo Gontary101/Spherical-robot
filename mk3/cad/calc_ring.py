@@ -486,7 +486,7 @@ JAMMED = 25.0, 36.0, 17.0                                           # N m of the
 def main(P=None, J=None):
     if P is None:
         import calc_body
-        P, J = calc_body.built(("wheel", "arm", "body"))[:2]
+        P, J = calc_body.built(calc_body.MODULES)[:2]
     R = Ring(segments(), screws=screws(J))
     f, m = R.modes()
     print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, held by {len(screws(J))} screws, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz", flush=True)

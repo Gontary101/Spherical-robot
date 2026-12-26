@@ -775,7 +775,7 @@ def peak_strain(R, N, batch=24):
 def strained(pl, loads):
     """Check all landing patterns from the clamped rim against a rim held by its nuts and unilateral contact."""
     import calc_body
-    R = calc_ring.Ring(calc_ring.segments(), screws=calc_ring.screws(calc_body.built(("wheel", "arm", "body"))[1])).places(STN)
+    R = calc_ring.Ring(calc_ring.segments(), screws=calc_ring.screws(calc_body.built(calc_body.MODULES)[1])).places(STN)
     if len(pl.st) != len(R.st) or not np.allclose(pl.st, R.st, rtol=0, atol=1e-5):
         raise RuntimeError("rim stations changed between load and strain calculations")
     N = np.stack([r["N"] for r in loads])
