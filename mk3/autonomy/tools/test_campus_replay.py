@@ -29,6 +29,28 @@ class Replay(unittest.TestCase):
         with self.assertRaises(ValueError):
             fine_motion(rec, 449., 450.)
 
+    def test_both_impact_observers(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            first, second = root/"original_impact.json", root/"impact.json"
+            original = dict(source_sha256="movie", metrics_sha256="first")
+            replay = dict(source_sha256="movie", metrics_sha256="second")
+            trace = dict(recording_sha256="movie", steps=[dict(v=[0., .1, -.4])], samples=600)
+            first.write_text(json.dumps(dict(trace, metrics_sha256="first")))
+            second.write_text(json.dumps(dict(trace, metrics_sha256="second")))
+            self.assertEqual(cr.paired_impacts(first, second, original, replay), cr.sha(first))
+            with self.assertRaisesRegex(ValueError, "separate files"):
+                cr.paired_impacts(first, first, original, replay)
+            with self.assertRaisesRegex(ValueError, "another run"):
+                cr.paired_impacts(first, second, replay, original)
+            second.write_bytes(first.read_bytes())
+            with self.assertRaisesRegex(ValueError, "same benchmark"):
+                cr.paired_impacts(first, second, original)
+            trace["steps"][0]["v"][1] += 1.e-12
+            second.write_text(json.dumps(dict(trace, metrics_sha256="second")))
+            with self.assertRaisesRegex(ValueError, "different accepted"):
+                cr.paired_impacts(first, second, original, replay)
+
     def test_digest(self):
         for n in (0, 12, 1024, 1025, 20000):
             v = [{"z": i, "a": None} for i in range(n)]
