@@ -93,7 +93,7 @@ The `--limit .25` option in the legacy daily-round driver and `trial.nav.local.s
 
     hypot(max(0.046 |ω| − v, 0), 0.585 |ω|).
 
-The front rollers can spin forward and cannot spin backward. The model bounds the reverse and lateral components at offsets enclosing the front rollers over arm travel. A scalar contraction of v and ω keeps curvature unchanged. Forward motion with zero turn rate is unaffected. Actual contact velocity and normal force can differ. The guide driver uses no such candidate restriction. Both drivers keep the low-level 0.5 m/s command ceiling on unsurveyed ground. The measured speed can overshoot. No smooth-ground permission is available here.
+The front rollers can spin forward and cannot spin backward. The model bounds the reverse and lateral components at offsets enclosing the front rollers over arm travel. A scalar contraction of v and ω keeps curvature unchanged. Forward motion with zero turn rate is unaffected. Actual contact velocity and normal force can differ. A guide trial has no such candidate restriction unless it specifies `--guide-skate`, which uses 0.25 m/s. Both drivers keep the low-level 0.5 m/s command ceiling on unsurveyed ground. The measured speed can overshoot. No smooth-ground permission is available here.
 
 ## Reviewing the 60 Hz recording
 
@@ -238,6 +238,16 @@ The script `campus_guide.sh` targets only the development archive built with `--
 PYTHON=/path/to/python bash "$TOOLS/campus_guide.sh" "$ZIP" >progress.log 2>&1
 ```
 
+The complete guide37C development run reached the café at 22.1 s and the bookshop at 199.8 s. The remaining two arrivals did not occur within the fixed 230 s window. Keep this failure despite the successful component checks. The official right-target fraction was 1.0, with 2,265 fresh confirmations after acquisition and no wrong or ambiguous assignments. The observed tracking age was zero at both arrivals. No acceleration permission for smooth surfaces was granted. The 115,000 force samples passed the limits, the minimum conservative pedestrian separation was 197 mm and 182,334 narrow-phase checks of the camera samples detected no overlap. The cadence screen found no reversals. The guide spent 146.90 s waiting at corners.
+
+For the next development comparison use the same frozen archive, vehicle, identity rule, aisle priority and steering constraints. The external launcher can leave the guide's default 2.6 m corner rule active by omitting the additional wait at 2.1 m. The 2.6 m arrival criterion does not change.
+
+```sh
+PYTHON=/path/to/python bash "$TOOLS/campus_guide.sh" "$ZIP" --default-corners >progress.log 2>&1
+```
+
+On an isolated 160–175 s restart of guide37C the default corner rule reached the bookshop at 168.4 s. The guide waited for 4.28 s in that window. The 7,500 force samples, 10,912 camera collision checks and 150 tracking observations had no exceedances, overlaps or incorrect identifications. A second test used a 20 cm viewing corridor while retaining full clearance for walking. It waited 13.70 s and had not reached the bookshop by the end of the restart. This second variant remains a diagnostic. Checkpoint comparisons may diverge from an uninterrupted run and do not replace a complete mission.
+
 ### Diagnostic of a recorded throw
 
 Use the original recording host and the matching package on the Python path. Extract at least half a second before the launch through five seconds afterwards. For example, for an event logged at 468.8 s use the following commands. Preserve a nonzero extraction verdict.
@@ -289,3 +299,10 @@ m |r| h ((|w0| + |w1|) |w1 − w0| + h |w1|³ / 2)
 The terms bound the change in the centripetal acceleration and the remainder of the rotation exponential after the linear term. The centred step has no offset contribution. A floating-point allowance uses machine epsilon and the magnitudes of the terms before subtraction. The bound is independent of the measured residual. It checks numerical consistency within this simulator. It cannot certify real-world impulse fidelity.
 
 A development restart at 460 s with the guarded throw at 469.3 s reproduced all 851 fine samples through 471 s from an earlier diagnostic restart. The 100 Hz score reported zero, while penetration lasted from 470.04125 to 470.04975 s against capL. The recorded peak was 823.939 N. The penetrating normal integral was 4.707614 N s and the integral including the contact margin was 4.744118 N s. Thirty-seven 250 µs steps gave normal impulse (−0.400226, 3.457272, 3.223906) N s, tangential impulse (0.025220, 0.051467, −0.051996) N s and gravity impulse (0, 0, −0.039019) N s. The vector residual norm was 8.704×10⁻⁶ N s against a calculated bound of 1.800×10⁻⁵ N s. This short restart does not qualify as a complete mission or film take.
+
+
+### Complete legacy daily-round result
+
+The legacy 35.580 kg controller completed all twenty steps in 1,302.3 s (recording SHA-256 `59f96b349e644e024b1a77617cbce18db9538697621ecc7975a0479961791373`). It is ineligible for a release. Of 652,887 accepted samples, the filtered transverse force at the front arm reached 708.442 N, above the 570 N limit. The earlier person1 crossing also had a maximum recorded overlap with the ball of 221 mm. The independent camera checks found 220.36 mm at 384.784 s and 24.58 mm at the stair wall at 382.134 s. The later scripted flight began at 431.8 s. Its capL penetration interval ran from 432.5355 through 432.54425 s, with 824.91 N peak normal force and 4.74118 N s recorded normal impulse. The retained official contact time was 432.54 s. There is no independent vector impulse trace for that legacy recording.
+
+The excessive transverse force at 633.442 s occurred on the continuous park heightfield descending from the hill, before the culvert. Both front and rear tip contact histories were empty between 633.142 and 633.440 s. At 633.134 s the robot was reversing at 0.248 m/s. At 633.434 s it was reversing at 0.608 m/s with −9.96° pitch. The inner front roller's peak normal force on the park was 507.41 N, followed by 245.33 N on the outer roller. These contact peaks are distinct from the filtered arm load. A local replay from the original 600 s state reached the hill waypoint at the recorded 614.3 s but diverged on departure at 618.6 s. It followed a different route and could not reproduce the original peak.
