@@ -11,6 +11,9 @@ including the force history after a rollback. The [transient impact
 checks](TRANSIENT.md) compare raw and filtered loads with flexible
 contact, bearing reactions and two isolated plate meshes.
 
+The [landing fold study](FOLD.md) records the failed retraction trial
+and the comparison of delayed braking with contact dynamics.
+
 ## Optional revisions 34 and 35
 
 The [last-riser reach test](REACH.md) allows a limited drive reserve
