@@ -88,8 +88,11 @@ def verify_files(root, s, a, b):
         need(j["made_of"] == s["made_of"], f"changed inputs at {name}")
         need(j["scene"] == s["scene"] and j["world"] == s["world"], f"wrong world at {name}")
         need(j["rooms"] == s["rooms"][k], f"wrong atmosphere at {name}")
-        need(j["gpu"] and isinstance(j["gpu"], str), f"GPU unconfirmed at {name}")
-        cards.add(j["gpu"])
+        model = j.get("gpu_name")
+        need(isinstance(model, str) and model.strip() and model.split()[-1] == j.get("gpu")
+             and model.strip().upper() not in ("N/A", "[N/A]", "[NOT SUPPORTED]", "UNKNOWN")
+             and type(j.get("card")) is int and j["card"] > 0, f"GPU unconfirmed at {name}")
+        cards.add(model)
         mist = root / f"f{k:04d}_mist.exr"
         need((k in s["mist"]) == bool(j["mist_bytes"]) == mist.is_file(), f"wrong mist pass at {name}")
         for image, size in [(path.with_suffix(".exr"), j["bytes"]), (mist, j["mist_bytes"])]:

@@ -57,6 +57,7 @@ def inspect(edit, sid):
     prefs = bf.bpy.context.preferences.addons["cycles"].preferences
     devices = [d for d in prefs.devices if d.use]
     need(len(devices) == 1 and devices[0].type in ("OPTIX", "CUDA"), "expected one active Cycles GPU per worker")
+    need(bf.card_status()[1], "cannot confirm a single GPU and read its memory use")
     summary = subprocess.check_output(["nvidia-smi", "--query-gpu=name,memory.total,memory.free,driver_version",
                                        "--format=csv,noheader"], text=True).strip()
     print("Edit", edit["sha256"], "shot", sid, "engine", devices[0].type, flush=True)
