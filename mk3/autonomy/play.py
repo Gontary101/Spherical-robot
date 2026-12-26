@@ -90,7 +90,7 @@ class Actors:
         # A late arrival outside the scheduled priorities can still force
         # an emergency halt. Never move deeper into the robot or other actors.
         near = self._off(p, robot)
-        if (near < 0 and near < self._off(o["p"], robot)) or any(
+        if self._ball_obstructs(o["p"], p) or (near < 0 and near < self._off(o["p"], robot)) or any(
                 math.dist(p, q) < min(.70, math.dist(o["p"], q))
                 for name, q in present.items() if name != walker.name):
             walker.__dict__.update(previous)
@@ -102,7 +102,96 @@ class Actors:
         o["p"][:] = p
         o["wait"] = walker.pause
 
+    def _ball_obstructs(self, p, q):
+        """Aisle walkers stay on their route, even when a ball rolls onto it."""
+        ball = getattr(self, "ground_ball", None)
+        if ball is None or math.dist(q, ball) >= min(self.ball_off, math.dist(p, ball)):
+            return False
+        self.ball_event["holds"] += 1
+        return True
+
+    def _past_ball(self, o, u, robot, speed):
+        """Choose the nearer walking tangent around a football now on the ground."""
+        ball = getattr(self, "ground_ball", None)
+        if ball is None:
+            o.pop("ball_side", None)
+            return u
+        p = o["p"]
+        d = math.dist(p, ball)
+        if d > self.ball_off + .7 * speed or d == 0.:
+            o.pop("ball_side", None)
+            return u
+        e = (ball - p) / d
+        side = np.array([-e[1], e[0]])
+        s = min(1., self.ball_off / d)
+        c = math.sqrt(1. - s*s)
+        mag = np.linalg.norm(u)
+        if u @ e <= c * mag:
+            return u
+        # A tangent can swap sides on every 20 ms sample beside a queue.
+        # Commit to the chosen side. If the desired transverse motion
+        # reverses by more than 5% of walking speed, stop and reassess.
+        chosen = o.get("ball_side")
+        if chosen is not None and chosen * (u @ side) < -.05:
+            o["wait"] = .30
+            self.ball_event["holds"] += 1
+            return np.zeros(2)
+        first = -1. if u @ side < 0. else 1.
+        for sign in ((chosen,) if chosen is not None else (first, -first)):
+            w = c * e + sign * s * side
+            # Keep the robot and other walkers clear while stepping aside.
+            if any(self._off(p + ahead * w, robot) < min(0., self._off(p, robot))
+                   for ahead in (.05, .15, .30)):
+                continue
+            if any(math.dist(p + .30 * w, other["p"]) < min(.70, math.dist(p, other["p"]))
+                   for other in self.dyn if other is not o and other["here"]):
+                continue
+            self.ball_event["steers"] += 1
+            o["ball_side"] = sign
+            return w * min(1., mag)
+        self.ball_event["holds"] += 1
+        return np.zeros(2)
+
+    def _occupied_corner(self, a, o, dt, r):
+        """Guide only. A passing person may occupy an intermediate route point.
+
+        Keep yielding to people. If the point itself stays unwalkable, aim
+        toward the next one along a clear corridor. Never skip a destination.
+        """
+        i, way = o["i"], a["path"]
+        if i+1 == len(way) or r > 2*PERSON[0]:
+            o.pop("blocked_corner", None)
+            return False
+        for spec, other in zip(self.specs, self.dyn):
+            if (other is o or not other["here"] or spec["kind"] != "person"
+                    or math.dist(other["p"], way[i]) >= 2*PERSON[0]):
+                continue
+            who = (i, spec["name"])
+            last, wait = o.get("blocked_corner", (None, 0.))
+            wait = dt + (wait if last == who else 0.)
+            o["blocked_corner"] = (who, wait)
+            if wait >= 1. and self.guide_plan.corridor(o["p"], way[i+1]):
+                self.guide_plan.passes.append(dict(other=spec["name"], at=way[i].tolist(),
+                                                   after_s=round(wait, 3)))
+                o.pop("blocked_corner")
+                o["detour"] = i+1
+                return True
+            return False
+        o.pop("blocked_corner", None)
+        return False
+
     def _walk(self, a, o, dt, robot):
+        if hasattr(self, "aisle_gate") and a["name"] == "person1":
+            from lane_clearance import bookshop_queue
+            if bookshop_queue(self, o, a, robot, dt):
+                return
+        steering = None
+        if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
+            steering = self.lane_event
+        elif hasattr(self, "street_event") and a["name"].startswith("person"):
+            steering = self.street_event
+        if steering is not None:
+            previous = o["v"].copy()
         o["v"][:] = 0
         if o["wait"] > 0:
             o["wait"] -= dt
@@ -115,6 +204,8 @@ class Actors:
         reached = r < .1
         if guided and reached and o["i"] + 1 < len(a["path"]):
             reached = self.guide_plan.segment(o["p"], a["path"][o["i"] + 1])
+        if guided and not reached and hasattr(self.guide_plan, "passes"):
+            reached = self._occupied_corner(a, o, dt, r)
         if reached:
             if o["i"] + 1 < len(a["path"]):
                 o["i"] += 1
@@ -149,12 +240,26 @@ class Actors:
             m = np.linalg.norm(e)
             if b is not o and b["here"] and 0 < m < 0.7 and u @ e > 0:
                 u = u - 1.2 * e / m * (u @ e / m) + 0.4 * np.array([e[1], -e[0]]) / m
+        u = self._past_ball(o, u, robot, a["v"])
+        if steering is not None:
+            from lane_clearance import steer
+            u = steer(self, o, u, d / r, robot, street=a["name"].startswith("person"))
+            # A side selected on one tick can be blocked on the next.
+            # Stop and look again before reversing a moving stride.
+            if previous @ (a["v"] * u) < -.1:
+                o["wait"] = .30
+                steering["holds"] += 1
+                steering["reversals"] = steering.get("reversals", 0) + 1
+                return
         if a["name"] not in self.phones:                    # nor, out of somebody's way, into the robot
             near = self._off(o["p"] + 0.05 * u, robot)
             if near < 0 and near < self._off(o["p"], robot):
                 return
         v = u * a["v"]
         if guided:
+            if o.get("detour") == o["i"]:
+                u = u / max(1., np.linalg.norm(u))
+                v = u * a["v"]
             if r < a["v"] * dt:
                 v = u * (r / dt)
             # A cooperative guide eases off when walking away. Limit pace by
@@ -170,8 +275,7 @@ class Actors:
                         return
             # A cooperating guide looks back at corners. Wait until the
             # robot comes closer before leaving a body-wide clear corridor.
-            if (getattr(self.guide_plan, "cooperative", False) and n > 2.6
-                    and not self.guide_plan.segment(robot, o["p"] + v * dt)):
+            if self._corner_hold(o, robot, n, v, dt):
                 self.guide_plan.pauses += 1
                 self.guide_plan.pause_seconds += dt
                 return
@@ -179,6 +283,31 @@ class Actors:
                 return
         o["v"] = v
         o["p"] += o["v"] * dt
+
+    def _corner_hold(self, o, robot, distance, velocity, dt):
+        """A waiting guide can take another step if the robot also stops."""
+        plan = self.guide_plan
+        if (not getattr(plan, "cooperative", False)
+                or distance <= getattr(plan, "corner_range", 2.6)
+                or plan.segment(robot, o["p"] + velocity * dt)):
+            o.pop("corner_stop", None)
+            return False
+        if distance > 2.6:
+            o.pop("corner_stop", None)
+            return True
+        # A person's estimate of the gap and the robot's local estimate can
+        # disagree by centimetres. Never force a long stand-off inside the
+        # original waiting range. Observe only the motion of the axle.
+        anchor, elapsed = o.get("corner_stop", (robot, 0.))
+        if math.dist(anchor, robot) > .10:
+            anchor, elapsed = robot, 0.
+        elapsed += dt
+        o["corner_stop"] = (anchor.copy(), elapsed)
+        if elapsed < 2.:
+            return True
+        if elapsed - dt < 2. and hasattr(plan, "wait_event"):
+            plan.wait_event["restarts"] += 1
+        return False
 
     def _off(self, p, robot):
         """How much farther from the robot than they want to be somebody at p is."""
@@ -254,7 +383,8 @@ class Stage:
 
     def enable_actor_clearance(self, t=0.):
         """Opt into causal café traffic, including on an existing checkpoint."""
-        from actor_clearance import Walker
+        sys_path_record()
+        from world.actor_clearance import Walker
         actors = self.actors
         if hasattr(actors, "aisle_routes"):
             return actors.aisle_event
@@ -296,12 +426,49 @@ class Stage:
     def people_cross(self, e, sim, nav, t):                 # they are on their loops all the time (layout.PEOPLE)
         return True
 
+    def _throw_obstruction(self, s, speed):
+        """Check the lateral throw against pedestrian motion through its intended flight.
+
+        A walker may move in any direction by at most vmax*(t+.02),
+        including one full update of the 50 Hz actor clock. In the plane,
+        |origin + t*velocity - walker|² minus the squared safety radius
+        is quadratic. Check its minimum on the entire flight interval.
+        """
+        axis = np.array([math.cos(s["yaw"]), math.sin(s["yaw"])])
+        left = np.array([-axis[1], axis[0]])
+        origin = s["pos"][:2] + 4.*left
+        velocity = s["v"]*axis - speed*left
+        duration = 4./speed
+        for spec, state in zip(self.actors.specs, self.actors.dyn, strict=True):
+            if spec["kind"] != "person" or not state["here"]:
+                continue
+            r = origin - state["p"]
+            vmax = max(spec["v"], math.hypot(*state["v"]))
+            radius = self.actors.ball_off + vmax*.02
+            a = velocity @ velocity - vmax*vmax
+            b = r @ velocity - radius*vmax
+            c = r @ r - radius*radius
+            if (c <= 0. or (a*duration+2*b)*duration+c <= 0.
+                    or (a > 0. and 0. < -b < duration*a and c*a <= b*b)):
+                return spec["name"]
+        return None
+
     def ball_hits(self, e, sim, nav, t):
         """A football comes flying at the robot: a free body in full physics only."""
         if not self.full:
             return True
         if sim.plane_xy()[0] < 10.5 or abs(sim.s["v"]) < 0.3:
             return False
+        if hasattr(self, "throw_log"):
+            who = self._throw_obstruction(sim.s, e["speed"])
+            if who is not None:
+                self.throw_log["delays"].append(dict(t=round(t, 3), pedestrian=who))
+                return False
+            from flight_clearance import obstruction
+            obstacle = obstruction(sim, e["speed"], self.throw_log["geometry_margin_m"])
+            if obstacle is not None:
+                self.throw_log["delays"].append(dict(t=round(t, 3), **obstacle))
+                return False
         return sim.throw("ball0", e["speed"])
 
     def door_swings(self, e, sim, nav, t):
@@ -453,6 +620,13 @@ class Loads:
 
 
 class PlaySim(Touching, Sim):
+    def _peds(self, dt):
+        actors = self.w.peds
+        if dt and hasattr(actors, "ball_geom"):
+            p = self.w.to_plane(self.r.d.geom_xpos[actors.ball_geom])
+            actors.ground_ball = p[:2].copy() if p[2] <= self.w.ground(*p[:2]) + .25 else None
+        super()._peds(dt)
+
     def __init__(self, world, seed=0):
         super().__init__(world, seed)
         self.start()
@@ -481,12 +655,11 @@ class PlaySim(Touching, Sim):
         j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
         if j < 0:
             return True
-        T = 4.0 / speed
-        aim = s["pos"] + [s["v"] * math.cos(s["yaw"]) * T, s["v"] * math.sin(s["yaw"]) * T, 0.0]
-        p = s["pos"] + np.array([-math.sin(s["yaw"]) * 4.0, math.cos(s["yaw"]) * 4.0, 0.3])
+        from flight_clearance import launch
+        p, velocity, _ = launch(s, speed)
         q, v = m.jnt_qposadr[j], m.jnt_dofadr[j]
         d.qpos[q:q + 3], d.qpos[q + 3:q + 7] = p, [1, 0, 0, 0]
-        d.qvel[v:v + 3] = (aim - p) / T + [0, 0, 0.5 * 9.81 * T]
+        d.qvel[v:v + 3] = velocity
         d.qvel[v + 3:v + 6] = 0
         return True
 
@@ -609,11 +782,49 @@ class Play:
         else:
             self.mis.go_to((x, y), heading=math.radians(h) if o["do"] in ("dock", "look") else None)
 
+    def enable_split_guard(self):
+        """Veto matching a neighbouring missed pedestrian to a split return."""
+        if not self.nav.guard_split_clusters:
+            self.nav.guard_split_clusters = True
+            if self.nav.tracker is not None:
+                self.nav.tracker.guard_split_clusters = True
+            self.stage.log.append(dict(event="split guard enabled", t=round(float(self.sim.t), 3)))
+
+    def set_landing_slide(self, speed):
+        """Experimental lateral speed target in m/s, full WBC only."""
+        if not self.full or not math.isfinite(speed) or not 0. < speed <= 1.:
+            raise ValueError("use full physics and a landing slide target in (0, 1] m/s")
+        if not hasattr(self.sim.ll.wbc.p, "landing_slide"):
+            raise ValueError("selected controller lacks landing slide support")
+        self.sim.ll.wbc.p.landing_slide = speed
+        self.stage.log.append(dict(event="landing slide target", t=round(float(self.sim.t), 3), m_s=speed))
+
     def enable_drop_inspection(self):
         """Enable the experimental bounded viewpoint request on this run only."""
         if not getattr(self.nav, "inspect_drops", False):
             self.nav.inspect_drops = True
             self.stage.log.append(dict(event="drop inspection enabled", t=round(float(self.sim.t), 3)))
+
+    def enable_ball_clearance(self):
+        """Stage a pedestrian response, with no ball observation passed to autonomy."""
+        if not self.full or not any(e["event"] == "ball_hits" for e in self.m.get("on", [])):
+            raise ValueError("ground ball clearance requires a full football scenario")
+        actors = self.stage.actors
+        if not hasattr(actors, "ball_geom"):
+            ball = self.sim.r.m.geom("ball0_0")
+            actors.ball_geom = ball.id
+            actors.ball_off = float(PERSON[0] + ball.size[0] + .10)
+            actors.ball_event = dict(event="ground ball clearance", t=round(float(self.sim.t), 3),
+                                     margin_m=.10, holds=0, steers=0)
+            self.stage.log.append(actors.ball_event)
+
+    def enable_throw_wait(self):
+        """Only the human thrower waits. No state is reported to autonomy."""
+        self.enable_ball_clearance()
+        if not hasattr(self.stage, "throw_log"):
+            self.stage.throw_log = dict(event="flight clearance", t=round(float(self.sim.t), 3),
+                                        margin_m=.10, geometry_margin_m=.02, delays=[])
+            self.stage.log.append(self.stage.throw_log)
 
     def enable_recovery_sweep(self):
         """Add a local range-return veto to prolonged rim recovery."""
@@ -656,6 +867,59 @@ class Play:
             event["cooperative"] = True
         self.stage.log.append(event)
 
+    def enable_guide_pass(self):
+        """Allow the staged cooperative guide to pass an occupied corner."""
+        if self.i != -1 or not getattr(self, "cooperative_guide", False):
+            raise ValueError("guide passing requires a fresh cooperative guide")
+        plan = self.stage.actors.guide_plan
+        plan.survey(self.w, full_height=True)
+        plan.passes = []
+        self.stage.log.append(dict(event="guide passing", t=0., full_height=True))
+
+    def enable_lane_clearance(self):
+        """Check the three marked market walks against the staged furniture map."""
+        from guide_clearance import GuidePlan
+        actors = self.stage.actors
+        if self.i != -1 or hasattr(actors, "lane_plan"):
+            raise ValueError("lane clearance requires a fresh trial")
+        if hasattr(actors, "guide_plan") and hasattr(actors.guide_plan, "passes"):
+            actors.lane_plan = actors.guide_plan
+        else:
+            actors.lane_plan = GuidePlan(self.w, PERSON[0], full_height=True)
+        actors.lane_event = dict(event="lane clearance", t=0., steers=0, holds=0)
+        self.stage.log.append(actors.lane_event)
+
+    def enable_guide_wait(self):
+        """Ask the guide to wait at blind corners for the usual following band."""
+        from mission import KEEP
+        if self.i != -1 or not getattr(self, "cooperative_guide", False):
+            raise ValueError("guide waiting requires a fresh cooperative guide")
+        plan = self.stage.actors.guide_plan
+        plan.corner_range = KEEP + .35
+        plan.wait_event = dict(event="guide corner wait", t=0., range_m=plan.corner_range,
+                               stop_radius_m=.10, wait_s=2., restarts=0)
+        self.stage.log.append(plan.wait_event)
+
+    def enable_street_clearance(self):
+        """Use the same furniture survey for walkers leaving the public footpath."""
+        actors = self.stage.actors
+        if self.i != -1 or not hasattr(actors, "lane_plan") or hasattr(actors, "street_event"):
+            raise ValueError("use street clearance with a fresh lane clearance survey")
+        actors.street_event = dict(event="street clearance", t=0., steers=0, holds=0)
+        self.stage.log.append(actors.street_event)
+
+    def enable_aisle_priority(self):
+        """Staged bookshop walk. Only the original approach and turning point."""
+        actors = self.stage.actors
+        if (self.i != -1 or not getattr(self, "cooperative_guide", False)
+                or not hasattr(actors, "street_event") or hasattr(actors, "aisle_gate")):
+            raise ValueError("use aisle priority with fresh cooperative guide and street clearance")
+        path = next(a["path"] for a in actors.specs if a["name"] == "person1")
+        if not np.array_equal(path[:2], [[6.9, 8.1], [6.9, 1.]]):
+            raise ValueError("bookshop path changed")
+        actors.aisle_gate = dict(event="bookshop priority", t=0., reservations=0, holds=0)
+        self.stage.log.append(actors.aisle_gate)
+
     def _guide(self, goal):
         """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""
         A = self.stage.actors
@@ -676,6 +940,8 @@ class Play:
         else:
             way = self.way(o["p"], goal)
         a["path"], o["i"] = [o["p"].copy(), *way], 1
+        o.pop("blocked_corner", None)
+        o.pop("detour", None)
         o.update(here=True, wait=2.0)
 
     def way(self, a, b):
@@ -808,6 +1074,15 @@ class Play:
             self.done += [dict(e, step=k, do=o["do"], place=o["place"], took=0.0, path=0.0) for k, o in enumerate(self.steps) if k > self.i]
             self.i = len(self.steps)
             return
+        if not ok and o["do"] == "follow" and getattr(self, "continuous_follow", False):
+            # One order authorizes one initial selection. Starting a new
+            # order here would let the nearest passer-by replace the guide.
+            if self.mis.task is not None or self.mis.tasks:
+                self.mis.cancel()
+            self.stage.log.append(dict(event="continuous follow stopped", t=e["t"], why=why,
+                                       unattempted=len(self.steps)-len(self.done)))
+            self.i = len(self.steps)
+            return
         self._begin()
 
     def say(self, text):
@@ -861,8 +1136,17 @@ class Play:
     @staticmethod
     def load(path):
         import cloudpickle
-        with gzip.open(path, "rb") as f:
-            P, Track.n_id = cloudpickle.load(f)
+        import sys
+        # A fresh process has not loaded the alternate traffic yet. Old
+        # checkpoints refer to actor_clearance, newer ones to world.actor_clearance.
+        # Keep Mk2 terrain ahead of the unrelated Blender terrain module.
+        old = sys.path[:]
+        try:
+            sys.path.extend((Q.DEMO, os.path.join(Q.DEMO, "world")))
+            with gzip.open(path, "rb") as f:
+                P, Track.n_id = cloudpickle.load(f)
+        finally:
+            sys.path[:] = old
         # Older checkpoints detached only tick. A resumed take samples from
         # its own origin, with a new Recorder and fresh load filters.
         if hasattr(P.sim.r, "sample_contacts"):
@@ -931,6 +1215,8 @@ class Play:
         result = self.result(time.time() - wall)
         if rec and self.full:
             check_recorded_loads(result, R.out)
+            import contact_log
+            contact_log.attach(result, sim, R)
         return result
 
     def result(self, wall=0.0):
@@ -941,6 +1227,8 @@ class Play:
         loads = sim.loads.result() if self.full else None           # passed: everything done, and no part has carried more than it can
         if hasattr(self.stage.actors, "guide_plan"):
             for event in self.stage.log:
+                if event["event"] == "guide passing":
+                    event["passes"] = self.stage.actors.guide_plan.passes
                 if event["event"] == "guide clearance":
                     event["holds"] = self.stage.actors.guide_plan.holds
                     if event.get("cooperative"):
@@ -1012,6 +1300,8 @@ def main():
     ap.add_argument("--guide-clearance", action="store_true", help="plan a fresh follow mission with a furniture map for the guide only")
     ap.add_argument("--cooperative-guide", action="store_true", help="separate scene with the guide starting towards the destination and waiting around corners")
     ap.add_argument("--kin-ride-limits", action="store_true", help="report the directional ride speed bound in fresh KinSim trials")
+    ap.add_argument("--guard-split", action="store_true", help="veto assigning split returns to a second, missed track")
+    ap.add_argument("--landing-slide", type=float, help="front tip lateral speed target in m/s, full physics only")
     ap.add_argument("--inspect-drops", action="store_true", help="experimentally revisit contradictory ground measurements")
     ap.add_argument("--inspect-recovery-sweep", action="store_true", help="check the motion of each arm against local returns during rim recovery")
     ap.add_argument("--actor-clearance", action="store_true", help="try single-file café traffic and stop the incoming car 3 m earlier")
@@ -1028,6 +1318,10 @@ def main():
         if a.kin_ride_limits:
             r.sim.report_ride_limits = True
             r.stage.log.append(dict(event="kinematic ride limit reporting", t=0.))
+        if a.guard_split:
+            r.enable_split_guard()
+        if a.landing_slide is not None:
+            r.set_landing_slide(a.landing_slide)
         if a.inspect_drops:
             r.enable_drop_inspection()
         if a.inspect_recovery_sweep:

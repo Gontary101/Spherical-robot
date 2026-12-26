@@ -1,0 +1,143 @@
+"""Known-answer mission audit data. No mission is run here."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import campus_extract
+import campus_report
+from test_cutrec import recording
+
+
+def synthetic():
+    r = recording()
+    score = dict(mission="daily_round", physics="full", seconds=.2, passed=True, finished=True,
+                 steps=[dict(step=i, ok=True) for i in range(20)], touches=[], ways_mm={}, falls=0,
+                 loads=dict(beyond=[]), recorded_load_error=None, follow=None)
+    info = dict(mission=score["mission"], seed=0, manifest_sha256="hash", until=1700.,
+                recording=False, identity=None, cpu="test", model="test", geometry="test",
+                mass_sha256="test", loads=score["loads"],
+                substep_air=dict(chord_bound_m=.5, per_person={"actor": .5}, samples=101))
+    r["forces"]["samples"] = 100
+    return dict(info=info, score=score, concerns=[], forces=r["forces"], press=r["press"], touch={}, scrapes={})
+
+
+class Report(unittest.TestCase):
+    def test_lane_scenario_options(self):
+        r = synthetic()
+        r["info"]["options"] = [dict(event="lane clearance", t=0.)]
+        missing = campus_report.row(r, "hash", "daily_round", 0, lane_clearance=True)
+        self.assertIn("lane clearance scenario", missing["concerns"])
+        r["score"]["events"] = [dict(event="lane clearance", t=0., steers=1, holds=0)]
+        valid = campus_report.row(r, "hash", "daily_round", 0, lane_clearance=True)
+        self.assertEqual(valid["concerns"], [])
+
+    def test_guide_skate(self):
+        r = synthetic()
+        log = [dict(event="guide skate proposals", t=0., m_s=.25)]
+        r["info"].update(mission="follow_me", until=230., skate_speed=.25, options=log,
+                         identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
+                                       smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
+        r["score"].update(mission="follow_me", events=log, follow=dict(longest_wrong_s=0.),
+                          steps=r["score"]["steps"][:4])
+        valid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
+        self.assertFalse(valid["concerns"])
+        r["info"]["skate_speed"] = None
+        invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
+        self.assertEqual(invalid["concerns"], ["guide skate proposal bound"])
+
+    def test_round_scenario_options(self):
+        r = synthetic()
+        r["info"]["options"] = [dict(event="landing slide target", t=0., m_s=.4),
+                                dict(event="ground ball clearance", t=0., margin_m=.10)]
+        r["score"]["events"] = [dict(d) for d in r["info"]["options"]]
+        opts = dict(slide_round=True, yield_ball=True)
+        self.assertFalse(campus_report.row(r, "hash", "daily_round", 0, **opts)["concerns"])
+        self.assertEqual(len(campus_report.row(r, "hash", "daily_round", 0)["concerns"]), 2)
+        r["score"]["events"][0]["m_s"] = .6
+        r["score"]["touches"] = [dict(thing="ball0_0")]
+        issues = campus_report.row(r, "hash", "daily_round", 0, **opts)["concerns"]
+        self.assertIn("round landing target", issues)
+        self.assertIn("contact, actor overlap or fall", issues)
+
+    def test_flight_case(self):
+        r = synthetic()
+        log = [dict(event="ground ball clearance", t=0., margin_m=.10),
+               dict(event="flight clearance", t=0., margin_m=.10, geometry_margin_m=.02, delays=[])]
+        r["info"]["options"] = log
+        r["score"]["events"] = list(log)
+        def concerns():
+            return campus_report.row(r, "hash", "daily_round", 0, yield_ball=True, wait_throw=True)["concerns"]
+        self.assertTrue(concerns())
+        r["score"]["events"].append(dict(event="ball_hits", t=.1))
+        self.assertFalse(concerns())
+        r["score"]["events"].append(dict(event="ball_hits", t=.2))
+        self.assertTrue(concerns())
+
+    def test_missing_result_and_duplicate(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            entry = folder / "daily_round-0"
+            entry.mkdir()
+            (entry / "metrics.json").write_text(json.dumps(synthetic()))
+            report = campus_report.panel(folder, "daily_round", [0, 1], "hash")
+            self.assertEqual(report["screened"], 1)
+            self.assertEqual(report["expected"], 2)
+            self.assertIn("missing", report["rows"][1]["concerns"][0])
+            with self.assertRaises(ValueError):
+                campus_report.panel(folder, "daily_round", [0, 0], "hash")
+
+    def test_official_and_independent_identity(self):
+        r = synthetic()
+        r["score"].update(mission="follow_me", steps=r["score"]["steps"][:4], follow=dict(longest_wrong_s=.1))
+        r["info"].update(mission="follow_me", until=230., skate_speed=None,
+                         identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
+                                       smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
+        report = campus_report.row(r, "hash", "follow_me", 0)
+        self.assertIn("missing or incorrect official guide tracking", report["concerns"])
+        r["score"]["follow"]["longest_wrong_s"] = 0.
+        r["info"]["options"] = [dict(event="guide passing")]
+        report = campus_report.row(r, "hash", "follow_me", 0)
+        self.assertIn("cooperative guide scenario", report["concerns"])
+        r["score"]["events"] = [dict(event="guide passing", passes=[])]
+        report = campus_report.row(r, "hash", "follow_me", 0, guide_pass=True)
+        self.assertFalse(report["concerns"])
+        r["info"]["identity"]["wrong"] = 1
+        report = campus_report.row(r, "hash", "follow_me", 0)
+        self.assertIn("identity, coverage or speed permission", report["concerns"])
+
+    def test_contact_between_official_samples(self):
+        r = synthetic()
+        r["score"].update(refined_touches=[dict(thing="ball0_0")], contact_window_s=[0., .2],
+                          score=dict(touches=0, refined_touches=1))
+        issues = campus_report.row(r, "hash", "daily_round", 0)["concerns"]
+        self.assertIn("contact, actor overlap or fall", issues)
+        self.assertNotIn("accepted contact history", issues)
+        r["score"]["score"]["refined_touches"] = 0
+        self.assertIn("accepted contact history", campus_report.row(r, "hash", "daily_round", 0)["concerns"])
+
+    def test_force_and_coverage(self):
+        result = synthetic()
+        result["forces"]["over"]["blow"] = 2
+        result["info"]["substep_air"]["samples"] -= 1
+        found = campus_report.row(result, "wrong", "daily_round", 0)
+        self.assertIn("protocol", found["concerns"])
+        self.assertIn("load history", found["concerns"])
+        self.assertIn("pedestrian separation or coverage", found["concerns"])
+
+    def test_legacy_rejection(self):
+        r = recording()
+        metrics = synthetic()
+        metrics.pop("info")
+        metrics.update(start=0., end=.2)
+        r["t"][-1] = .2
+        r["forces"] = metrics["forces"]
+        r["scrapes"] = {}
+        self.assertIn("legacy recording without package manifest", campus_extract.parent(r, metrics))
+        r["press"] = {}
+        with self.assertRaisesRegex(ValueError, "loads"):
+            campus_extract.parent(r, metrics)
+
+
+if __name__ == "__main__":
+    unittest.main()

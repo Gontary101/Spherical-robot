@@ -1,0 +1,267 @@
+# Campus recordings and guide trials
+
+These are development simulations. Nothing has been built or measured on real parts. A recording alone does not establish that the hardware is safe or that every shot passes film verification.
+
+## Configurations
+
+[The driver](../autonomy/campus_take.py) starts each run at zero in full MuJoCo physics. It never imports a prior trajectory. The two configurations share the [alternative café traffic](actor_clearance.md). The robot has a map that omits movable furniture. Its simulated localization includes a noisy map pose. This is not a test of loop closure or real camera recognition.
+
+| Mission | Robot | Scene | Cutoff |
+| --- | --- | --- | --- |
+| daily_round | [Skate speed](../autonomy/local_planner.py) at 0.25 m/s in local proposals, [drop inspection](inspect_drop.md) | 20 original stops and staged events | 1,700 s |
+| follow_me | [Confirmed association](follow_confirmation.md), continuous order, split-return guard, steer target 0.40 m/s | [Cooperative guide](guide_clearance.md) and four stops | 230 s |
+
+The inspection step requests a new viewpoint. Terrain measurements alone can clear a suspected drop. It neither erases walls nor gives permission to drive on an unverified surface. The two new switches on [Play](../autonomy/play.py) default to off.
+
+* `--guard-split` filters candidate associations before the linear assignment. Two nearby LiDAR centres must lie within 45 cm of each other and the same fresh pedestrian prediction. At least one centre must be within 35 cm of this prediction. Every other prediction must be at least 45 cm from both. A pedestrian that missed one or more scans loses these two candidates only if each distance exceeds 45 cm and exceeds the fresh prediction's distance by more than 35 cm. Its ordinary predicted track remains available to avoidance. Two real people walking together can still be confused.
+* `--landing-slide 0.4` shapes differential wheel torque in [WBC](../control/wbc.py) during normal front support when hover control is active. The front skate resists sideways motion. The first-order target is |vy + x ω| ≤ 0.40 m/s with a 40 ms response and x the instantaneous forward reach. The yaw-rate interval always includes zero so lateral drift alone does not request reversing the turn. Emergency braking, climbing and a lifted front arm bypass the rule. The original force, slip and actuator limits apply afterwards. This bounds a request. Actual slip may exceed the target. [Sim.est_state](../autonomy/simworld.py) estimates position and heading, while the other low-level states, including lateral velocity and yaw rate, come directly from simulation. Real sensor errors need independent work.
+
+## Building the development archive
+
+From a repository with both commits, use Python 3.13 and the versions in [requirements.txt](../requirements.txt). The numerical runtime needs MuJoCo, NumPy, SciPy and Numba. Supplying `--checkpoints` also includes the pinned cloudpickle and its licence. The bundle contains the exact source files, including the world recorder with contact onsets. The builder reads Git objects and leaves both checkouts untouched.
+
+```sh
+python mk3/autonomy/tools/campus_bundle.py campus.zip \
+    --nav 3eb821f --world 29ed3ab --checkpoints \
+    --table /path/to/cad/mass_properties.json \
+    --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+python -m zipfile -e campus.zip run
+cd run
+sha256sum SHA256SUMS
+sha256sum --quiet -c SHA256SUMS
+```
+
+The example binds the 35.58042476766516 kg CAD export of 5f3bf4d. The pilot checks the trusted file hash, all seven body entries including centres and inertia tensors against the simulator's fixed table, and their mass sum. These checks do not prove the CAD export or the mechanical design. A new CAD requires its own trusted export, hash and simulator revision with the matching table. Check the dimensions, contact shapes, actuator model and controller against that revision before use. Never apply a certificate from the previous robot. The index hash for the example build is `35e7e1bf2f3b68348112acc58e33127dc048cfaf7264e40de0534db86669de1b`.
+
+## Development runs
+
+In the extracted directory, give each run a fresh destination. The interpreter defaults to `python`. Set `PYTHON` to an absolute executable if needed. The wrapper verifies the contents, uses one thread, and asks OpenBLAS for Haswell. Different CPUs can diverge even with these settings.
+
+```sh
+bash run.sh follow_me --seed 0 --record --scans --keep --output follow_me-0 >guide.log 2>&1
+bash run.sh daily_round --seed 0 --record --keep \
+    --scan-step 8 --scan-step 9 --scan-step 10 --output daily_round-0 >daily.log 2>&1
+```
+
+The optional sensor windows are one-based mission steps for retaining the points and grid layers. Verify that every frame of the proposed sensor shot has current scans. For unrestricted sensor windows use `--scans` instead. A long round can need several gigabytes both when saving and when reloading. The display always retains available paths. None of these choices changes the sampling of forces. Omitting `--record` keeps the same loads with diagnostic pose sampling at 1 Hz and writes no take.
+
+The process returns 1 for a flagged screen, including an incomplete time window. A crash or missing metrics must also count as unresolved. Read `start.json`, `metrics.json`, the progress log and, for recorded runs, `follow_me.json` or `daily_round.json`. Checkpoints save the running robot, planner and actors every 20 s for the guide or every 100 s for the round. They intentionally omit the live recorder. Use only trusted checkpoints for diagnostics. A resumed window cannot qualify a continuous take.
+
+## Interpreting the evidence
+
+The score keeps the original mission, fall and load criteria plus the actual recorder veto. All accepted refined contacts feed the 15 and 100 Hz load filters. The separate proximity observer samples the five planar navigation discs after each nominal 2 ms integration and at the initial pose. Its chord estimate assumes linearly interpolated actor and axle positions and unwrapped yaw. It is not a proof of clearance for articulated meshes or between samples.
+
+At each 10 Hz scan, a fresh observation must have a current measured identifier. The evaluator maps its relative position using simulated pose, then asks whether exactly one pedestrian lies within 50 cm. Zero or several gives an ambiguity. A sole different pedestrian gives a wrong association. This test never drives the robot. The official right fraction uses a different 70 cm threshold and timing. Read wrong and ambiguous counts, number of fresh scans, longest gap including startup, and age at every arrival along with the official score. A guide that waits at corners is a different task from following an arbitrary walker.
+
+An earlier guide trial had five combined inner-wheel excursions over the repeated limit. In local diagnostic replays from the same saved state at 140 s, the 140–141.5 s peak ratio decreased from 1.191 to 0.871 with the steering rule. On a separate 120–131 s restart the split guard yielded 110 fresh observations and no errors above 50 cm. The original remote run had three errors and only 70 fresh observations in that interval. Numerical divergence from the original began before the assignment under study. Both replays inherited earlier failures.
+
+On the first integrated development archive (06884d6 with the 29ed3ab model and recorder), a 20.2 s prefix of seed 0 ran on AMD EPYC 9V74, Python 3.13.5. It contained 1,213 recorded frames, 10,100 integration samples, 167 fresh observations in 202 scans, no ambiguous or incorrect confirmations, no contacts and no load error. The smallest sampled disc gap was 0.12152 m at 13.422 s beside person4. The mission was incomplete. A reload at 20 s produced the same rounded distance, mission load summary and identity counters at 20.2 s. A second run from zero kept the load counters at the full integration rate and discarded the diagnostic 1 Hz poses. The forces, wheel pressure, contacts, scrapes, identity, minimum gaps and events matched exactly, as did every score field except the timing fields `ms` and `wall`. This comparison is confined to this prefix and machine.
+
+The extractor was exercised with two windows, 10–16 s and 12–15 s. Both retained the failed completion status and the original loads. The stage reader found nine people instead of converting the car, barrier or ball into a pedestrian. The development result supplies no proof on new seeds.
+
+## Extracting candidates
+
+On the recording host use [campus_extract.py](../autonomy/tools/campus_extract.py). Supply actual measured times on the parent clock and an unused directory. This example tests a six-second diagnostic excerpt only.
+
+```sh
+python mk3/autonomy/tools/campus_extract.py follow_me-0/follow_me.json \
+    follow_me-0/metrics.json clips --cut follow_me 10 16
+```
+
+Repeat `--cut NAME START END` to read the parent only once. The endpoint is exclusive. The tool carries through the original load events, checks the wheel series and records the parent hashes. It reports source failures even if a shorter excerpt looks clear. The first integrated guide archive did not label the three nonhuman actors by type. The extractor recovers these labels only when the exact expected actor order is present. It never changes poses. A legacy daily recording lacking the manifest remains diagnostic. Use [film checks](film.md) separately, including exact controller and mass matching, geometry, contact depths, human animation, camera and every-frame checks. A modified WBC file cannot use an old controller release.
+
+## Reserved trials
+
+The recognition handoff reserved guide seeds 10 through 17. Keep these out of development. After freezing the method, commit list, environment, CAD, model and expected panel, run each once in a new process. No seed selection by result. Keep the 7000 benchmark series unused. The guide panel applies to the cooperative scenario only. For a separate round panel choose its unseen seeds in advance and record them in the protocol.
+
+```sh
+bash mk3/autonomy/tools/campus_panel.sh "$FROZEN_MANIFEST_SHA256" results follow_me 10 11 12 13 14 15 16 17
+python mk3/autonomy/tools/campus_report.py results follow_me \
+    --manifest-sha256 "$FROZEN_MANIFEST_SHA256" --seeds 10 11 12 13 14 15 16 17
+```
+
+For separate workers partition the list before starting, then collect each mission-seed directory under one results folder and run the complete report. The runner writes individual logs, exit codes and a summary. Missing, invalid and mismatched records remain in the denominator. The report checks mission completion, contact history, forces, both identity scores on follow trials and sample coverage. Any wrong interval under the official score or any ambiguous, stale or wrong confirmation under the geometric score flags the trial. This is a conservative screening count, separate from the official score. Neither count is a release for filming.
+
+## Cooperative guide in the lane
+
+The optional `--guide-pass` on a fresh `campus_take.py follow_me` changes the staged guide. It also appears as a separate `guide passing` event in the scene log. Preserve the option in any panel, before the first seed in `campus_panel.sh` and as an option in `campus_report.py`. Do not mix the two scenarios.
+
+* The guide's private map adds projected fixed collision shapes up to pedestrian height. For each cell within the projected bounds of a box, the additional separating axes are perpendicular to the box's projected edges. Round obstacles use enclosing rectangles. Terrain at a cell uses the height of the survey grid. Moving objects still use the initial survey. Separately check all actor and furniture positions on the measured trajectory.
+* If another pedestrian stays within two person radii of an intermediate waypoint for a full second and the guide also comes that close, the guide can aim at the next waypoint. It must first check the original free route mask and the continuously swept disc against occupied cells. The pedestrian and robot avoidance code, walking speed, pacing, sight line and per-step checks still apply. The guided pedestrian always keeps the final destination. The log lists each skipped point and the time for which it was occupied. No scene waypoint or actor ID reaches navigation.
+
+The `--limit .25` option in the legacy daily-round driver and `trial.nav.local.skate_speed=.25` in the packaged round constrain the planner's candidate twists. For linear speed v and yaw rate ω, in SI units, the limiting speed is
+
+    hypot(max(0.046 |ω| − v, 0), 0.585 |ω|).
+
+The front rollers can spin forward and cannot spin backward. The model bounds the reverse and lateral components at offsets enclosing the front rollers over arm travel. A scalar contraction of v and ω keeps curvature unchanged. Forward motion with zero turn rate is unaffected. Actual contact velocity and normal force can differ. The guide driver uses no such candidate restriction. Both drivers keep the low-level 0.5 m/s command ceiling on unsurveyed ground. The measured speed can overshoot. No smooth-ground permission is available here.
+
+## Reviewing the 60 Hz recording
+
+Use the identical extracted run directory and its source archive. Keep the parent files alongside the results. The legacy archive lacks its own source manifest. Comparing all extracted source files with the original archive after the run is an additional check of the files present, and does not attest execution.
+
+```sh
+# In the run directory. TOOLS points to mk3/autonomy/tools in the review code.
+export PYTHONPATH=$PWD/mk3/demo/film:$PWD/mk3/autonomy
+python "$TOOLS/campus_round.py" daily_round.json metrics.json round --archive "$ZIP"
+python "$TOOLS/campus_contacts.py" round/round_*.json --out round_contacts.json
+python "$TOOLS/campus_focus.py" round --archive "$ZIP" --film "$FILM" --out round_screen.json
+```
+
+Set `FILM` to the film team's complete, pinned `mk3/demo/film` directory. Run each command even when a prior diagnostic returns 1 and leaves output for review. In the packaged version the mission names its output subdirectory. For the guide use `campus_round.py guide/follow_me.json guide/metrics.json clips --archive "$ZIP" --guide` and run the contacts tool on the full recording as memory allows. The guide clips show the final ten seconds of each completed or failed leg, preserving that status. The per-leg velocity percentiles are 0, 5, 50, 95 and 100. The axle-to-guide percentiles are 0, 50 and 100. Motion is counted at |v| ≥ 0.05 m/s.
+
+`campus_round.py` anchors each campus camera to a mission leg using the cue in the film plan or a nearby measured coordinate. It keeps whole 100 ms periods and marks the inspected 50 Hz actor clocks. The sensor view keeps the point cloud and elevation grid. Other views keep paths, speech and original actor samples while omitting the heavy scans. Every cut inherits the parent forces including failed verdicts. The archive includes mission metrics and source, recording and excerpt digests. Both a complete round with a missing camera and an incomplete round remain flagged.
+
+`campus_contacts.py` rebuilds the simulator's actual collision geometry, including the moving mast and furniture, on the raw 60 Hz camera samples. It checks actor pairs, all actors against the robot, and both against fixed objects and recorded furniture. It excludes the ground and objects explicitly parked at the simulator's offstage height. A broad-phase test discards pairs whose axis-aligned enclosures are separated by more than 30 cm. Signed MuJoCo distances below 30 cm are reported by category, with any penetration reported per pair. Actor coordinates are quantized to 1 mm, so allow for rounding when interpreting very small distances. This screen does not cover inter-frame motion or mesh-to-mesh interference. Retain the accepted physics-step contact history and film verification.
+
+`campus_focus.py` checks the archive and each excerpt digest, the mass and controller files under the release selected by the film, the published tyre law, recorded forces, robot and actor motion, shot coverage and timing, scene fingerprint, old-wall prohibitions, caption claims, speeds and camera projection. It also runs the normal film eligibility check with the CAD freeze requirement intact. A robot projecting inside the frame may still be occluded. Blender verification, all frame checks and a decision on the whole parent are separate.
+
+## Development evidence on 35.580 kg
+
+The measured-policy seed 0 attempt failed the last of four guide stops at 203.5 s after a 25.1 s measurement gap. The confirmed-policy attempt (archive `737fa065925b1f85bb77d9136360545c2bf9e6258c29975e2398999a9cccc872`) kept 2,090 fresh observations in 2,125 scans, with no incorrect or ambiguous fresh confirmations. It reached three stops. The fourth failed for lack of progress at 212.5 s. The nearest projected pedestrian gap at nominal substeps was 0.21790 m and the peak front lateral 15 Hz force was 74.90 N. There were no logged robot touches. At 29.184 s a 60 Hz post-run check found a separate 4.36 mm geometric overlap of the guide cylinder and the wall cap `rampwall3_t`. The top extends 15 mm beyond the wall. Testing only whether each cell centre lies inside a projection missed that corner.
+
+At 140 s the guide and lane0 were 0.690 m apart. Both repeatedly turned away from each other as they tried to occupy the same space. For a diagnostic seven-second restart the guide's initial route was reconstructed using the recorded departure track and all 18 waypoints checked against the saved path. Enabling only the intermediate waypoint rule moved the robot from (7.752, 24.447) to (8.731, 24.698) m. It kept the guide on all 70 scans. The minimum projected pedestrian gap in this window was 0.94453 m and no force counter crossed a repeated limit. The earlier overlap and the original failed run stand. The subsequent full-height private map has a separate nominal route check with furniture fixed. With samples every 20 mm or closer, the least sampled signed distance among the four nominal legs was 0.111 m. A fresh complete run and its own camera checks are still required.
+
+## Development round variants
+
+The two switches below are independent. Pass them to `run.sh daily_round` before the output folder. Include the same switches before the seeds when using the panel launcher and when auditing it. The panel checks the initial and final scenario logs. Keep the two missions and alternate traffic settings separate.
+
+* `--slide-round` sets the same experimental 0.40 m/s roller landing target used on the guide. The local planner's 0.25 m/s candidate restriction remains active. All contact, torque, wheel and recording limits are unchanged.
+* `--yield-ball` lets pedestrian actors react to the measured ground position of the free football. At the 50 Hz actor update a ball centre within 0.25 m of ground height triggers a disc check. Free walkers consider a tangent when moving toward the disc within 0.7 seconds of the desired clearance at their walking speed. Its radius is the sum of the actor and ball radii plus 0.10 m. They hold when both directions are obstructed. Walkers confined to a café route can halt on that route. The event log counts steering and holding steps. The rule does not predict the flight, move the football, move a destination or supply a measurement to autonomy. Check for overlaps even with this option.
+
+In the integrated seed 0 development run a front inner roller hit the edge of `pavement_n` while reversing during a yield. At 323.990 s its contact point was (5.564, 5.742, 0.120) m. The 100 Hz inner-arm ratio reached 1.212. The 15 Hz front side load reached 92.05 N against an 80 N limit. An independent 320–324.2 s restart from the saved state reproduced this peak. Separate diagnostic restarts at 320 s with the steering target active through 340 s gave the following results. Each restarted recording begins a new force history.
+
+| Steering target | Peak 100 Hz arm ratio | Peak 15 Hz front side | Least sampled projected pedestrian gap |
+| --- | ---: | ---: | ---: |
+| 0.40 m/s | 0.641 | 45.48 N | 149 mm |
+| 0.19 m/s | 0.890 | 45.51 N | 115 mm |
+
+The 0.40 m/s variant was selected for development. Controllers diverge before the seam. This is a comparison over a short manoeuvre with different trajectories and machines. The failed parent run remains failed. Even a restart using the original controller at 300 s on another CPU diverged before the impact.
+
+On the legacy round the simulator recorded a 221 mm overlap of person1 with the grounded football beginning at 384.6 s. Separately, the mission prescribes a 0.43 kg football launched at 5 m/s toward the moving robot. It struck capL at 432.54 s. Keep the impact in the official touch count and in the stricter screening result. Neither an official mission pass nor a reaction by the staged pedestrian suffices to claim contact-free travel.
+
+## Pedestrian and corner trials
+
+Development build `3eb821f` with world `29ed3ab` and the table above produced SHA-256 `66c3d7255feccea0aadad0acba9401cb4e2781980fcf2747ebd27ee1cc14c2eb` for the archive including checkpoint support. The following two commands exercise the optional rules. Keep the options in the panel manifest and in the independent report. Do not mix trajectories or results from the variants.
+
+```sh
+bash run.sh follow_me --seed 0 --guide-pass --guide-wait --lane-clearance --street-clearance \
+    --record --keep --output guide
+bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --street-clearance \
+    --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output tour
+```
+
+* `--guide-wait` changes the cooperative guide's response to a blocked body-width line between walker and robot. At a blind corner the guide waits for the robot to come within the existing following band of 1.75 + 0.35 m. The guide still checks the next step against furniture and actors. If both are waiting and the robot stays within 10 cm of a fixed point for two seconds, the guide can move while the range is within the original 2.60 m. The robot still obtains the guide position from its own measurements.
+* `--lane-clearance` checks the next 35 cm of the three market walkers' paths against projected furniture. A passing walker tries the sides with room for a pedestrian and maintains 62 cm of separation between centres when approaching another walker. The rule only tests the current positions of the others. They can still approach from another direction. The test does not replace checking the recorded poses.
+* `--street-clearance` extends this survey to the free street walkers. An attempted step into an obstacle during a manoeuvre around the robot leads to a 300 ms pause before reconsidering the path. Elsewhere they can use a clear alternative direction. The café walkers remain on their dedicated routes. A stationary obstruction can cause a wait of indefinite duration.
+* The ground ball rule now commits to the selected side. If the desired transverse motion reverses by more than five percent of nominal walking speed, the walker pauses for 300 ms. The previous rule could reverse at the 50 Hz actor rate. In a separate actor-only replay of 375–391 s of the 520 s rehearsal, the original trajectory of person1 was reconstructed to 0.48 mm mean position error. The revised rule reached the next waypoint with 300 mm minimum planar separation from the ball. Robot motion was held to the recorded path and cannot establish the result in closed loop.
+
+The first occupied-corner run reached three stops by 130.4 s. The last correct observation before a loss was at 188.0 s. At 206.1 s the earlier controller assigned lane1 to the guide's old identifier. The run ended at 230 s with 105 incorrect and one ambiguous fresh association. The guide crossed a wall cap by 9.5 mm and lane1 crossed a stall by 338 mm. The independent full-height trial had no incorrect confirmations. It lost the guide at 175.7 s and failed at 200.9 s. Its recorded walkers intersected a cabinet and a stall.
+
+For a separate diagnostic, a restart at 180 s of the first run used the full-height actor survey, market steering, shorter corner range and stricter association from `f5c28c6`. The fourth arrival was at 195.4 s. All four arrival ages in this composite trial were zero. There were 1,890 fresh confirmations in 1,955 scans without a recorded incorrect or ambiguous association. In the 15.5 s restart alone, 7,750 force samples had no exceedances. Across 931 frames and 5,161 narrow-phase checks, minimum sampled distances were 141 mm between actors, 254 mm between actor and robot, and 94 mm between actor and static scenery. Earlier penetrations remain in the original history. This restart cannot be used for a film or counted as a complete trial.
+
+## Stand-off and pedestrian speed
+
+During a development attempt the robot stopped at the café with the guide 2.108 m from its axle. Its own estimate had already met the 2.10 m criterion. At the 20 s checkpoint, the cooperative guide had accumulated over 14 s at a blind corner. The revised wait rule above resolved this stand-off in a diagnostic 20–36 s restart using `3eb821f`. The first stop was acknowledged at 33 s. There was no recorded incorrect, stale or ambiguous association. The restart alone included 8,000 accepted force samples and 13,068 narrow-phase checks on 961 camera frames without an exceedance or intersection. The market restart described above also reached the fourth stop at 195.4 s with this revision. Both restart trials used the lane survey. Neither restart activated the separate street rule.
+
+For a separate actor-only sensitivity check, hold the robot on its recorded path interpolated to 50 Hz. From the 20 s café and 180 s market checkpoints vary walking speeds by −10%, −5%, +5%, +10%. Apply each change to the guide only, all other walkers only, and both together, including the aisle walkers' speed ceilings. Activate the optional street rule in these cases and a nominal comparison, alongside a replay of the exact actor options in the restart. Across the two unmodified replays the guide's largest deviation from its recorded position was under 0.7 mm. Across the 13 street-rule cases per location, at 32.9 s the guide was 0.560–0.566 m from the café target after one stationary restart. At 195.4 s it was 0.098 m from the market target with a minimum planar gap of 0.140 m or more from the other walkers. The simulation held the robot trajectory fixed and did not verify identity, loads, contacts or the robot's response to different timing.
+
+`lane0` changed direction abruptly 6–10 times in the market passage. The short-term steering rule could alternate toward either side of an oncoming person every 20 ms. In build `deb1c4f` the optional lane and free street steering include a pause of 0.30 s before such a reversal. It increments the corresponding event's holds and reversals. The rule does not apply to the guide or the dedicated aisle routes. Repeating all 28 fixed-robot replays reduced the number of immediate reversals in those market windows from 124 to zero, with none in either set of café windows. The guide reached the same distances from its targets and retained the same minimum separations to millimetre precision. The same build command with that revision gives archive SHA-256 `ed3146af46f100ce49d621f7e670268306f27ffbdcaa8efcc0579ce3150c6550`.
+
+### Inspecting the recorded actor cadence
+
+```sh
+python "$TOOLS/campus_cadence.py" round/round_*.json --out round_cadence.json
+python "$TOOLS/campus_cadence.py" guide/follow_me.json --out guide_cadence.json
+```
+
+This standalone diagnostic takes the compact JSON recording or cuts aligned to complete 100 ms periods. It checks duplicated rows, then compares each pedestrian's measured displacement against the reported velocity every 20 ms with a 1.5 mm allowance for quantization. It reports velocity changes greater than 0.65 m/s and flags consecutive velocities with a dot product below −0.10 m²/s². Exit 1 requests review of any such reversal. The half-second count identifies repeated changes. The 4 m count indicates proximity to the robot and does not test camera visibility. These are development diagnostics of kinematic actors with sudden stops, separate from the mechanical limits of the robot. The seven 520 s rehearsal excerpts had no flagged reversals. In a failed follow trial, over its final ten seconds, the guide had 167 and lane0 had 166.
+
+## Seven rehearsal windows
+
+The 520 s development run completed the first 12 of 20 stops with 261,687 accepted force samples. The original source SHA-256 was `1cd7efbe57e3dfc490c9aeec7cad8383c8df8c0bf7defe6219d6c5b2574b6cb9`. Its source archive `bbaeabb1638b0aac4453715d00e35d5e8792b788fb15db4c14353c983bb1dafb` predates the package manifest. The body masses, tyre law, WBC and low-level controls matched the `c6_guided` reference in the film checkout. With film plan SHA-256 `e5d49a6c36aa1d0ac192d4034c0c6aca9ca64503080ce6b704e734bc4048131f`, the seven excerpt files contained 4,740 camera frames. There were no overlaps in 36,959 narrow-phase checks. No visible projection of the base fell outside the frame. The CAD freeze check failed for all seven. Keep the parent issues including the actor and ball overlap, required impact and incomplete mission. Any change to the camera or film plan requires repeating the checks.
+
+| Shot | Original excerpt interval (s) | Selected interval (s) |
+| --- | ---: | ---: |
+| zebra | 212.7–227.7 | 215.683–223.683 |
+| kerb_low | 235.0–245.4 | 238.450–242.450 |
+| people | 258.5–270.7 | 259.700–266.700 |
+| wide | 271.5–282.8 | 272.300–278.800 |
+| sense | 346.8–355.8 | 347.400–352.400 |
+| cafe | 477.4–489.4 | 480.417–486.417 |
+| desk | 501.7–510.8 | 502.600–508.800 |
+
+## A distinct controller for daily-round replay
+
+In the comparison against the `c6_guided` reference, 13 of the original 14 model and controller files match byte for byte. `control/wbc.py` has the steering option described above, with SHA-256 `2836a198f6d04e96f8ad281fd1c4006c6ccecb8522f7bc7e854428f5d0408a9a`. The current packages also include `free_roll.py`. All 15 files are identical across the three development packages below. The reference wheel law is `918d68e24264` and the controller reports WBC `ccaf3d38cbd0`. Keep this reference separate from the earlier WBC `cb1498e0a0d8`. The optional builder switch `--control REVISION` selects all controller sources and their matching arm table together. Omitting it uses the navigation revision.
+
+| Run | Navigation | Further options after `--yield-ball --slide-round` | Host |
+| --- | --- | --- | --- |
+| daily34B | 852756f | none | Intel |
+| daily34C | 852756f | none | AMD |
+| daily35C | f5c28c6 | `--lane-clearance` | AMD |
+| daily36B | 3eb821f | `--lane-clearance --street-clearance` | Intel |
+
+The world commit is 29ed3ab, seed 0, on the 35.580 kg model. The `daily_guided/proof/manifest.json` reference SHA-256 is `2007254fa52b96ab2c63b6088efa412309d44e7d7dcda9397f709138f08160aa`. It includes the three archive hashes and every bundled file digest, the recorded start metadata for each run, the simulator table and compiled mass properties, and the original scenario. These are development records. A successful replay alone does not establish a mechanical release.
+
+From the extracted package directory, keep the same Python environment, host and options. For example, with `P` pointing to a fresh directory holding that manifest and `TOOLS` pointing at the current review scripts, the following commands compare daily36B. Retain the original recording under `tour`. Run each verification even if earlier commands flag a failure.
+
+```sh
+python "$TOOLS/campus_replay.py" tour --case daily36B --reference "$P/manifest.json" --out "$P/original.json"
+bash run.sh daily_round --seed 0 --yield-ball --slide-round --lane-clearance --street-clearance \
+    --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output replay
+python "$TOOLS/campus_replay.py" replay --case daily36B --reference "$P/manifest.json" \
+    --original "$P/original.json" --out "$P/replay.json"
+python "$TOOLS/campus_round.py" tour/daily_round.json tour/metrics.json checked \
+    --archive "$ZIP" --proof "$P"
+```
+
+The check requires distinct file paths and inodes, different benchmark files and matching SHA-256 values for every canonical recording column. The canonical mission result omits only elapsed processing time and profiling data (`score.wall` and `score.ms`). Retain the unchanged raw hashes and both run logs. With `--proof`, the clip archive includes the byte-identical reference, original report, replay report and metrics. The extractor checks all four digests against the clip audit immediately before packaging. The recorded torque columns contain four applied torques at 60 Hz with 0.1 N m quantization. The recorder also retains the force summaries and contact onsets over accepted physics steps. Unrecorded internal 500 Hz commands cannot be compared. File evidence alone cannot prove how a process was started.
+
+A scripted strike remains in the raw mission count, score and contact data. The separate film review requires the original and the replay to agree on a single `ball_hits` launch. A shot may miss. At most one corresponding `ball0_0` strike in the prescribed flight window is admissible. A miss requires the absence of both ball touches and ball onsets. Both cases require a measured launch. The first two 60 Hz sphere-centre samples strictly after the event give an estimate of initial velocity corrected for gravity. The lateral start range must be within 0.10 m of 4 m, inward speed within 0.15 m/s of 5 m/s and vertical speed within 0.15 m/s of 3.549 m/s. The reported translational energy includes forward lead. Each onset retains start and end times, peak normal force and normal impulse over its first 40 ms. On impact a separate incoming velocity and energy estimate uses the last two ball-centre samples before the first refined contact. The independent walker screen uses the recorded sphere centre and the eight vertical pedestrian cylinders at camera times. It excludes other props and inter-frame motion. No other contact, actor overlap, failed mission, load issue or scrape is excused by the launch. Without a verified replay the original strict parent verdict remains in force.
+
+### Bookshop crossing and complete guide trial
+
+The development build `deb1c4f` reached the café in 21.1 s. After the last fresh observation at 76.8 s the mission timed out at 101.9 s. The next automatic request at 102 s selected another pedestrian. There were 1,280 incorrect confirmations across the run, one of four arrivals and no recorded actor or robot intersections. Continuous following now ends on a failed leg. It must not issue a new acquisition on the next leg. A route planner can fail multiple legs at the same clock reading. The external report retains each such failed leg without assigning a mean speed or manufacturing a clip.
+
+Two runs of the earlier build `3eb821f` stalled where the guide and person1 approached the same passage at the bookshop. On the Intel host the robot waited around (7.6, 4.5) m until failure at 213.3 s. There were no overlaps in 195,236 collision checks. On AMD the guide tracking history had 390 incorrect and five ambiguous fresh assignments, and person1 reversed velocity 207 times. The recorded loads failed.
+
+The proposed pedestrian priority rule lets person1 wait in the western bay at the narrow approach. Its speed remains bounded by the same pedestrian specification. In short MuJoCo diagnostics from saved states on these two runs, the guide advanced past the aisle in both. The Intel restart at 120 s struck a seam at 130.604 s with 94.54 N of front lateral load. Repeating the restart with the same 0.25 m/s candidate restriction used in the daily round gave 44.53 N through 135 s, 7,500 force samples and no exceedance. The AMD restart from 100 s with pedestrian priority alone gave 50.87 N through 122 s and 11,000 samples. The two short windows had respectively 16,937 and 15,040 narrow-phase checks without overlap. The original force histories are not part of the restarts. These tests are separate from a complete trial.
+
+The script `campus_guide.sh` targets only the development archive built with `--nav 3546d77 --world 29ed3ab --checkpoints` and the table above. Run the external script from an empty extraction. It verifies the archive and file index, launches a fresh seed 0 guide trial and runs four additional audits. A nonzero result requires review. Keep `evidence.zip`, the full recording, logs and panel folder even when a check fails. The archive digest is `74ef4aa301f9fbadb879bbc06e65bf554955ee6fefc8739049cf637065b83bf7`.
+
+```sh
+PYTHON=/path/to/python bash "$TOOLS/campus_guide.sh" "$ZIP" >progress.log 2>&1
+```
+
+### Diagnostic of a recorded throw
+
+Use the original recording host and the matching package on the Python path. Extract at least half a second before the launch through five seconds afterwards. For example, for an event logged at 468.8 s use the following commands. Preserve a nonzero extraction verdict.
+
+```sh
+python "$TOOLS/campus_extract.py" tour/daily_round.json tour/metrics.json flight --cut throw 468.3 474.3
+cp tour/metrics.json flight/
+python "$TOOLS/campus_flight.py" flight --out flight-report.json
+```
+
+The report includes the measured 60 Hz sphere centre, all nearby solid geometry including walking surfaces, interval velocities, translational energy and the original robot contact onsets. Each change of at least 0.2 m/s after correcting for gravity calls attention to a possible rebound. The report excludes the discontinuity that places the ball in the air. It cannot verify an impact between frames, remove a failure or establish a valid shot on its own.
+
+### Optional wait before a throw
+
+The AMD development run launched at 472.6 s. At 472.8 s person3 crossed the active football, with the recorded maximum penetration reaching 259 mm. The ground rule alone cannot prevent an airborne collision. In the separate Intel trial the ball was launched at 468.8 s. The only touch through 500 s was against capR at 471.46 s. This 2.66 s interval falls outside the direct-flight screen and requires investigation.
+
+The new staging option `--wait-throw` requires `--yield-ball`. It keeps the original zone, launch point relative to the moving robot, speed, direction and target. Before calling the throw function the event handler evaluates a quadratic distance bound in the horizontal plane. At flight time t each walker can be anywhere within its speed ceiling times (t + 0.02 s) of its current position. The extra 20 ms allows for one actor update. An overlap with the radius of the walker, ball and 10 cm margin delays the throw until the next event check. All such delays are logged. This change is restricted to the scenario. It does not expose any new measurement or control to the robot. It predicts the intended 0.8 s flight only. Bounces and other obstacles still require checks on the actual trial. The trial and independent report retain a failure if the scenario does not launch exactly once.
+
+```sh
+bash run.sh daily_round --seed 0 --yield-ball --wait-throw --slide-round --lane-clearance --street-clearance \
+    --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output tour
+```
+
+At a nominal robot position of (10.52, 3.5) m on the ramp with the base 0.34 m above the surveyed surface, a heading of 13° places the sphere centre inside `terrace_wall3` by as much as 215 mm of sphere-to-wall penetration. Headings between 17° and 19° start clear but intercept the wall cap during the first 0.1 s. This geometric sweep uses nominal positions. It does not identify the actual release angles in an earlier run.
+
+The current `--wait-throw` rule additionally checks the full intended arc of the sphere against the non-robot collision solids at their current poses. It uses a copy of the physics data and the same launch function as the actual event. The centre includes the 110.02 mm vertical offset of the sphere from the free joint. Distance checks are spaced no more than 4 ms apart and require a 20 mm margin plus the maximum travel to the nearest sample at the largest ideal speed. These predictions are specific to free flight with zero spin and uniform gravity. Object motion, simulation error and contact after 0.8 s still require separate review. The event lists any obstructing geometry, sample time and gap. A sweep on the development model tested x=10.52 m, y=3.4 and 3.5 m, body height as above, forward speed 0.45 m/s and every integer heading from −10° to 25°. All cases from 10° through 19° were withheld and the cases from −5° through 5° remained clear. The live geometry poses were unchanged.
+
+The flight diagnostic also reads the recorded `fine.ball0` pose samples every 2 ms while the ball moves. It estimates the first complete post-release velocity, the largest speed on continuously sampled intervals and the incoming velocity over the last complete interval strictly before each recorded onset. A gap in these samples precludes that estimate. `dents.ball0` stores contact geometry when the recorder's dent threshold was exceeded. These values are independent of the robot's force and impulse records. In a separate stationary launch test near (10.52, 3.40) m, the moving ball measured 5.000 m/s inward, 3.510 m/s upward and 8.024 J of translational energy over the 2–4 ms interval after release. The negative control against a wall immediately exceeded 108 J over the corresponding interval and failed the launch screen.
+
+### Two contact clocks
+
+`Sim.advance` asks the original mission contact evaluator every five 2 ms steps. A brief touch entirely between consecutive checks can go uncounted. Retain the official `score.touches` and `score.score.touches` exactly as recorded. For new recordings, `contact_log.attach` additionally groups the recorder's accepted contact onsets by obstacle or actor using the simulator's own classes, including free bodies. It starts another encounter after more than one second out of contact with the same thing. It retains each part-specific interval, peak normal force and normal impulse over the first 40 ms. The count is `score.score.refined_touches`, the observed encounters are `score.refined_touches` and the covered interval is `score.contact_window_s`. Restarts cover only the restarted portion. A contact at either cadence triggers the strict screen. No controller, integration or sensing code uses this audit. Reports predating this addition keep their old fields and need a separate inspection of the original onsets.

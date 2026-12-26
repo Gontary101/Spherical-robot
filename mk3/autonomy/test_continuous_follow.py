@@ -57,6 +57,25 @@ class Continuous(unittest.TestCase):
         self.assertEqual(len(p.mis.tasks), 1)
         p.nav.stop.assert_called_once()
 
+    def test_lost_guide_does_not_authorize_another_selection(self):
+        for continuous in (False, True):
+            p = fixture(continuous)
+            p.stage.actors.find = lambda name: dict(p=np.array([5., 0.]))
+            p.mis._finish("failed", "lost the person")
+            p._advance()
+            self.assertEqual(p.help, 1)
+            self.assertEqual([e["ok"] for e in p.done], [False])
+            if continuous:
+                self.assertEqual(p.i, len(p.steps))
+                self.assertEqual(p.stage.log[-1]["unattempted"], 1)
+                self.assertEqual(p._guide.call_count, 1)
+                self.assertFalse(p.mis.tasks)
+                p.nav.stop.assert_called_once()
+            else:
+                self.assertEqual(p.i, 1)
+                self.assertEqual(p._guide.call_count, 2)
+                self.assertEqual(len(p.mis.tasks), 1)
+
     def test_next_way_blocked(self):
         p = fixture(True)
         p._guide.return_value = "no way"
