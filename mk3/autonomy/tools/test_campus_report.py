@@ -46,6 +46,19 @@ class Report(unittest.TestCase):
         invalid = campus_report.row(r, "hash", "follow_me", 0, guide_skate=True)
         self.assertEqual(invalid["concerns"], ["guide skate proposal bound"])
 
+    def test_reverse_support_evidence(self):
+        r = synthetic()
+        log = dict(event="reverse support", t=0., checks=0, veto_samples=0)
+        r["info"]["options"] = [log]
+        r["score"]["events"] = [dict(log, checks=600, veto_samples=25)]
+        def concerns():
+            return campus_report.row(r, "hash", "daily_round", 0, reverse_support=True)["concerns"]
+        self.assertFalse(concerns())
+        self.assertIn("reverse support", campus_report.row(r, "hash", "daily_round", 0)["concerns"])
+        for invalid in [dict(t=.01), dict(checks=0), dict(checks=24), dict(veto_samples=-1)]:
+            r["score"]["events"] = [dict(dict(log, checks=600, veto_samples=25), **invalid)]
+            self.assertIn("reverse support", concerns())
+
     def test_round_scenario_options(self):
         r = synthetic()
         r["info"]["options"] = [dict(event="landing slide target", t=0., m_s=.4),
