@@ -336,3 +336,23 @@ bash "$work/run.sh" "$CHECKPOINT" "$work/result" 636
 ```
 
 On an AMD EPYC 9V74, both restarts covered 3,000 nominal 2 ms steps. The original 100 Hz transverse peak was 708.442 N, maximum speed magnitude 0.72124 m/s, with 95 steps requesting rear lift. With the tangent check, those values were 152.550 N, 0.25499 m/s and zero steps. Of 600 reverse looks, 25 had a different decision. The guarded restart had no force counter excursions. Both restarts retain the original pedestrian/ball conflict in the checkpoint. The filters restart at 630 s and no part of this comparison can qualify the full run or replace footage from it.
+
+### Two independent observations of the throw
+
+The development package `campus17.zip` uses source `e8dfe73`, simulation `29ed3ab` and the same 35.580 kg mass export. Archive SHA-256 is `e5aac99ab9bee3a17851ee93c003682b7bc1b47ae0a2da8c147c590972f26299`, file index SHA-256 is `04579f5fca915e3b3f791fb5cd59753b244b61b195d100e134e89a7b3ee5c37f`. The two start records, mission, dynamics and sources have reference SHA-256 `2fd737c15762c9732133efe78a3cdaeda4076a24024424ed534102e3a3fcdcbb`.
+
+Run the observer in each fresh process, once with `OUT=tour` and again with `OUT=replay` on the same host. The process can exit nonzero after a detected contact. Preserve both scores and all files.
+
+```bash
+sha256sum --quiet -c SHA256SUMS
+export PYTHONPATH=$PWD/mk3/autonomy OPENBLAS_CORETYPE=Haswell
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+python -u mk3/autonomy/tools/campus_impulse.py daily_round --table mass_properties.json \
+  --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b \
+  --seed 0 --yield-ball --wait-throw --slide-round --reverse-support --lane-clearance \
+  --street-clearance --record --keep --scan-step 8 --scan-step 9 --scan-step 10 --output "$OUT"
+```
+
+With the updated proof tools external to this package, run `bash "$TOOLS/campus_daily_proof.sh" daily39B "$ARCHIVE" "$REFERENCE" tour replay validation` on B and substitute `daily39C` on C. Both `impact.json` files must come from distinct inodes and link to distinct benchmark timing files. The full physical ledgers, integration states, force samples and observer identity must agree exactly after removing only the two per-run file references. The initial observation is retained as `original_impact.json` with its SHA-256 in both reports. The independent replay retains the earlier `impact.json` name and geometry checksum. A source change, missing file, or hash disagreement vetoes publication. All ordinary launch, momentum, contact, mission and load tests remain required.
+
+A 0.2 s negative control produced identical 60 Hz recording bytes with and without the observer and two matching 100-sample ledgers. The checker rejected the incomplete mission and the missing throw. This check covers startup and proof handling only.

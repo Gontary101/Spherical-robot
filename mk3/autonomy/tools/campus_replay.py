@@ -165,11 +165,38 @@ def attest(rec, score, mission, impact, replay=None):
     return ball, geom, other, extra
 
 
+def paired_impacts(first, second, original, replay=None):
+    """Match both passive observers, excluding only their file references.
+
+    At the first check the replay source hash is not yet available. The
+    second check and clip extraction require both sets of file references.
+    """
+    if first.samefile(second):
+        raise ValueError("the two impact observations must be separate files")
+    a, b = [json.loads(p.read_bytes()) for p in (first, second)]
+    if a["metrics_sha256"] == b["metrics_sha256"]:
+        raise ValueError("same benchmark in both impact observations")
+    for record, report in ((a, original), (b, replay)):
+        recording = record.pop("recording_sha256")
+        metrics = record.pop("metrics_sha256")
+        if report is not None and (recording != report["source_sha256"] or metrics != report["metrics_sha256"]):
+            raise ValueError("impact observation belongs to another run")
+    if canonical(a) != canonical(b):
+        raise ValueError("different accepted impact samples")
+    return sha(first)
+
+
+def needs_two_traces(start):
+    return any(item["event"] == "reverse support" for item in start.get("options", []))
+
+
 def compare(original, replay):
     keys = ("case", "manifest_sha256", "reference_sha256", "columns", "verdict_sha256",
             "official_touches", "ball_hits", "unintended_touches", "unintended_refined",
             "actor_overlaps", "ball_geometry", "issues")
     errors = [k for k in keys if original[k] != replay[k]]
+    if original.get("original_impact_sha256") != replay.get("original_impact_sha256"):
+        errors.append("original_impact_sha256")
     if original["metrics_sha256"] == replay["metrics_sha256"]:
         errors.append("identical benchmark timing file")
     for key in ("recording_file", "metrics_file"):
@@ -200,6 +227,10 @@ def verified(proof, source_hash, metrics_hash, master, metrics):
             or original["unintended_touches"] or original["actor_overlaps"]
             or original["columns"] != {k:canonical(v) for k,v in master.items()}):
         raise ValueError("unverified daily replay")
+    if needs_two_traces(start):
+        initial = paired_impacts(proof/"original_impact.json", proof/"impact.json", original, replay)
+        if original.get("original_impact_sha256") != initial:
+            raise ValueError("original impact trace changed")
     ball, geom, other, extra = attest(master, metrics["score"], ref["mission"], proof/"impact.json", replay)
     if (not ball["verified"] or other or extra or original["unintended_refined"] or original["ball_hits"] != ball
             or original["official_touches"] != len(ball["touches"]) or original["ball_geometry"] != geom
@@ -261,6 +292,10 @@ def review(args):
             or len(score["steps"]) != len(steps)):
         issues.append("mission")
     links = dict(source_sha256=sha(src), metrics_sha256=sha(result))
+    if needs_two_traces(start):
+        first = json.loads(args.original.read_bytes()) if args.original else links
+        initial = args.impact.with_name("original_impact.json")
+        links["original_impact_sha256"] = paired_impacts(initial, args.impact, first, links if args.original else None)
     ball, geom, other, extra = attest(rec, score, ref["mission"], args.impact, links if args.original else None)
     if not (other or extra) and ball["verified"] and "impact" in geom:
         issues = [s for s in issues if s != "contact"]

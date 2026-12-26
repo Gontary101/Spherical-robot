@@ -149,6 +149,12 @@ def include_proof(root, proof):
            for k in ("original", "replay")):
         raise ValueError("impact trace changed after the replay check")
     files["impact"] = trace
+    first = [json.loads(files[k]).get("original_impact_sha256") for k in ("original", "replay")]
+    if any(first):
+        data = (proof/"original_impact.json").read_bytes()
+        if first != [hashlib.sha256(data).hexdigest()]*2:
+            raise ValueError("original impact trace changed after the replay check")
+        files["original_impact"] = data
     for name, data in files.items():
         with (root / (name+".json")).open("xb") as stream:
             stream.write(data)
