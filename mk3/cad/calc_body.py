@@ -16,7 +16,9 @@ from assemble import MODULES
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, plate7075=430.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
+# Pan mill certificates refer to the final aged condition, after forming.
+PAN_MATERIAL = "pan6061"
+SY = dict(pan6061=230.0, al5052=193.0, al=276.0, plate7075=430.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -66,7 +68,7 @@ def frame():
     # torsion of the belly box: one wheel hits, the other end of the body holds back with half the inertia: Bredt
     T = 3 * M_R * G / 2 * 90.0
     Am = 125.0 * (B.ZD[0] - B.ZB[1])
-    row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.TP) * 3, SY["al5052"] / math.sqrt(3))
+    row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.TP) * 3, SY[PAN_MATERIAL] / math.sqrt(3))
     # mast box with bays, mast and the bay's cargo on the lugs of the ring (landing, blow on the head: calc_drop.py)
     P, _, m = built()
     q = [(v, P[n].shape.Center()) for n, v in m.items() if B._mast(n) or n.startswith(("bay_", "console", "estop", "out_", "usb_port", "eth_switch", "servo_if"))]
@@ -78,7 +80,7 @@ def frame():
     w, h = 70.0, -157.0 - S.BELLY_Z
     row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["plate7075"])
     row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["plate7075"])
-    row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.TP ** 2 / 6) * .35, SY["al5052"], need=1.0)
+    row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.TP ** 2 / 6) * .35, SY[PAN_MATERIAL], need=1.0)
 
 
 def climbing():
@@ -92,7 +94,7 @@ def climbing():
     J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0]
     row("LC7", "M4 8.8 plate to cross members", f"slip of the near plate under {Fr:.0f} N", Fr, MU * preload(4, "8.8") * len(J), "N")
     T = W * (max(abs(y) for y in S.TIP_Y) + I.PL_OUT) + H * L      # the plates pull against each other: torsion between them
-    row("LC7", "pan and deck", "shear in the closed box (deck windows: a third of the width left)", T / (2 * 125.0 * (B.ZD[0] - B.ZB[1]) * B.TP) * 3, SY["al5052"] / math.sqrt(3))
+    row("LC7", "pan and deck", "shear in the closed box (deck windows: a third of the width left)", T / (2 * 125.0 * (B.ZD[0] - B.ZB[1]) * B.TP) * 3, SY[PAN_MATERIAL] / math.sqrt(3))
     return Fr
 
 
