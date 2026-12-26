@@ -148,3 +148,130 @@ python -B "$GYRA/mk3/bench/stair_crest/travel/build_scan.py" rebuilt --revision 
 python -B receipt.py bench.zip rebuilt >receipt-repeat.json
 cmp receipt.json receipt-repeat.json
 ```
+
+## Revision 35
+
+The [reach test and projected braking distance](REACH.md) were
+developed against the failures above. Both hosts passed the historical
+judge on every departure. A measured grip below 0.66 still prevented
+248 attempts on each host. The sensitivities, including the 8 and
+10 ms delay extrapolations, all completed within the same limits.
+
+| Result | B | C |
+|---|---:|---:|
+| Proposed | 1,861 | 1,861 |
+| Grip refusal | 248 | 248 |
+| Started | 1,613 | 1,613 |
+| Reached the landing within limits | 1,613 | 1,613 |
+| Retried departures | 188 | 181 |
+| Nonpositive joint margin | 0 | 0 |
+| No positive vertical group at some point during the last ascent | 0 | 0 |
+| Within limits on the separate 180-row panel | 180 | 180 |
+| Retried on the 180-row panel | 16 | 11 |
+
+All 500 historical departures and all 1,113 using the guided masses
+completed. Retry counts differed on 59 paired departures. Of the 180
+sensitivity pairs, 63 had identical trajectories and 19 differed in
+retry count. Swapping the inertia representation between processors
+reproduced the other processor's nominal trajectory on all nine
+controls. These hosts test the same draws and a successful retry can
+include lowering the arms during reverse motion.
+
+The smallest upper-stop margins were 2.245 and 2.184 mrad at the
+front, 14.334 and 14.413 mrad at the rear. The minimum rear margin on
+the separate sensitivity panels was 6.671 mrad. Both main campaigns
+reported peak filtered axial loads of 565.73 N at the front and
+541.04 N at the rear. The rear load on `history/33677` rose from
+473.46 N on revision 33. The [transient analysis](TRANSIENT.md)
+shows how the contact law, time step and load sharing affect these
+figures. In one tested variation the calculated trunnion margin
+relative to the assumed static rating was just 6.3%.
+
+### Reaction coverage
+
+The [support scan](SUPPORT.md) found 518 and 491 intervals without a
+positive vertical group during active ascent. They affected 395 and
+383 starts. All were between 2 and 8 ms on risers two to six, with
+six 8 ms intervals on each host. None occurred under simultaneous
+arm support commands. Beyond initialisation, no such interval extended
+outside active ascent. On the sensitivity panels 66 and 71 rows had
+intermediate interruptions, again up to 8 ms.
+
+During the seventh ascent, every departure had some front unloading
+under simultaneous arm commands. The longest interval per departure
+had a median of 4 ms and a nearest-rank 95th percentile of 8 ms.
+There were 17 departures with intervals of at least 18 ms on each
+host. All 17 had a negative net vertical impulse on the longest
+such interval after including gravity. The largest deficit on
+`history/33052` was 5.621 N s over 32 ms, with 36 ms of front
+unloading in total. The wheels and rear rollers remained in contact.
+
+One rear release command was recorded on every departure. Median
+sustained wheel support began 64 ms before that command. The wheels
+were unloaded at release on `history/33484` and `guided/33484`
+on both hosts. Their vertical reaction returned 6 ms later.
+
+### Rear recontacts
+
+The last positive vertical rear reaction ended at most 18 ms after
+release on revision 30. Values above 20 ms on 35 prompted exact local
+replays of seven paired draws on B and C. The 20 ms query is for
+diagnosis only. It misses possible recontacts that produce no positive
+vertical force at all. The original campaign judge is unchanged.
+
+| Draw and host | End of first support, ms | Return of force, ms | Final vertical sample end, ms | Peak on one roller, N | Horizontal impulse, N s | Least upward force at wheels, N |
+|---|---:|---:|---:|---:|---:|---:|
+| history/33642 B and C | 8 | 350–426 | 384 | 148.70 | −1.143 | 297.50 |
+| pair/37190 B | 8 | 406–444 | 436 | 57.03 | −0.254 | 250.80 |
+| guided/33642 C | 6 | 356–386 | 382 | 105.91 | −0.598 | 304.71 |
+| fresh/35052 C | 8 | 356–418 | 388 | 119.66 | −0.851 | 277.13 |
+
+Times are relative to the rear release command. In each case the
+60 ms after release include complete unloading of both rear rollers.
+A later collision on a single roller resists forward travel. Positive
+vertical reaction of the rear pair is at most 0.535 N during the
+late contact. The last positive sample can precede complete loss of
+force by 42 ms. The two high-pitch 33642 replays touch the sixth
+riser face. The 37190 and 35052 replays also touch the 9 mm rounded
+nosing in the same step. Their box and cylinder primitives contribute
+together for 6 and 36 ms respectively. The simulated sphere on a ball
+joint cannot resolve the surface and snagging behaviour of real
+omnidirectional rollers.
+
+These five contact histories were independently reconstructed from
+the initial poses using the applied torques. The contact locations,
+individual surface normals and summed forces are in the archive.
+The checks of the scores and support measures match on all fourteen
+local replays from fresh compilation caches. On `fresh/35052` a
+separate C process with an existing compilation cache changed 21
+numeric values in the score and 35 in the support summary. The
+largest deviations were about 4.97 µJ and 4.39 × 10⁻¹¹ N. The full
+differences remain in `warmC`. This trial alone cannot establish
+the cause of that numerical drift.
+
+### Independent campus take
+
+The 33001 shot uses a surveyed, unladen simulation on the campus.
+It differs from the noisy benchmark row with the same seed. The new
+release in `GYRA-33001-crest35-post.zip`, SHA-256
+`7425072cec78d7130bf5e1ed9ee7a4962ffe3a8c909d496fcd57d892f595b5ea`,
+uses the campus code at `15cefa213981ba3263fc3c957d9dc4b1a5ca2b44`.
+The raw archive and all 16,607 commands agree exactly with the
+earlier 35 take. Only the screen and manifest digests changed in the
+recording. The film evidence covers 19 to 29 seconds at 24 frames
+per second. The capture audit's automatic end window is separate.
+
+### Verification
+
+For `GYRA-crest35-campagnes.zip`, SHA-256
+`ae2394b34251bb5e11e73ab70aa24241a3f44770be84212766d139f3c8a98de8`,
+use the commands below from a fresh extraction. The archive's
+`CONTACTS.md` also gives the commands for the separate flight replays.
+
+```sh
+sha256sum --quiet -c SHA256SUMS
+python -B verify35.py
+python -B "$GYRA/mk3/bench/stair_crest/travel/build_scan.py" rebuilt --revision 35
+python -B receipt.py bench.zip rebuilt >receipt-repeat.json
+cmp receipt.json receipt-repeat.json
+```
