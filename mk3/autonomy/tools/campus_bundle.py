@@ -14,7 +14,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 NAV = ("mk3/autonomy/*.py", "mk3/autonomy/tools/cutrec.py",
-       "mk3/autonomy/tools/campus_*.py", "mk3/autonomy/tools/campus_panel.sh", "mk3/control/*.py", "mk3/control/*.npz")
+       "mk3/autonomy/tools/campus_*.py", "mk3/autonomy/tools/campus_panel.sh")
+CONTROL = ("mk3/control/*.py", "mk3/control/*.npz")
 WORLD = ("mk3/sim/*.py", "mk3/sim/*.json", "mk3/spec.py", "mk3/demo/campus.py",
          "mk3/demo/world/*.py", "mk3/demo/world/*.json", "mk3/demo/world/*.npz",
          "mk3/demo/record.py", "mk3/demo/film/filmspec.py", "mk3/demo/film/film.json",
@@ -45,7 +46,11 @@ def package(args):
         raise ValueError("unverified CAD mass export")
     nav, files = collect(args.nav, NAV)
     world, base = collect(args.world, WORLD)
+    control, controller = collect(args.control or nav, CONTROL)
+    if not {"mk3/control/wbc.py", "mk3/control/lowlevel.py", "mk3/control/arm_air.npz"}.issubset(controller):
+        raise ValueError("incomplete controller revision")
     files.update(base)
+    files.update(controller)
     if args.checkpoints:
         lib = distribution("cloudpickle")
         if lib.version != "3.1.2":
@@ -59,6 +64,8 @@ def package(args):
             raise ValueError("missing cloudpickle licence")
     files["mass_properties.json"] = cad
     files["sources.txt"] = f"navigation {nav}\nworld {world}\n".encode()
+    if args.control:
+        files["sources.txt"] += f"control {control}\n".encode()
     files["run.sh"] = ("""#!/bin/bash
 set -eu
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
@@ -77,6 +84,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("output", type=Path)
     ap.add_argument("--nav", required=True, help="navigation and controller commit")
+    ap.add_argument("--control", help="explicit control revision including its arm table, defaults to --nav")
     ap.add_argument("--world", required=True, help="simulation, spec and demo commit")
     ap.add_argument("--table", type=Path, required=True)
     ap.add_argument("--sha256", required=True)
