@@ -113,6 +113,13 @@ def guide_windows(master, metrics, report):
     for j, st in enumerate(score["steps"]):
         b = st["t"]
         take = (a <= t) & (t < b)
+        if b == a and st["ok"] is False:
+            # If a blocked guide cannot enter a connected route, later
+            # steps can terminate immediately at this same simulation time.
+            report["legs"].append(dict(leg=j+1, start=a, end=b, goal=st["place"], ok=False,
+                                       travelled_xy_m=0., mean_ground_m_s=None))
+            report["concerns"].append(f"leg {j+1} failed before motion")
+            continue
         if b <= a or not take.any():
             raise ValueError("invalid step timing")
         length = np.linalg.norm(np.diff(xy[take], axis=0), axis=1).sum()
