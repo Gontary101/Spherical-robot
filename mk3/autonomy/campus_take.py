@@ -195,6 +195,9 @@ def execute(args):
     if args.yield_progress:
         trial.nav.yield_progress = True
         trial.stage.log.append(dict(event="yield progress", t=0.))
+    if args.yield_front:
+        trial.nav.yield_front = dict(event="front crossing", t=0., resets_s=[])
+        trial.stage.log.append(trial.nav.yield_front)
     if args.visible_bend:
         trial.nav.visible_bend = True
         trial.stage.log.append(dict(event="visible bend", t=0.))
@@ -328,6 +331,7 @@ def main():
     parser.add_argument("--depth-seed", type=int, help="diagnostic draw of depth-camera errors only")
     parser.add_argument("--guide-detour", action="store_true", help="consider the next measured bend when stalled behind a fence")
     parser.add_argument("--guide-departure", action="store_true", help="require a single departing track with LiDAR evidence of free space")
+    parser.add_argument("--yield-front", action="store_true", help="exclude a measured close oncoming pause from the progress timer")
     parser.add_argument("--yield-progress", action="store_true", help="exclude a pause between walkers from the progress timer")
     parser.add_argument("--lane-pass", action="store_true", help="lane walkers steer toward passing clearance before turning sharply")
     parser.add_argument("--guide-stride", action="store_true", help="pause a walking guide before reversing a moving stride")
@@ -376,6 +380,8 @@ def main():
         parser.error("--depth-seed requires follow_me and a non-negative integer")
     if args.guide_detour and not args.visible_bend:
         parser.error("--guide-detour requires --visible-bend")
+    if args.yield_front and not args.yield_progress:
+        parser.error("--yield-front requires --yield-progress")
     if args.yield_progress and not args.protect_sightline:
         parser.error("--yield-progress requires --protect-sightline")
     if args.lane_pass and (not args.lane_clearance or args.mission != "follow_me"):
