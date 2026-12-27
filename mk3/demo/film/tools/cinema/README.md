@@ -58,8 +58,11 @@ Staging copies files by default. Use `--link` to share local immutable data.
 The preflight loads each camera, time origin, record and quality preset and
 checks the assembly pass. It does not trace rays. The assembly program is
 made by applying `assembly.patch` to the exact picture script without fuzzy
-matching. Both resulting program digests are in the edition record. Geometry
-and playback code must agree with the static and moving assembly proofs.
+matching. Geometry and playback code must agree with the static and moving
+assembly proofs. The market walk uses a separate, signed `lane.patch` and
+the `walk.patch` correction to walker pose, applied in a temporary import
+tree. See the [two full geometry checks](observations/lane/) and the
+`gait` entry in the edition. The base manifest and takes are unchanged.
 
 To distribute shots or retry interrupted work, give one or more shot IDs
 after the root. The following two commands render and grade one shot.

@@ -63,7 +63,8 @@
     "picture": "67770c1623fafea5448a156619ac77f9be4e7fdc1f62d2a557f47efa65a48104",
     "assembly": "31a866d4c89a0145ea6322299114a08fbec2482479274158a8a05b70cc6355d6",
     "editor": "cfcd08fe6b49b0ced79f47dda7fd98af2e1a2b6e763913156802302db9212c34",
-    "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c"
+    "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+    "lane": "0d3383d230db09aa1eacb57152959b516362e3090deb07eb1fec291ec66232c3"
   },
   "shots": {
     "r_parts": {
@@ -283,5 +284,16 @@
   "assets": {
     "people.blend": "9a26e0fb4a85eb107e83d0764d48d2ae170e744788d9d93a1133b64533a14f90",
     "gaits.npz": "3313fcb16480a544a7bec166ea67c5a20de8a0e4de2f42b945c872be61a45583"
+  },
+  "gait": {
+    "path": "mk3/demo/film/people.py",
+    "original": "ad5c0faa776dd9f4730dbf3847787f42427e3b8e4e7e192ec084fb375b419089",
+    "revised": "46c49884b6393e52ec1fafb2c0598e245ab7db87f7c955a2c3e6835dd0a4f05b",
+    "scope": [
+      "lane"
+    ],
+    "inventory": "888cfabb9092c631707bf41c68afd53e4e75c3edbedd83807372a4f8dfe2c943",
+    "patch": "322ee701890f8a83f1dfbb3ecadbbb96fabd07aaeef231c54968a51ac452fbb8",
+    "program_patch": "7e148d6dc79fae873558f0cd6eda45bc1d02d1837e5e7a5e373757419e23594d"
   }
 }

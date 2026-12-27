@@ -128,7 +128,7 @@ def compare(edition, row, r):
     need(r['cad_sha256'] == edition['assembly']['robot.glb'] and s['cad'] == edition['cad_id'],
          f'{sid} geometry')
     need(s['world'] == edition['worlds'][p['scene']]['sha1'][:16], f'{sid} scene')
-    need(s['pass_script'] == scripts['assembly' if sid == 'r_assembly' else 'picture']
+    need(s['pass_script'] == scripts[{'r_assembly': 'assembly', 'lane': 'lane'}.get(sid, 'picture')]
          and r['generator'] == scripts['editor'] and r['typography'] == scripts['typography']
          and s['blender'] == edition['blender'], f'{sid} edition')
     need((s['quality'], s['minimum'], s['mist'], s['no_mist'], s['track']) ==

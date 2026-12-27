@@ -1,0 +1,130 @@
+--- people.py
++++ people.py
+@@ -352,6 +352,96 @@
+     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=path)
+     o = next(x for x in bpy.data.objects if x.type == "ARMATURE"); O = o.matrix_world; Or = np.array(O.to_3x3().normalized())
+     return ({b.name: Or @ np.array(b.matrix_local.to_3x3().normalized()) for b in o.data.bones}, {b.name: np.array(O @ b.head_local) for b in o.data.bones}, None, None)
++
++
++# Local to the lane shot. Uniform slope, 60 Hz samples and linear skinning.
++def lane_pole(raw, forward, axis, smooth):
++    """Stable forward bend on each leg's perpendicular plane."""
++
++    def dot(a, b):
++        return np.einsum("ni,ni->n", a, b)
++
++    ahead = forward - dot(forward, axis)[:, None] * axis
++    norm = np.linalg.norm(ahead, axis=1)
++    if np.min(norm) < 0.2:
++        raise ValueError("Lane walker leg too horizontal for this solver")
++    ahead /= norm[:, None]
++    side = np.cross(axis, ahead)
++    pole = raw + 0.02 * forward
++    # Regularise the vanishing pole near a fully extended source leg.
++    # The 60 mm floor acts on direction only. The two-bone solve sets knee radius.
++    theta = np.arctan2(dot(pole, side), np.maximum(0.060, dot(pole, ahead)))
++    theta = smooth(theta, 0.045)[:, None]
++    return np.cos(theta) * ahead + np.sin(theta) * side
++
++
++def shoe(walker, s, ankle, sole, toe):
++    """Skin the actual shoe points by their Foot/Toe0 bone weights."""
++    ob = next(
++        c for c in walker.arm.children if c.type == "MESH" and c.name.startswith("M_")
++    )
++    foot_name, toe_name = (f"Bip01 {s} {b}" for b in ("Foot", "Toe0"))
++    groups = {g.index: g.name for g in ob.vertex_groups}
++    co = []
++    blend = []
++    for v in ob.data.vertices:
++        p = ob.matrix_world @ v.co
++        if p.z > 0.04:
++            continue
++        ww = {groups[g.group]: g.weight for g in v.groups if g.weight > 0}
++        total = ww.get(foot_name, 0) + ww.get(toe_name, 0)
++        if total < 0.999:
++            continue
++        co.append(p[:])
++        blend.append(ww.get(toe_name, 0) / total)
++    pts = np.asarray(co)
++    foot = pts - walker.p0[s + " Foot"]
++    toes = pts - walker.p0[s + " Toe0"]
++    d = walker.sole[s + "toe"]
++    ft = np.einsum("nij,kj->nki", sole, foot)
++    tt = (sole @ d)[:, None] + np.einsum("nij,kj->nki", toe, toes)
++    return ankle[:, None] + ft + (tt - ft) * np.asarray(blend)[None, :, None]
++
++
++def roll(walker, points, ankle, con):
++    """Integrate a no-slip pivot at the lowest contact patch.
++
++    Centre each stance correction on its original mid-stance position.
++    Include one sample of the landing and release in the constraint, then
++    carry the correction through free swing by a cubic with flat ends.
++    """
++    g = walker.ground(points[..., 0], points[..., 1])
++    h = points[..., 2] - g
++    h -= h.min(axis=1, keepdims=True)
++    wt = np.exp(-0.5 * (h[:-1] + h[1:]) / 0.0006)
++    shift = np.sum(wt[..., None] * np.diff(points[..., :2], axis=0), axis=1) / wt.sum(
++        1, keepdims=True
++    )
++    support = np.convolve(con.astype(int), np.ones(3, int), mode="same") > 0
++    edge = np.flatnonzero(np.diff(np.r_[0, support.astype(int), 0]))
++    correction = np.zeros_like(ankle[:, :2])
++    if len(edge) == 0:
++        return
++    for a, b in zip(edge[::2], edge[1::2]):
++        correction[a + 1 : b] = -np.cumsum(shift[a : b - 1], axis=0)
++        correction[a:b] -= correction[(a + b - 1) // 2].copy()
++    correction[: edge[0]] = correction[edge[0]]
++    correction[edge[-1] :] = correction[edge[-1] - 1]
++    for a, b in zip(edge[1::2], edge[2::2]):
++        t = (np.arange(a, b)[:, None] - a + 1) / (b - a + 1)
++        u = t * t * (3 - 2 * t)
++        correction[a:b] = (1 - u) * correction[a - 1] + u * correction[b]
++    # Bring the ankle up the local slope by precisely the same amount.
++    old = walker.ground(*ankle[:, :2].T)
++    ankle[:, :2] += correction
++    ankle[:, 2] += walker.ground(*ankle[:, :2].T) - old
++
++
++def orient(M, smooth, tau=0.022):
++    """Hemisphere-continuous quaternion averaging across the release of a foot."""
++    q = m2q(M)
++    q[1:] *= np.cumprod(np.where((q[1:] * q[:-1]).sum(1) < 0, -1.0, 1.0))[:, None]
++    return q2m(np.column_stack([smooth(col, tau) for col in q.T]))
+ 
+ 
+ class Walker:
+@@ -542,10 +632,19 @@
+             # toes: flat on the ground while the heel rises; then the true ground lifts or lowers the whole foot until the sole touches it
+             rel = np.einsum("nji,njk->nik", M[s + " Foot"], M[s + " Toe0"]); toe = np.einsum("nij,njk->nik", R, rel); yb = np.arctan2(-R[:, 0, 1], R[:, 1, 1]); hu = (R @ (self.sole[s][0] - self.sole[s][1]))[:, 2]
+             wt = smooth((con & (hu > .002)).astype(float), .03); tR[s] = q2m(nlerp(m2q(toe), m2q(np.stack([rotz(t) for t in yb])), wt))
+-            A_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][0]); jt = pos + R @ self.sole[s + "toe"]; Z_ = [A_] + ([jt[:, None] + np.einsum("nij,kj->nki", tR[s], self.pts[s][1])] if len(self.pts[s][1]) else []); Z_ = np.concatenate(Z_, 1)
++            # Smooth on the orientation sphere before solving for the lowest point of the sole.
++            R = orient(R, smooth)
++            tR[s] = orient(tR[s], smooth)
++            # Limit toe flexion in a shoe while preserving the original gait.
++            tR[s] = q2m(nlerp(m2q(tR[s]), m2q(R), np.full(n, .32)))
++            Z_ = shoe(self, s, pos, R, tR[s])
+             need = (self.ground(Z_[..., 0], Z_[..., 1]) - Z_[..., 2]).max(1); K_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][2]); over = (self.ground(K_[..., 0], K_[..., 1]) - K_[..., 2]).max(1) + .006
+             sw = np.where(con, 0, np.maximum(0, np.maximum(need + .004, np.where(over > .012, over, 0)))); q_ = max(1, int(.08 * hz)); up = np.max(np.stack([np.roll(np.pad(sw, q_), k_)[q_:-q_] for k_ in range(-q_, q_ + 1)]), 0)
+-            need = np.where(con, need - .0008, np.maximum(sw, smooth(up, .02) * np.clip(np.minimum(k - np.maximum.accumulate(np.where(con, k, -99)), np.minimum.accumulate(np.where(con, k, n + 99)[::-1])[::-1] - k) / 3, 0, 1))); pos[:, 2] += need
++            need = np.where(con, need, np.maximum(sw, smooth(up, .02) * np.clip(np.minimum(k - np.maximum.accumulate(np.where(con, k, -99)), np.minimum.accumulate(np.where(con, k, n + 99)[::-1])[::-1] - k) / 3, 0, 1))); pos[:, 2] += need
++            roll(self, Z_, pos, con)
++            # Round the lift-off corner from above to maintain the calculated clearance.
++            z_soft = np.convolve(np.pad(pos[:, 2], 1, mode="edge"), [.25, .5, .25], "valid")
++            pos[:, 2] = np.maximum(pos[:, 2], z_soft)
+             tgt[s], fR[s] = pos, R; lift[:, fi] = [z_ for z_ in g0]
+         # pelvis height: clip height over the mean of the footprints, lowered where a leg would not reach
+         zg = smooth(lift.mean(1), .13); pel[:, 2] = zg + o[:, 2]; low = np.zeros(n)
+@@ -561,7 +660,7 @@
+             l = np.linalg.norm(d, axis=1); self.miss = max(self.miss, float((l - (L1 + L2)).max())); lc = np.clip(l, abs(L1 - L2) + .01, (L1 + L2) * .9999); e = d / l[:, None]
+             al = (L1 * L1 + lc * lc - L2 * L2) / (2 * lc); hh = np.sqrt(np.maximum(0, L1 * L1 - al * al))
+             eb = ab / np.linalg.norm(ab, axis=1, keepdims=True); pole = kb - (kb * eb).sum(1, keepdims=True) * eb
+-            fw = -np.einsum("nij,j->ni", Rz, np.array([0, 1.0, 0])); pole = pole + .02 * fw; pole -= (pole * e).sum(1, keepdims=True) * e; pole /= np.linalg.norm(pole, axis=1, keepdims=True)
++            fw = -np.einsum("nij,j->ni", Rz, np.array([0, 1.0, 0])); pole = lane_pole(pole, fw, e, smooth)
+             kn = hip + e * al[:, None] + pole * hh[:, None]; an = hip + e * lc[:, None]
+             for b, old, new in ((" Thigh", kb, kn - hip), (" Calf", ab - kb, an - kn)):
+                 D[s + b] = np.stack([Ri[k] @ between(old[k], new[k]) @ Rz[k] @ M[s + b][k] for k in range(n)])

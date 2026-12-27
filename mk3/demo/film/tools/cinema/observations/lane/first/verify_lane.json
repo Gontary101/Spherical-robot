@@ -1,0 +1,1006 @@
+{
+ "shots": {
+  "lane": {
+   "tyre_mm": [
+    0.09,
+    2.4
+   ],
+   "shoulder_skin_mm": 0.4,
+   "body_above_ground_mm": 63.1,
+   "body_lowest": [
+    "pack_frame_L",
+    36
+   ],
+   "displaced": [],
+   "worst": {
+    "step person2 limb alone": {
+     "depth": 0.15287,
+     "limit": 0.008,
+     "at": [
+      25.09,
+      24.83,
+      1.04
+     ],
+     "frame": 141
+    },
+    "person7 foot slide (m/s)": {
+     "depth": 0.48807,
+     "limit": 0.04,
+     "at": [
+      26.091,
+      24.788,
+      0.53
+     ],
+     "frame": 102
+    },
+    "person6 foot slide (m/s)": {
+     "depth": 0.13828,
+     "limit": 0.04,
+     "at": [
+      25.28,
+      25.655,
+      0.51
+     ],
+     "frame": 111
+    },
+    "person7 / lane": {
+     "depth": 0.01674,
+     "limit": 0.005,
+     "at": [
+      28.704,
+      24.66,
+      0.59
+     ],
+     "frame": 6
+    },
+    "person7 sole below the ground": {
+     "depth": 0.01603,
+     "limit": 0.005,
+     "at": [
+      28.521,
+      24.677,
+      0.569
+     ],
+     "frame": 19
+    },
+    "person5 foot slide (m/s)": {
+     "depth": 0.11138,
+     "limit": 0.04,
+     "at": [
+      10.509,
+      25.464,
+      0.166
+     ],
+     "frame": 80
+    },
+    "person5 sole below the ground": {
+     "depth": 0.00808,
+     "limit": 0.005,
+     "at": [
+      10.508,
+      25.462,
+      0.156
+     ],
+     "frame": 83
+    },
+    "person5 / lane": {
+     "depth": 0.00758,
+     "limit": 0.005,
+     "at": [
+      11.728,
+      25.46,
+      0.193
+     ],
+     "frame": 120
+    },
+    "person6 sole below the ground": {
+     "depth": 0.00695,
+     "limit": 0.005,
+     "at": [
+      27.401,
+      25.607,
+      0.552
+     ],
+     "frame": 62
+    },
+    "step person0 limb alone": {
+     "depth": 0.00858,
+     "limit": 0.008,
+     "at": [
+      10.25,
+      25.47,
+      0.66
+     ],
+     "frame": 70
+    },
+    "person6 / lane": {
+     "depth": 0.00466,
+     "limit": 0.005,
+     "at": [
+      27.388,
+      25.62,
+      0.559
+     ],
+     "frame": 62
+    },
+    "step tipF": {
+     "depth": 0.00068,
+     "limit": 0.001,
+     "at": [
+      16.5,
+      25.61,
+      0.35
+     ],
+     "frame": 13
+    },
+    "rubber laid on": {
+     "depth": 0.00113,
+     "limit": 0.002,
+     "at": null,
+     "frame": 90
+    },
+    "snout_L / bearing2_L": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      15.83,
+      25.349,
+      0.564
+     ],
+     "frame": 1
+    },
+    "snout_R / bearing0_R": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      16.329,
+      25.35,
+      0.611
+     ],
+     "frame": 23
+    },
+    "snout_L / bearing0_L": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      16.516,
+      25.63,
+      0.575
+     ],
+     "frame": 41
+    },
+    "snout_R / bearing2_R": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      17.216,
+      25.564,
+      0.64
+     ],
+     "frame": 84
+    },
+    "crown_pad8_R / lane": {
+     "depth": 0.00038,
+     "limit": 0.001,
+     "at": [
+      17.445,
+      25.68,
+      0.325
+     ],
+     "frame": 98
+    },
+    "crown_pad7_R / lane": {
+     "depth": 0.00034,
+     "limit": 0.001,
+     "at": [
+      17.441,
+      25.68,
+      0.325
+     ],
+     "frame": 98
+    },
+    "person8 / lane": {
+     "depth": 0.00129,
+     "limit": 0.005,
+     "at": [
+      20.815,
+      25.853,
+      0.404
+     ],
+     "frame": 125
+    },
+    "person8 sole below the ground": {
+     "depth": 0.00128,
+     "limit": 0.005,
+     "at": [
+      19.654,
+      25.621,
+      0.377
+     ],
+     "frame": 48
+    },
+    "robot floats": {
+     "depth": 0.00192,
+     "limit": 0.008,
+     "at": [
+      17.154,
+      25.648,
+      0.32
+     ],
+     "frame": 80
+    },
+    "tip_spacer_R / tip_bearing_R1": {
+     "depth": 0.00024,
+     "limit": 0.001,
+     "at": [
+      16.085,
+      25.32,
+      0.329
+     ],
+     "frame": 39
+    },
+    "crown_pad4_R / lane": {
+     "depth": 0.0002,
+     "limit": 0.001,
+     "at": [
+      16.726,
+      25.54,
+      0.31
+     ],
+     "frame": 51
+    },
+    "rack / pinion": {
+     "depth": 0.00018,
+     "limit": 0.001,
+     "at": [
+      16.463,
+      25.532,
+      0.785
+     ],
+     "frame": 38
+    }
+   }
+  }
+ },
+ "world": "0fe789feb4e5",
+ "at_the_start": {
+  "lane": {
+   "fasteners_wheel_wheelL_steel / drive_L": 0.00645,
+   "fasteners_arm_armF_steel / arm_act_F": 0.00618,
+   "fasteners_wheel_wheelR_steel / drive_R": 0.00599,
+   "fasteners_arm_armR_steel / arm_act_R": 0.00524,
+   "arm_hub_F / arm_act_F": 0.0027,
+   "arm_hub_R / arm_act_R": 0.0027,
+   "shaft_R / drive_R": 0.00231,
+   "shaft_L / drive_L": 0.00077,
+   "fasteners_arm_tipR_steel_1 / tip_shaft_R": 0.00062,
+   "tip_shaft_R / omni_boss_R1": 0.00016
+  }
+ },
+ "joined": {
+  "fasteners_wheel_wheelL_steel / drive_L": 0.00019,
+  "fasteners_wheel_wheelR_steel / drive_R": 0.00045,
+  "shaft_L / drive_L": 0.00118,
+  "shaft_R / drive_R": 0.00039,
+  "fasteners_arm_armR_steel / arm_act_R": 0.00034,
+  "fasteners_arm_armF_steel / arm_act_F": 0.0001,
+  "arm_hub_R / arm_act_R": 0.0033
+ },
+ "coverage": {
+  "lane": {
+   "method": "meshes",
+   "frames": 144,
+   "shutter": 0.3
+  }
+ },
+ "violations": [
+  {
+   "shot": "lane",
+   "frame": 6,
+   "pair": "person7 / lane",
+   "depth": 0.01674,
+   "limit": 0.005,
+   "at": [
+    28.704,
+    24.66,
+    0.59
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 18,
+   "pair": "person7 foot slide (m/s)",
+   "depth": 0.06721,
+   "limit": 0.04,
+   "at": [
+    28.317,
+    24.727,
+    0.58
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 19,
+   "pair": "person7 / lane",
+   "depth": 0.01594,
+   "limit": 0.005,
+   "at": [
+    28.526,
+    24.66,
+    0.586
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 19,
+   "pair": "person7 sole below the ground",
+   "depth": 0.01603,
+   "limit": 0.005,
+   "at": [
+    28.521,
+    24.677,
+    0.569
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 19,
+   "pair": "person7 foot slide (m/s)",
+   "depth": 0.07012,
+   "limit": 0.04,
+   "at": [
+    28.316,
+    24.726,
+    0.581
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 61,
+   "pair": "person6 sole below the ground",
+   "depth": 0.00591,
+   "limit": 0.005,
+   "at": [
+    27.397,
+    25.607,
+    0.553
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 62,
+   "pair": "person6 sole below the ground",
+   "depth": 0.00695,
+   "limit": 0.005,
+   "at": [
+    27.401,
+    25.607,
+    0.552
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 62,
+   "pair": "person6 foot slide (m/s)",
+   "depth": 0.09288,
+   "limit": 0.04,
+   "at": [
+    27.345,
+    25.654,
+    0.555
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 68,
+   "pair": "person7 / lane",
+   "depth": 0.00517,
+   "limit": 0.005,
+   "at": [
+    27.121,
+    24.62,
+    0.553
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 68,
+   "pair": "person7 sole below the ground",
+   "depth": 0.00533,
+   "limit": 0.005,
+   "at": [
+    27.124,
+    24.605,
+    0.547
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 78,
+   "pair": "person7 foot slide (m/s)",
+   "depth": 0.05235,
+   "limit": 0.04,
+   "at": [
+    26.784,
+    24.789,
+    0.546
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 79,
+   "pair": "person7 / lane",
+   "depth": 0.00905,
+   "limit": 0.005,
+   "at": [
+    26.751,
+    24.76,
+    0.544
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 79,
+   "pair": "person7 sole below the ground",
+   "depth": 0.00977,
+   "limit": 0.005,
+   "at": [
+    26.737,
+    24.715,
+    0.534
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 80,
+   "pair": "person5 foot slide (m/s)",
+   "depth": 0.11138,
+   "limit": 0.04,
+   "at": [
+    10.509,
+    25.464,
+    0.166
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 81,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00673,
+   "limit": 0.005,
+   "at": [
+    10.509,
+    25.462,
+    0.158
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 82,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00753,
+   "limit": 0.005,
+   "at": [
+    10.508,
+    25.462,
+    0.157
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 83,
+   "pair": "person5 / lane",
+   "depth": 0.00539,
+   "limit": 0.005,
+   "at": [
+    10.515,
+    25.46,
+    0.163
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 83,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00808,
+   "limit": 0.005,
+   "at": [
+    10.508,
+    25.462,
+    0.156
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 84,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00615,
+   "limit": 0.005,
+   "at": [
+    10.508,
+    25.462,
+    0.158
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 86,
+   "pair": "person6 sole below the ground",
+   "depth": 0.00619,
+   "limit": 0.005,
+   "at": [
+    26.366,
+    25.608,
+    0.529
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 86,
+   "pair": "person6 foot slide (m/s)",
+   "depth": 0.08953,
+   "limit": 0.04,
+   "at": [
+    26.366,
+    25.608,
+    0.529
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 87,
+   "pair": "person6 foot slide (m/s)",
+   "depth": 0.10054,
+   "limit": 0.04,
+   "at": [
+    25.817,
+    25.753,
+    0.523
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 94,
+   "pair": "person5 / lane",
+   "depth": 0.00601,
+   "limit": 0.005,
+   "at": [
+    11.129,
+    25.38,
+    0.179
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 94,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00756,
+   "limit": 0.005,
+   "at": [
+    11.122,
+    25.388,
+    0.171
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 95,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00691,
+   "limit": 0.005,
+   "at": [
+    11.123,
+    25.388,
+    0.172
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 96,
+   "pair": "person5 sole below the ground",
+   "depth": 0.0062,
+   "limit": 0.005,
+   "at": [
+    11.123,
+    25.388,
+    0.173
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 97,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00607,
+   "limit": 0.005,
+   "at": [
+    11.123,
+    25.388,
+    0.173
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 98,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00635,
+   "limit": 0.005,
+   "at": [
+    11.123,
+    25.388,
+    0.172
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 99,
+   "pair": "person5 / lane",
+   "depth": 0.00557,
+   "limit": 0.005,
+   "at": [
+    11.129,
+    25.38,
+    0.179
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 99,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00741,
+   "limit": 0.005,
+   "at": [
+    11.122,
+    25.388,
+    0.171
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 100,
+   "pair": "person5 / lane",
+   "depth": 0.00712,
+   "limit": 0.005,
+   "at": [
+    11.129,
+    25.38,
+    0.179
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 100,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00802,
+   "limit": 0.005,
+   "at": [
+    11.122,
+    25.388,
+    0.171
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 101,
+   "pair": "person5 / lane",
+   "depth": 0.00644,
+   "limit": 0.005,
+   "at": [
+    11.129,
+    25.38,
+    0.179
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 101,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00681,
+   "limit": 0.005,
+   "at": [
+    11.122,
+    25.388,
+    0.172
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 102,
+   "pair": "person7 foot slide (m/s)",
+   "depth": 0.48807,
+   "limit": 0.04,
+   "at": [
+    26.091,
+    24.788,
+    0.53
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 103,
+   "pair": "person7 / lane",
+   "depth": 0.00922,
+   "limit": 0.005,
+   "at": [
+    26.074,
+    24.76,
+    0.528
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 103,
+   "pair": "person7 sole below the ground",
+   "depth": 0.00991,
+   "limit": 0.005,
+   "at": [
+    26.061,
+    24.719,
+    0.518
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 111,
+   "pair": "person6 sole below the ground",
+   "depth": 0.00693,
+   "limit": 0.005,
+   "at": [
+    25.333,
+    25.607,
+    0.504
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 111,
+   "pair": "person6 foot slide (m/s)",
+   "depth": 0.13828,
+   "limit": 0.04,
+   "at": [
+    25.28,
+    25.655,
+    0.51
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 117,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00623,
+   "limit": 0.005,
+   "at": [
+    11.723,
+    25.461,
+    0.187
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 118,
+   "pair": "person5 / lane",
+   "depth": 0.00551,
+   "limit": 0.005,
+   "at": [
+    11.728,
+    25.46,
+    0.193
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 118,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00717,
+   "limit": 0.005,
+   "at": [
+    11.723,
+    25.461,
+    0.186
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 119,
+   "pair": "person5 / lane",
+   "depth": 0.0072,
+   "limit": 0.005,
+   "at": [
+    11.728,
+    25.46,
+    0.193
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 119,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00798,
+   "limit": 0.005,
+   "at": [
+    11.723,
+    25.461,
+    0.185
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 120,
+   "pair": "person5 / lane",
+   "depth": 0.00758,
+   "limit": 0.005,
+   "at": [
+    11.728,
+    25.46,
+    0.193
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 120,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00789,
+   "limit": 0.005,
+   "at": [
+    11.723,
+    25.461,
+    0.185
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 131,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00742,
+   "limit": 0.005,
+   "at": [
+    12.337,
+    25.388,
+    0.2
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 132,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00638,
+   "limit": 0.005,
+   "at": [
+    12.337,
+    25.388,
+    0.201
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 133,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00612,
+   "limit": 0.005,
+   "at": [
+    12.337,
+    25.388,
+    0.201
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 134,
+   "pair": "person5 sole below the ground",
+   "depth": 0.0061,
+   "limit": 0.005,
+   "at": [
+    12.337,
+    25.388,
+    0.201
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 135,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00699,
+   "limit": 0.005,
+   "at": [
+    12.337,
+    25.388,
+    0.2
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 136,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00779,
+   "limit": 0.005,
+   "at": [
+    12.337,
+    25.388,
+    0.199
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 136,
+   "pair": "person6 sole below the ground",
+   "depth": 0.00645,
+   "limit": 0.005,
+   "at": [
+    24.302,
+    25.606,
+    0.48
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 136,
+   "pair": "person6 foot slide (m/s)",
+   "depth": 0.05659,
+   "limit": 0.04,
+   "at": [
+    24.248,
+    25.655,
+    0.484
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 137,
+   "pair": "person5 / lane",
+   "depth": 0.0058,
+   "limit": 0.005,
+   "at": [
+    12.351,
+    25.4,
+    0.206
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 137,
+   "pair": "person5 sole below the ground",
+   "depth": 0.00808,
+   "limit": 0.005,
+   "at": [
+    12.336,
+    25.388,
+    0.199
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 70,
+   "pair": "step person0 limb alone",
+   "depth": 0.00858,
+   "limit": 0.008,
+   "at": [
+    10.25,
+    25.47,
+    0.66
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 141,
+   "pair": "step person2 limb alone",
+   "depth": 0.15287,
+   "limit": 0.008,
+   "at": [
+    25.09,
+    24.83,
+    1.04
+   ]
+  },
+  {
+   "shot": "lane",
+   "frame": 34,
+   "pair": "step person2 limb alone",
+   "depth": 0.00957,
+   "limit": 0.008,
+   "at": [
+    28.34,
+    24.76,
+    0.73
+   ]
+  }
+ ]
+}

@@ -1,0 +1,297 @@
+{
+ "shots": {
+  "lane": {
+   "tyre_mm": [
+    0.09,
+    2.4
+   ],
+   "shoulder_skin_mm": 0.4,
+   "body_above_ground_mm": 63.1,
+   "body_lowest": [
+    "pack_frame_L",
+    36
+   ],
+   "displaced": [],
+   "worst": {
+    "step tipF": {
+     "depth": 0.00068,
+     "limit": 0.001,
+     "at": [
+      16.5,
+      25.61,
+      0.35
+     ],
+     "frame": 13
+    },
+    "person6 foot slide (m/s)": {
+     "depth": 0.02606,
+     "limit": 0.04,
+     "at": [
+      26.365,
+      25.608,
+      0.535
+     ],
+     "frame": 85
+    },
+    "rubber laid on": {
+     "depth": 0.00113,
+     "limit": 0.002,
+     "at": null,
+     "frame": 90
+    },
+    "snout_L / bearing2_L": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      15.83,
+      25.349,
+      0.564
+     ],
+     "frame": 1
+    },
+    "snout_R / bearing0_R": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      16.329,
+      25.35,
+      0.611
+     ],
+     "frame": 23
+    },
+    "snout_L / bearing0_L": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      16.516,
+      25.63,
+      0.575
+     ],
+     "frame": 41
+    },
+    "snout_R / bearing2_R": {
+     "depth": 0.00047,
+     "limit": 0.001,
+     "at": [
+      17.216,
+      25.564,
+      0.64
+     ],
+     "frame": 84
+    },
+    "crown_pad8_R / lane": {
+     "depth": 0.00038,
+     "limit": 0.001,
+     "at": [
+      17.445,
+      25.68,
+      0.325
+     ],
+     "frame": 98
+    },
+    "person7 foot slide (m/s)": {
+     "depth": 0.01428,
+     "limit": 0.04,
+     "at": [
+      27.999,
+      24.677,
+      0.574
+     ],
+     "frame": 31
+    },
+    "crown_pad7_R / lane": {
+     "depth": 0.00034,
+     "limit": 0.001,
+     "at": [
+      17.441,
+      25.68,
+      0.325
+     ],
+     "frame": 98
+    },
+    "robot floats": {
+     "depth": 0.00192,
+     "limit": 0.008,
+     "at": [
+      17.154,
+      25.648,
+      0.32
+     ],
+     "frame": 80
+    },
+    "tip_spacer_R / tip_bearing_R1": {
+     "depth": 0.00024,
+     "limit": 0.001,
+     "at": [
+      16.085,
+      25.32,
+      0.329
+     ],
+     "frame": 39
+    },
+    "step person2 limb alone": {
+     "depth": 0.00165,
+     "limit": 0.008,
+     "at": [
+      25.55,
+      24.74,
+      1.05
+     ],
+     "frame": 112
+    },
+    "crown_pad4_R / lane": {
+     "depth": 0.0002,
+     "limit": 0.001,
+     "at": [
+      16.726,
+      25.54,
+      0.31
+     ],
+     "frame": 51
+    },
+    "rack / pinion": {
+     "depth": 0.00018,
+     "limit": 0.001,
+     "at": [
+      16.463,
+      25.532,
+      0.785
+     ],
+     "frame": 38
+    },
+    "crown_pad3_L / lane": {
+     "depth": 0.00017,
+     "limit": 0.001,
+     "at": [
+      17.325,
+      25.876,
+      0.322
+     ],
+     "frame": 91
+    },
+    "crown_pad6_L / lane": {
+     "depth": 0.00015,
+     "limit": 0.001,
+     "at": [
+      16.715,
+      25.74,
+      0.309
+     ],
+     "frame": 54
+    },
+    "person5 foot slide (m/s)": {
+     "depth": 0.00575,
+     "limit": 0.04,
+     "at": [
+      11.727,
+      25.481,
+      0.195
+     ],
+     "frame": 117
+    },
+    "crown_pad8_L / lane": {
+     "depth": 0.00014,
+     "limit": 0.001,
+     "at": [
+      18.181,
+      25.88,
+      0.343
+     ],
+     "frame": 141
+    },
+    "crown_pad2_L / lane": {
+     "depth": 0.00013,
+     "limit": 0.001,
+     "at": [
+      17.433,
+      25.88,
+      0.326
+     ],
+     "frame": 96
+    },
+    "crown_pad3_R / lane": {
+     "depth": 0.00013,
+     "limit": 0.001,
+     "at": [
+      16.682,
+      25.52,
+      0.309
+     ],
+     "frame": 46
+    },
+    "crown_pad0_R / lane": {
+     "depth": 0.00012,
+     "limit": 0.001,
+     "at": [
+      17.843,
+      25.68,
+      0.336
+     ],
+     "frame": 121
+    },
+    "crown_pad1_R / lane": {
+     "depth": 0.00011,
+     "limit": 0.001,
+     "at": [
+      16.356,
+      25.341,
+      0.3
+     ],
+     "frame": 25
+    },
+    "crown_pad0_L / lane": {
+     "depth": 0.0001,
+     "limit": 0.001,
+     "at": [
+      16.057,
+      25.374,
+      0.293
+     ],
+     "frame": 13
+    },
+    "crown_pad9_L / lane": {
+     "depth": 9e-05,
+     "limit": 0.001,
+     "at": [
+      16.185,
+      25.459,
+      0.296
+     ],
+     "frame": 20
+    }
+   }
+  }
+ },
+ "world": "0fe789feb4e5",
+ "at_the_start": {
+  "lane": {
+   "fasteners_wheel_wheelL_steel / drive_L": 0.00645,
+   "fasteners_arm_armF_steel / arm_act_F": 0.00618,
+   "fasteners_wheel_wheelR_steel / drive_R": 0.00599,
+   "fasteners_arm_armR_steel / arm_act_R": 0.00524,
+   "arm_hub_F / arm_act_F": 0.0027,
+   "arm_hub_R / arm_act_R": 0.0027,
+   "shaft_R / drive_R": 0.00231,
+   "shaft_L / drive_L": 0.00077,
+   "fasteners_arm_tipR_steel_1 / tip_shaft_R": 0.00062,
+   "tip_shaft_R / omni_boss_R1": 0.00016
+  }
+ },
+ "joined": {
+  "fasteners_wheel_wheelL_steel / drive_L": 0.00019,
+  "fasteners_wheel_wheelR_steel / drive_R": 0.00045,
+  "shaft_L / drive_L": 0.00118,
+  "shaft_R / drive_R": 0.00039,
+  "fasteners_arm_armR_steel / arm_act_R": 0.00034,
+  "fasteners_arm_armF_steel / arm_act_F": 0.0001,
+  "arm_hub_R / arm_act_R": 0.0033
+ },
+ "coverage": {
+  "lane": {
+   "method": "meshes",
+   "frames": 144,
+   "shutter": 0.3
+  }
+ },
+ "violations": []
+}

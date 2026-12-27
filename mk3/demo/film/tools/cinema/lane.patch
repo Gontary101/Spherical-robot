@@ -1,0 +1,14 @@
+--- reel.py
++++ reel.py
+@@ -22,6 +22,11 @@
+ home=root/'mk3/demo/film'
+ for key,value in dict(ROBOT=root/'robot',WORKSHOP='/content/master/workshop.blend',CAMPUS='/content/campus.blend',FILM_OUT=root/'out',BPY=sys.executable,FPY=sys.executable,SEQ=root/'robot/sequence.json').items():
+  os.environ.setdefault(key,str(value))
++# This pass has a constrained two-link knee solve and no-slip footwear.
++# It is defined only for the market walk on its uniform, surveyed slope.
++if args.shot!='lane' or not args.track:raise ValueError('market pass requires lane --track')
++if hashlib.sha256((home/'people.py').read_bytes()).hexdigest()!='46c49884b6393e52ec1fafb2c0598e245ab7db87f7c955a2c3e6835dd0a4f05b':
++ raise ValueError('market gait revision')
+ sys.path.insert(0,str(home))
+ os.chdir(home)
+ import robot_shots as RS

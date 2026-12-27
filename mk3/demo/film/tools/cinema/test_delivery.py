@@ -35,7 +35,7 @@ def stub(sid):
                   world=EDITION['worlds'][p['scene']]['sha1'][:16], blender='5.0.1',
                   cad=EDITION['cad_id'], fps=24, shot=sid, index=row['start'],
                   frames=row['frames'], camera=dict(row['camera']), speed=row['speed'],
-                  pass_script=e['assembly' if sid == 'r_assembly' else 'picture'],
+                  pass_script=e[{'r_assembly': 'assembly', 'lane': 'lane'}.get(sid, 'picture')],
                   start=.1 if sid in d.BENCH else row['from_s'])
     images = [dict(k=k, frame=k, seed=k, shot=sid, start=row['start'],
                    time=round(source['start'] + k/24, 8), rooms=[],
@@ -126,6 +126,15 @@ class Contracts(unittest.TestCase):
             x['images'][0][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
                 d.compare(EDITION,row,x)
+
+    def test_reject_crossed_gait_passes(self):
+        for sid, invalid in [('lane', 'picture'), ('people', 'lane'), ('lane', 'assembly')]:
+            with self.subTest(sid=sid, invalid=invalid):
+                row, shot = stub(sid)
+                d.compare(EDITION, row, shot)
+                shot['source']['pass_script'] = EDITION['scripts'][invalid]
+                with self.assertRaises(ValueError):
+                    d.compare(EDITION, row, shot)
 
     def test_mist_and_atrium(self):
         row, shot = stub('ramp')

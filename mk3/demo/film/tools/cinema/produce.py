@@ -41,16 +41,52 @@ def contract():
     for key, k in [('camera_guide', 'guide.json'), ('raw', 'mk3/demo/film/film.json'),
                    ('bench', 'mk3/demo/film/tools/film_robot.json')]:
         need(paths[k] == spec['models'][key], k)
+    gait = spec['gait']
+    need(gait['scope'] == ['lane'] and gait['path'] == 'mk3/demo/film/people.py'
+         and paths[gait['path']] == gait['original'], 'market change out of scope')
+    need(sha(HERE / 'walk.patch') == gait['patch']
+         and sha(HERE / 'lane.patch') == gait['program_patch'], 'market patches')
+    revised = paths.copy()
+    revised[gait['path']] = gait['revised']
+    manifest = ''.join(f'{v}  {k}\n' for k, v in revised.items())
+    need(hashlib.sha256(manifest.encode()).hexdigest() == gait['inventory'], 'market inventory')
     return spec, paths
 
 
-def assembly_program(spec):
+def patched(src, diff, expected):
+    """Apply a zero-fuzz patch to a regular input. Never touch the staged files."""
     result = subprocess.run(
-        ['patch', '-s', '--fuzz=0', '--batch', '-o', '-', str(HERE / 'reel.py')],
-        input=(HERE / 'assembly.patch').read_bytes(), capture_output=True, check=True,
+        ['patch', '-s', '--fuzz=0', '--batch', '-o', '-', str(src.resolve())],
+        input=(HERE / diff).read_bytes(), capture_output=True, check=True,
     ).stdout
-    need(hashlib.sha256(result).hexdigest() == spec['scripts']['assembly'], 'assembly pass')
+    need(hashlib.sha256(result).hexdigest() == expected, f'{diff} result')
     return result
+
+
+def assembly_program(spec):
+    return patched(HERE / 'reel.py', 'assembly.patch', spec['scripts']['assembly'])
+
+
+def lane_program(spec):
+    return patched(HERE / 'reel.py', 'lane.patch', spec['scripts']['lane'])
+
+
+def lane_tree(root, stage, spec, paths):
+    """Build a private import tree for the four walkers on the market slope."""
+    gait = spec['gait']
+    key = gait['path']
+    need(sha(root / key) == gait['original'], 'unexpected base gait')
+    body = patched(root / key, 'walk.patch', gait['revised'])
+    stage.mkdir()
+    for name in paths:
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if name == key:
+            target.write_bytes(body)
+        else:
+            target.symlink_to((root / name).resolve())
+    check_inputs(stage, {**paths, key: gait['revised']}, {}, spec)
+    return stage
 
 
 def source_for(opts, name):
@@ -128,17 +164,23 @@ def run(opts, spec, paths):
     scenes = {spec['shots'][s]['scene'] for s in shots}
     check_inputs(opts.root, paths, {s: getattr(opts, s) for s in scenes}, spec)
     program = assembly_program(spec)
-    print(f'Checked {len(paths)} inputs, {len(scenes)} stages and the assembly pass.', flush=True)
-    if opts.mode == 'check':
-        return
     env = environment(opts)
     with tempfile.TemporaryDirectory() as name:
-        assembly = Path(name) / 'assembly.py'
+        temp = Path(name)
+        assembly = temp / 'assembly.py'
         assembly.write_bytes(program)
+        lane = temp / 'lane.py'
+        lane.write_bytes(lane_program(spec))
+        if 'lane' in shots:
+            market = lane_tree(opts.root, temp / 'market', spec, paths)
+        print(f'Checked {len(paths)} inputs, {len(scenes)} stages and the selected passes.', flush=True)
+        if opts.mode == 'check':
+            return
         for shot in shots:
             if opts.mode != 'edit':
-                path = assembly if shot == 'r_assembly' else HERE / 'reel.py'
-                args = render_args(spec, opts.root, shot, path, opts.mode)
+                path = {'r_assembly': assembly, 'lane': lane}.get(shot, HERE / 'reel.py')
+                root = market if shot == 'lane' else opts.root
+                args = render_args(spec, root, shot, path, opts.mode)
                 subprocess.run([opts.python, '-B', '-u', *args], env=env, check=True)
             if opts.mode in ('all', 'edit'):
                 subprocess.run([opts.python, '-B', '-u', HERE / 'edit.py',

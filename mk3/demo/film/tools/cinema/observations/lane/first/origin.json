@@ -1,0 +1,67 @@
+{
+  "name": "lane",
+  "recording": "follow_leg4",
+  "sha256": "c06ee96753006a61d99b23050fe03de08b2d639fc7c24b7a9cc5cc9ef91ceac6",
+  "start": 2827,
+  "frames": 144,
+  "time": 3.0,
+  "speed": 1.0,
+  "camera": {
+    "pos": [
+      12.65,
+      26.8,
+      5.25
+    ],
+    "off": [
+      1.32,
+      0.1,
+      0.38
+    ],
+    "aim": "robot",
+    "lens": {
+      "k": [
+        [
+          0,
+          35.6
+        ],
+        [
+          0.26,
+          35.6
+        ],
+        [
+          1,
+          39.5
+        ]
+      ]
+    },
+    "fstop": 9,
+    "hand": 0.2,
+    "shutter": 0.3
+  },
+  "q": {
+    "w": 1920,
+    "h": 1080,
+    "spp": 80,
+    "noise": 0.036
+  },
+  "film_inputs": {
+    "rec": "56ad7a5cda4ccebf",
+    "robot": "42b2f4c0b5b31d19",
+    "people": "789fd7ac2c445ac2",
+    "pads": "d577d8ac730927a3",
+    "blender_film.py": "d00cd5571f3b2ae0",
+    "people.py": "c2b240e55655673c",
+    "robot_materials.py": "5fd006bbeae62e17",
+    "touch.py": "51f62bf267ec5f59",
+    "wind": "6fe5036248c26771 from 24.000 s",
+    "air": "90bc4ccbc74cc7d5",
+    "leaves": "29df3f4031a9fb01",
+    "world": "5b304bad76e7aa3b",
+    "shot": "bfaf160e40ecae72"
+  },
+  "geometry": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
+  "audit": "75075ffc83a64da70a7dfe62760b662327e74b2362b94e85a3d0533b3ba17a7d",
+  "program": "67770c1623fafea5448a156619ac77f9be4e7fdc1f62d2a557f47efa65a48104",
+  "inventory": "1596d8c7e1a3268251e42d13e5843d59ac8e09928ac8903df8813632cb5dce7d",
+  "mode": "scene"
+}

@@ -80,3 +80,12 @@ replace the checks on installed material, torque, fatigue or strength.
 
 A valid final programme has its own video and audio audit. It cannot change
 the result of [CAD freeze](freeze.md) or any failed controller test.
+
+### Market shot, revision 48
+
+A [full mesh check](../demo/film/tools/cinema/observations/lane/) found
+59 contact and gait errors in the first version. The corrected pass records
+zero at the original limits over all 144 frames. The camera, robot history
+and duration are unchanged. The selection applies only to the six seconds
+of the guided market take. Keep the two check reports with their own
+program and inventory digests.
