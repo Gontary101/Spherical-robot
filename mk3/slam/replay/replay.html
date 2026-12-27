@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>GYRA Mk3 · La carte et le réel simulé</title>
+<style>
+:root{color-scheme:dark;--bg:#0e2026;--panel:#172f35;--line:#355056;--ink:#f3f2e9;--soft:#b0c6c8;--acute:#ff8652;--mint:#8fe5c6;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font:15px/1.48 Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body,h1,h2,p{margin:0}body{max-width:1390px;padding:24px clamp(15px,3vw,48px) 40px;margin:auto}header,.pair,.transport,.keys,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.eyebrow,.badge,.number{font:600 .79rem var(--mono);letter-spacing:.11em;text-transform:uppercase}.eyebrow{color:var(--mint)}.badge{color:var(--soft);letter-spacing:.05em}
+h1,h2{font-family:Georgia,'Liberation Serif',serif;font-weight:400;line-height:1.04;letter-spacing:-.03em}
+h1{font-size:clamp(2rem,4vw,3.8rem);margin:18px 0 11px}h2{font-size:clamp(1.65rem,2.4vw,2.55rem)}p{max-width:86ch;color:var(--soft)}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:21px 0 16px}
+button,select{background:transparent;border:1px solid var(--line);border-radius:4px;padding:10px 12px;color:var(--ink);cursor:pointer;font:500 .92rem Arial,sans-serif;min-height:40px}
+button:hover,select:hover{border-color:var(--mint)}:focus-visible{outline:2px solid var(--acute);outline-offset:3px}
+nav button[aria-pressed=true],#play{background:var(--mint);border-color:var(--mint);color:var(--bg);font-weight:bold}
+#play{min-width:80px}#jump{color:var(--acute);border-color:#a76149}select{background:var(--panel)}input[type=range]{accent-color:var(--mint);cursor:pointer;min-width:40px;flex:1;height:32px}
+main{display:grid;grid-template-columns:1.18fr 1fr;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+section{padding:clamp(14px,1.8vw,26px);min-width:0}.mapPane{background:#11292f;display:flex;flex-direction:column;gap:13px;border-right:1px solid var(--line)}.readings{background:var(--panel)}
+canvas{display:block;width:100%}#map{height:clamp(300px,27vw,400px);flex:auto}#graph{height:140px;cursor:crosshair;margin:12px 0 14px}
+.keys{display:flex;justify-content:flex-start;gap:14px;color:var(--soft);font-size:.84rem}.keys b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.keys b.block{border-radius:0}
+.units{font:normal .85rem var(--mono);color:var(--soft)}.value{font:400 clamp(1.3rem,2.3vw,2.3rem) var(--mono);letter-spacing:-.06em;display:block;margin:4px 0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:15px 0}
+.stat{border-top:1px solid var(--line);padding-top:10px;font-size:.86rem;color:var(--soft)}.stat .value{color:var(--ink)}#distance{color:var(--acute)}
+#note{min-height:4.6em}.time{font:600 .93rem var(--mono);color:var(--ink);letter-spacing:-.04em}
+.transport{border-top:1px solid var(--line);background:#11292f;padding:14px 18px;grid-column:1/-1;flex-wrap:nowrap}
+.controls{justify-content:flex-start;gap:7px}.fine{font-size:.86rem;color:var(--soft)}.chartHead{margin:22px 0 0}.stat small{font-size:.83rem}
+.analysis{margin:32px 0 0;padding:24px clamp(15px,2.1vw,30px);color:var(--bg);background:#f3f1e7;border-radius:6px}
+.analysis p{color:#33484a;margin:11px 0}.comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:22px}
+.case{border-top:1px solid #bec8c2;padding-top:12px}.bar{height:6px}.row{display:grid;grid-template-columns:56px 1fr 85px;gap:5px;align-items:center;margin-top:10px;font-size:.8rem}
+.row span:last-child{text-align:right;font-family:var(--mono)}.analysis .fine{color:#486061}footer{margin-top:19px}
+@media(max-width:850px){main{grid-template-columns:1fr}.mapPane{border:0;border-bottom:1px solid var(--line)}#map{height:260px}#note{min-height:0}#graph{height:116px}.comparison{grid-template-columns:1fr;gap:18px}.transport{flex-wrap:wrap;padding:11px 14px}.controls{order:2;width:100%}.time{min-width:120px}.value{font-size:1.55rem}section{padding:15px}nav button{padding:9px 10px}.keys{gap:9px}body{padding-top:17px}.stats{gap:6px}#jump{flex:1}.analysis{margin-top:16px}}
+@media(max-width:420px){.stat{font-size:.78rem}.value{font-size:1.32rem}#map{height:225px}button,select{font-size:.82rem;padding:8px}.pair{gap:7px}.number{font-size:.73rem}}
+</style>
+<header><div class="eyebrow">GYRA &nbsp; / &nbsp; Mk3 &nbsp; · &nbsp; LIDAR 3D</div><div class="badge">Essais en simulation &nbsp; · &nbsp; 10 Hz</div></header>
+<h1>Où suis-je vraiment ?</h1>
+<p>Comparez la trajectoire du robot à sa position sur la carte, puis observez ce que change un choc sur la fixation du LiDAR. Les mesures proviennent de sept essais distincts.</p>
+<nav id="tabs" aria-label="Choisir un essai"></nav>
+<main>
+<section class="mapPane">
+<div class="pair"><span class="number" id="heading"></span><span title="Bilan de l’essai complet" class="units" id="step"></span></div>
+<canvas id="map" role="img" aria-label="Carte des obstacles en fin d’essai, trajectoire simulée et position sur la carte"></canvas>
+<div class="keys"><span><b style="background:#8fe5c6"></b>Simulation</span><span><b style="background:#ff8652"></b>Carte</span><span><b class="block" style="background:#799499"></b>Cellules occupées en fin d’essai</span></div>
+</section>
+<section class="readings">
+<div class="pair"><span class="eyebrow" id="mark"></span><span id="seed" class="units"></span></div>
+<div class="stats">
+<div class="stat">Écart horizontal<span class="value" id="distance"></span><small>mm</small></div>
+<div class="stat">Vitesse simulée<span class="value" id="speed"></span><small>m/s</small></div>
+<div class="stat">Consigne active<span class="value" id="command"></span><small>m/s</small></div>
+</div>
+<div class="pair"><span class="fine" id="echo"></span><span class="fine" id="correction"></span></div>
+<div class="pair chartHead"><span class="number">Écart horizontal</span><span class="units" id="peak"></span></div>
+<canvas id="graph" role="img" aria-label="Évolution de l’écart en millimètres au fil de l’essai. Cliquez pour changer l’instant."></canvas>
+<p id="note"></p>
+</section>
+<div class="transport">
+<div class="controls"><button id="play">Lecture</button><select id="rate" aria-label="Vitesse de lecture"><option value=".2">× 0,2</option><option value="1" selected>× 1</option><option value="4">× 4</option><option value="10">× 10</option></select><button id="jump"></button></div>
+<input type="range" min="0" max="1249" id="timeline" aria-label="Instant de mesure"><span class="time" id="time"></span>
+</div>
+</main>
+<section class="analysis">
+<h2>Un même écho, deux projections</h2>
+<p>À trois mètres ou moins, quelle erreur verticale peut-on attribuer à l’orientation du capteur ? On conserve la même trajectoire inertielle et les mêmes mesures. On change seulement l’angle utilisé pour projeter les points.</p>
+<div id="cases" class="comparison"></div>
+<p class="fine">Chaque barre donne le 95ᵉ percentile de l’erreur absolue sur les échos concernés. Le capteur simulé fournit l’angle de référence uniquement pour l’évaluation. Les deux premiers essais couvrent la période de calibration validée. Le troisième commence après le choc, sans arrêt automatique. Une correction devenue obsolète peut aggraver l’erreur.</p>
+</section>
+<footer><p class="fine">Acquisition à 20 000 rayons par tour, dont 6 000 réservés aussi à la navigation avant filtrage. Les 27 premiers échantillons de chaque trajet sont dépourvus de position sur la carte. La carte et les trajectoires partagent une échelle en mètres. Les faibles écarts apparaissent surtout dans le graphe. Ce lecteur hors ligne restitue des essais de développement distincts du film.</p></footer>
+<script>
+'use strict';
+const data=__EXPERIMENTS__;
+const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v,fmt=(v,n=1)=>v==null?'—':v.toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n});
+const mint='#8fe5c6',amber='#ff8652',line='#355056',pale='#b0c6c8';
+let run,k=0,playing=false,last=0,fraction=0,af,cache;
+function ctx(id){
+ const c=$(id),d=Math.min(3,window.devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;
+ if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+ const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.font='12px monospace';g.lineJoin='round';return [g,w,h];
+}
+function path(g,p,c,width=1,dash=[]){
+ g.beginPath();let fresh=true;for(const q of p){if(q===null){fresh=true;continue}if(fresh){g.moveTo(...q);fresh=false}else g.lineTo(...q)}
+ g.strokeStyle=c;g.lineWidth=width;g.setLineDash(dash);g.stroke();g.setLineDash([]);
+}
+function dot(g,p,c,r=3,ring=false){g.beginPath();g.arc(...p,r,0,Math.PI*2);g.fillStyle=g.strokeStyle=c;g.lineWidth=2;ring?g.stroke():g.fill()}
+function plan(){
+ const [g,w,h]=ctx('map'),rows=run.samples;
+ if(!cache||cache.w!==w||cache.h!==h){
+ const x=rows.map(p=>p[2]),y=rows.map(p=>p[3]),a=Math.min(...x),b=Math.max(...x),c=Math.min(...y),d=Math.max(...y);
+ const plot=Math.min((w-10)/(b-a+4),(h-10)/(d-c+4)),px=u=>w/2+(u-(a+b)/2)*plot,py=v=>h/2-(v-(c+d)/2)*plot;
+ const grid=plot>35?1:plot>14?2:5;
+ for(let i=Math.floor((a+b)/2-w/plot/2);px(i)<w;i++){if(i%grid===0)path(g,[[px(i),0],[px(i),h]],'#223e44')}
+ for(let i=Math.floor((c+d)/2-h/plot/2);py(i)>0;i++){if(i%grid===0)path(g,[[0,py(i)],[w,py(i)]],'#223e44')}
+ const side=Math.max(1.3,plot*.1);
+ g.fillStyle='#799499';for(const [u,v] of run.cells)g.fillRect(px(u)-side/2,py(v)-side/2,side,side);
+ const truth=rows.map(r=>[px(r[2]),py(r[3])]),est=rows.map(r=>r[0]===null?null:[px(r[0]),py(r[1])]);
+ path(g,truth,'#517176',1.8,[3,4]);path(g,[[12,h-14],[12,h-9],[12+grid*plot,h-9],[12+grid*plot,h-14]],pale);
+ g.fillStyle=pale;g.fillText(grid+' m',12,h-20);g.fillText('Y ↑',w-34,18);
+ cache={w,h,truth,est,img:g.getImageData(0,0,g.canvas.width,g.canvas.height)};
+ }else g.putImageData(cache.img,0,0);
+ const {truth,est}=cache;
+ path(g,truth.slice(0,k+1),mint,3);path(g,est.slice(0,k+1),amber,1.2,[4,5]);dot(g,truth[0],mint,4,true);
+ dot(g,truth[k],mint,4.2);if(est[k])dot(g,est[k],amber,8,true);
+}
+function graph(){
+ const [g,w,h]=ctx('graph'),rows=run.samples,end=rows.length-1,lim=Math.max(5,Math.ceil(run.peak/5)*5);
+ const x=i=>36+(w-49)*i/end,y=n=>h-22-(h-34)*n/lim;
+ for(let l of [0,lim/2,lim]){path(g,[[36,y(l)],[w-13,y(l)]],line);g.fillStyle=pale;g.textAlign='right';g.fillText(fmt(l,l%1?1:0),30,y(l)+4)}
+ const ticks=w<365?2:4;for(let j=0;j<=ticks;j++){g.textAlign=j===0?'left':j===ticks?'right':'center';g.fillText(fmt(j*end/(10*ticks),1)+' s',x(j*end/ticks),h-4)}
+ path(g,rows.map((r,i)=>r[4]==null?null:[x(i),y(r[4])]),amber,1.75);
+ path(g,[[x(run.mark),7],[x(run.mark),h-22]],mint,1.4,[4,4]);
+ path(g,[[x(k),6],[x(k),h-22]],'#f3f2e9',1.1);if(rows[k][4]!=null)dot(g,[x(k),y(rows[k][4])],'#f3f2e9',3.3);
+}
+function draw(i){
+ k=Math.max(0,Math.min(run.samples.length-1,Math.round(i)));$('timeline').value=k;
+ const p=run.samples[k];put('time',fmt(k/10)+' / '+fmt((run.samples.length-1)/10)+' s');
+ put('distance',fmt(p[4],2));put('speed',fmt(p[5],3));put('command',fmt(p[6],3));
+ put('echo',p[7]==null?'Premier tour en cours':fmt(p[7],0)+' échos retenus');put('correction',p[8]?'Correction appliquée':'Correction inactive');
+ graph();plan();
+}
+function pause(){playing=false;cancelAnimationFrame(af);put('play','Lecture')}
+function tick(t){
+ if(!playing)return;fraction+=(t-last)*Number($('rate').value)/100;last=t;
+ if(fraction>=1){draw(k+Math.floor(fraction));fraction%=1}
+ if(k===run.samples.length-1)pause();else af=requestAnimationFrame(tick);
+}
+function selectTrial(i){
+ pause();cache=null;run=data.trials[i];[...$('tabs').children].forEach((btn,j)=>btn.setAttribute('aria-pressed',j===i));
+ put('heading',run.label+'   ·   '+fmt(run.m)+' m');put('step',run.steps+' étapes');put('note',run.note);
+ put('seed','Graine '+run.seed);put('mark',run.event);put('peak','Pic '+fmt(run.peak,2)+' mm');
+ put('jump','Repère '+fmt(run.mark/10)+' s');$('timeline').max=run.samples.length-1;
+ draw(run.mark);
+}
+data.trials.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.label;b.onclick=()=>selectTrial(i);$('tabs').append(b)});
+$('play').onclick=()=>{if(playing)return pause();if(k>=run.samples.length-1)draw(0);playing=true;fraction=0;last=performance.now();put('play','Pause');af=requestAnimationFrame(tick)};
+$('timeline').oninput=e=>{pause();draw(+e.target.value)};$('jump').onclick=()=>{pause();draw(run.mark)};
+$('graph').onclick=e=>{pause();draw((e.offsetX-36)/($('graph').clientWidth-49)*(run.samples.length-1))};
+for(const trial of data.cases){
+ const elem=document.createElement('div');elem.className='case';
+ const strong=document.createElement('strong');strong.textContent=trial.title;elem.append(strong);
+ const n=document.createElement('div');n.className='fine';n.textContent=fmt(trial.n,0)+' échos';elem.append(n);
+ for(let i=0;i<2;i++){
+  const row=document.createElement('div');row.className='row';
+  const word=document.createElement('span');word.textContent=i?'Corrigé':'Brut';row.append(word);
+  const bar=document.createElement('div');bar.className='bar';bar.style.width=(100*trial.values[i]/45)+'%';bar.style.background=i?'#087464':'#b95325';row.append(bar);
+  const value=document.createElement('span');value.textContent=fmt(trial.values[i],2)+' mm';row.append(value);elem.append(row);
+ }
+ $('cases').append(elem);
+}
+window.addEventListener('resize',()=>{cache=null;draw(k)});selectTrial(0);
+</script>
+</html>

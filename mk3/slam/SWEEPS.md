@@ -153,11 +153,15 @@ the simulation log, rounded to the nearest 0.1 m.
 The market mission ended normally. The other three reached their requested
 time limits. No run recorded a fall, touch or mast alarm. Two cautions follow.
 
-* On the night run three place matches led to one graph correction. None
-  breached the historical 0.5 m or 5° outlier rule. Small errors inside
-  that rule can still degrade navigation. The old summary compares the
-  last map sample with a different epoch, the last odometry keyframe.
-  Compare identical timestamps before attributing the shift to an edge.
+* On the night run three place matches led to two graph corrections. The
+  old summary records one because the flag from flushing the teaching
+  queue is not returned through the keyframe path. Both map revisions
+  were delivered, at 113.4 and 124.8 s. The last registration (54, 151)
+  fits the coarse 0.5 m or 5° rule yet its horizontal mismatch relative
+  to simulation is 170 mm. At the same last keyframe (124.6 s), the
+  horizontal error is 6.72 mm for raw odometry in the start frame and
+  83.63 mm for the final graph. The last navigation sample at 124.9 s
+  reports an error of 86.08 mm. It belongs to a different instant.
 * At 4.7 s in the turn test a +1° roll change occurs before calibration
   release. The detector is gated off during that manoeuvre. The estimator
   subsequently learns most of the new offset. At 37.9 s it reports
