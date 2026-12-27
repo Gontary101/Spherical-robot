@@ -1,0 +1,25 @@
+#start.poster{
+ inset:50% auto auto 50%;width:100%;height:auto;aspect-ratio:16/9;
+ border:none;border-radius:0;background:#101214;color:var(--ink);backdrop-filter:none;
+}
+#start.poster .still,#start.poster .front{position:absolute;inset:0}
+#start.poster .front{
+ display:flex;flex-direction:column;justify-content:center;align-items:flex-end;text-align:right;padding-right:6%;
+ background:linear-gradient(90deg,#0d111517 8%,#0b0d1000 31%,#080b0f80 58%,#090b0ff2);
+}
+#start.poster .eyebrow{color:var(--accent)}
+#start.poster .display{font-size:clamp(54px,7vw,144px);margin-top:8px}
+#start.poster .watch{
+ display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#171717;border-radius:32px;
+ padding:13px 22px 13px 18px;font-size:16px;font-weight:bold;margin-top:27px;
+}
+#start.poster .watch svg{width:18px;height:18px}
+#start.poster:hover .watch,#start.poster:focus-visible .watch{background:var(--accent)}
+#player:fullscreen #start.poster,#player.theater #start.poster{width:min(100%,177.7778dvh)}
+@media(max-width:620px){
+ #start.poster .front{padding-right:5%;background:linear-gradient(90deg,#10131811 20%,#090b0fd9)}
+ #start.poster .display{font-size:11.5vw}
+ #start.poster .eyebrow{font-size:9px}
+ #start.poster .watch{padding:10px 15px 10px 12px;font-size:14px;gap:6px;margin-top:15px}
+ #start.poster .watch svg{height:15px;width:15px}
+}

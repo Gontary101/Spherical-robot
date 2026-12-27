@@ -121,3 +121,12 @@ does not rate the artistic synchronisation of the source recording.
 python3.11 -B audioqa/audioqa.py "$WAV" "$DEST/Gravite.mp4" \
     --journal "$JOURNAL" --report "$DEST/audio.json"
 ```
+
+### Optional offline player
+
+[Projection](projection/README.md) builds a local French HTML companion.
+Its chapter times, shot notes and thumbnails come from this edition.
+Place it next to `GYRA-Mk3-Gravite.mp4` or select the file in the page.
+The `--poster` option shows the workshop still until the first play
+gesture. It leaves the opening fade and all encoded frames intact.
+The independent D41 route is available in its [map reader](../../../../autonomy/tools/route/README.md).

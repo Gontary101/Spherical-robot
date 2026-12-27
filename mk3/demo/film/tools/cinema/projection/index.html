@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';media-src 'self' file: blob:;img-src data:">
+<title>@@TITLE@@</title>
+<style>@@CSS@@</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg width="37" height="37" viewBox="0 0 42 42" aria-hidden="true">
+   <g transform="rotate(-32 21 21)" fill="none" stroke="currentColor">
+    <circle cx="21" cy="21" r="18.2" stroke-width="2.4"/>
+    <ellipse cx="21" cy="21" rx="8.7" ry="18.2" stroke-width="2.4"/>
+    <path d="M3 21H39" stroke-width="2.4"/><circle cx="30" cy="21" r="4.3" stroke="#101214" stroke-width="2" fill="#ffab61"/>
+   </g>
+  </svg>
+  GYRA <small>Mk3</small>
+ </div>
+ <h1>Gravité</h1>
+ <div id="edition" class="eyebrow"></div>
+ <div class="right">
+  <button id="shelf" title="Masquer le carnet" data-icon="panel" aria-pressed="true"><span>Carnet</span></button>
+  <a id="download" data-icon="save" title="Enregistrer le MP4" hidden><span>MP4</span></a>
+  <button id="about" data-icon="help" title="Aide et crédits"></button>
+ </div>
+</header>
+<main>
+ <section class="primary" aria-label="Projection">
+  <div id="player">
+   <div id="stage">
+    <video id="video" playsinline preload="auto" aria-label="Gravité, film de simulation"></video>
+    <div id="cover">
+      <div id="art" class="still"></div>
+      <div class="copy">
+       <div class="eyebrow" id="type">Film de simulation</div>
+       <div class="display">Gravité</div>
+       <p id="message" role="status">Recherche du film…</p>
+       <button id="choose" data-icon="open">Ouvrir le MP4</button>
+      </div>
+    </div>
+    <button id="start" title="Lire le film" data-icon="play" hidden></button>
+    <div id="busy" hidden>Chargement…</div>
+   </div>
+   <div id="transport">
+    <div id="rail">
+     <div id="bars"></div>
+     <div id="tip" hidden>
+      <div class="still" id="sample"></div>
+      <div id="sampleText"></div>
+     </div>
+     <input id="seek" type="range" min="0" max="3042" value="0" step="1" aria-label="Image du film">
+    </div>
+    <div class="tools">
+     <button id="play" title="Lecture" data-icon="play"></button>
+     <button id="back" title="Image précédente" data-icon="back"></button>
+     <button id="forward" title="Image suivante" data-icon="forward"></button>
+     <button id="clock" title="Afficher le numéro d’image" aria-pressed="false">
+       <output id="now">00:00:00</output><span> / </span><span id="duration"></span>
+     </button>
+     <div class="right">
+      <button id="mute" data-icon="volume" title="Couper le son"></button>
+      <input id="level" type="range" min="0" max="1" value="1" step=".05" aria-label="Volume">
+      <select id="rate" aria-label="Vitesse de lecture" title="Vitesse de lecture">
+       <option value="0.25">× 0,25</option><option value="0.5">× 0,5</option><option value="0.75">× 0,75</option>
+       <option selected value="1">× 1</option><option value="1.25">× 1,25</option><option value="1.5">× 1,5</option><option value="2">× 2</option>
+      </select>
+      <button id="screen" data-icon="expand" title="Plein écran"></button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div id="summary">
+   <div class="kicker">
+    <div id="part" class="eyebrow"></div>
+    <span id="range"></span>
+    <div class="right">
+     <button id="prev" title="Plan précédent" data-icon="left"></button>
+     <button id="next" title="Plan suivant" data-icon="right"></button>
+    </div>
+   </div>
+   <h2 id="name"></h2>
+   <p id="note"></p>
+  </div>
+ </section>
+ <aside>
+  <div class="listed">
+   <h2>Les plans</h2>
+   <label class="picker">
+    <select id="chapters" aria-label="Aller au chapitre" title="Aller au chapitre"></select>
+   </label>
+  </div>
+  <nav aria-label="Chapitres et plans" id="list"></nav>
+ </aside>
+</main>
+<footer>
+  <div id="format"></div>
+  <div class="right">
+   <button id="file" data-icon="open">Choisir le film</button>
+   <button id="help" data-icon="keys">Raccourcis</button>
+  </div>
+</footer>
+<input hidden id="source" type="file" accept=".mp4,video/mp4">
+<dialog id="modal" aria-labelledby="modalHeading">
+ <div class="dialogBar"><span class="eyebrow">GYRA Mk3 · Gravité</span><button id="close" title="Fermer" data-icon="close"></button></div>
+ <article>
+  <h2 id="modalHeading">Guide de lecture</h2>
+  <p id="scope"></p>
+  <p>Gardez la page et le MP4 dans le même dossier. Si le navigateur empêche la lecture directe, sélectionnez le fichier avec « Choisir le film ». Il reste sur votre appareil.</p>
+  <p id="sourceName"></p>
+  <h3>Commandes</h3>
+  <p>Le compteur indique les minutes, les secondes et l’image dans la seconde, de 00 à 23. Touchez-le pour afficher le numéro d’image, à partir de 1. Les vignettes de la barre de lecture sont des aperçus du plan.</p>
+  <dl>
+   <dt>Espace</dt><dd>Lire ou suspendre</dd>
+   <dt>← &nbsp; →</dt><dd>Reculer ou avancer d’une image</dd>
+   <dt>Maj + ← &nbsp; →</dt><dd>Changer de plan</dd>
+   <dt>Alt + ← &nbsp; →</dt><dd>Changer de chapitre</dd>
+   <dt>Début · Fin</dt><dd>Première ou dernière image</dd>
+   <dt>C &nbsp; F &nbsp; M</dt><dd>Carnet, plein écran, son</dd>
+   <dt>?</dt><dd>Ouvrir ce guide</dd>
+  </dl>
+  <h3>Portée de la simulation</h3>
+  <p id="limits"></p>
+  <p>Les repères suivent les coupes du montage à 24 images par seconde. Le lecteur vérifie les dimensions et la durée annoncées par le navigateur. Ces indications ne certifient ni l’identité du fichier ni la conformité du robot.</p>
+  <details><summary>Crédits et licences</summary><pre id="credits"></pre></details>
+ </article>
+</dialog>
+<script>
+'use strict';
+const film=@@MANIFEST@@;
+@@JS@@
+</script>
+</body>
+</html>
