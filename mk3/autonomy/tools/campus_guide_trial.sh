@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run from the extracted campus31 directory. Each output must be new.
+# Run from the extracted campus31 or campus32 directory. Each output must be new.
 # Keep each numerical verdict, including nonzero statuses. The driver
 # itself reports execution failures. It does not publish or extract clips.
 set -eu
@@ -11,8 +11,12 @@ py=${PYTHON:-python}
 export PYTHON="$py"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OPENBLAS_CORETYPE=Haswell
 export PYTHONPATH=$PWD/mk3/autonomy
-index=84b8f60efda0e17ab3f18e1f7a3a66080524e116197856baa2653c909997b622
-echo "$index  SHA256SUMS"|sha256sum --quiet -c
+index=$(sha256sum SHA256SUMS | cut -d' ' -f1)
+case "$index" in
+    84b8f60efda0e17ab3f18e1f7a3a66080524e116197856baa2653c909997b622) ;; # campus31
+    512f8f5b47bc98d38634c16dc4ae2543d343147118a2b0ecfdf571ce38847184) ;; # campus32
+    *) echo "Unknown guide trial package" >&2; exit 2 ;;
+esac
 sha256sum --quiet -c SHA256SUMS
 stage=$1
 seed=$2

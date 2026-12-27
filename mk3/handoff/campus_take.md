@@ -775,3 +775,11 @@ done
 ```
 
 These three 106 s preflights are deliberately incomplete. Review their status files, aggregate reports, identity and load logs first. Use `full` instead of `prefix` only for separate 230 s attempts. The launcher retains test failures in status files. No trial is accepted from a script's exit status alone.
+
+### Campus31 regressions and campus32 bounded recheck
+
+The three 106 s preflights of G50 were incomplete and screened as such. They passed the separate geometry, sweep and cadence checks, with no incorrect, stale or ambiguous confirmations. Seed 0 agreed with G45 on all compared physical channels. Seeds 1 and 2 departed from their G47 controls at 42.268 and 43.368 s. At 106 s the base offsets from those controls were 6.84 and 2.95 m respectively. Neither the roller guard nor market walker modifications had intervened. In the G47 traces the robot had used a second interval to negotiate the turn starting at 42.1 and 43.2 s respectively, while the guide was waiting. The movement rule in G50 prevented this. No G50 full trials were started. The uncut prefixes, logs and comparisons are retained in GYRA-Guide31.
+
+In G51 an extension of at most four seconds can follow a moving interval when the same track is now waiting. A turn must still have been proposed during the previous second for this track. A second waiting extension is prohibited. A fresh measurement, the standstill condition, map registration, sightline and clearance checks are still required for the new interval. The extension cannot prolong the identity deadline or change the allowed mission duration.
+
+Campus32 changes only navigation to `9ffd224`. Rebuild it as for campus31 with `--nav 9ffd224 --control 8935820 --climb ba58a34 --world 29ed3ab`. The archive SHA-256 is `02a7989aaa726e9d577b74edb205b092092698477a8ae9ce9158cfaca4ab0244`, index SHA-256 `512f8f5b47bc98d38634c16dc4ae2543d343147118a2b0ecfdf571ce38847184`. The same external trial launcher accepts this package.
