@@ -117,8 +117,8 @@ def confirmed(q, row, t):
     z = row[1:3]
     if old is not None and row[0] == old[0] and 0.0 < t - old[1] < 0.15:
         dt = t - old[1]
-        # Two independent centre estimates at nominal sigma 5 cm each.
-        # Allow three sigmas plus motion at a brisk walking pace.
+        # Geometric consistency only. Two returns may have correlated
+        # errors. Use a nominal 5 cm centre scale and allow brisk motion.
         if dist(z, old[2]) < 3.0 * sqrt(2.0) * 0.05 + 2.0 * dt:
             return True
     q["unchecked"] = row[0], t, tuple(z)

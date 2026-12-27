@@ -115,6 +115,11 @@ def next_turn(nav, q, t, fenced):
     """
     me, target = nav.pos[:2], q["x"]
     if t > q.get("detour_until", -math.inf):
+        # If both have paused, give the ordinary planner time to finish
+        # the near turn. The guide speed is measured over recent positions.
+        if (not q["was"] or t - q["was"][0][0] < 1.
+                or not np.linalg.norm(q["v"]) >= .35):
+            return None
         recent = [row for row in nav.trail if t - 1. - 1.e-6 <= row[0] <= t]
         if (len(recent) < 10 or t - recent[0][0] < .95
                 or max(math.dist(me, row[1:3]) for row in recent) >= .10):
