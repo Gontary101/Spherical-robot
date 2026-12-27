@@ -134,7 +134,7 @@ class GuidedDetour(unittest.TestCase):
         self.nav = SimpleNamespace(sure=True, prior=object(), p2m=object(), deaf=False, low=False,
                                    pos=np.zeros(3), view=SimpleNamespace(clearance=self.room), guide_detour=True,
                                    trail=[(i/10., 0., 0., 0., 0.) for i in range(30, 41)])
-        self.q = dict(t=4., x=np.array([0., 3.]), v=np.array([0., .5]),
+        self.q = dict(id=17, t=4., x=np.array([0., 3.]), v=np.array([0., .5]),
                       was=[(3., np.array([0., 2.5])), (4., np.array([0., 3.]))], trail=list(np.array([
             [0., 0.], [.5, 0.], [1., 0.], [1., .6], [1., 1.2], [1., 1.8], [1., 2.4], [.5, 2.7], [0., 3.]])))
         self.rays = [((0., 0.), (1., 0.)), ((1., 0.), (1., 1.2)), ((1., 1.2), (0., 3.))]
@@ -198,6 +198,42 @@ class GuidedDetour(unittest.TestCase):
         self.q["v"][1] = 0.
         self.assertIsNotNone(self.choose(4.1))
         self.assertEqual(self.q["detour_until"], 8.)
+
+    def wait_at(self, t):
+        self.q["t"] = t
+        self.q["v"][1] = 0.
+        self.q["was"] = [(t - 1.1, self.q["x"]), (t, self.q["x"])]
+        self.nav.trail = [(t - i/10., 0., 0., 0., 0.) for i in reversed(range(11))]
+
+    def test_one_extension_for_a_guide_who_waited(self):
+        self.assertIsNotNone(self.choose())
+        self.wait_at(7.9)
+        self.assertIsNotNone(self.choose(7.9))
+        self.wait_at(8.3)
+        self.assertIsNotNone(self.choose(8.3))
+        self.assertEqual(self.q["detour_until"], 12.3)
+        self.wait_at(12.2)
+        self.assertIsNotNone(self.choose(12.2))
+        self.wait_at(12.4)
+        self.assertIsNone(self.choose(12.4))
+
+    def test_reassociation_does_not_inherit_the_extension(self):
+        self.assertIsNotNone(self.choose())
+        self.q["id"] += 1
+        self.wait_at(7.9)
+        self.assertIsNotNone(self.choose(7.9))
+        self.wait_at(8.1)
+        self.assertIsNone(self.choose(8.1))
+
+    def test_no_extension_for_an_old_or_different_track(self):
+        self.assertIsNotNone(self.choose())
+        self.wait_at(8.1)
+        self.assertIsNone(self.choose(8.1))
+        self.q["detour_recheck"] = 8., 14
+        self.assertIsNone(self.choose(8.1))
+        self.q["detour_recheck"] = 8., 17
+        self.nav.view.clearance = lambda *a, **k: .059
+        self.assertIsNone(self.choose(8.1))
 
     def test_only_after_a_full_second_of_standstill(self):
         self.nav.trail.pop(0)

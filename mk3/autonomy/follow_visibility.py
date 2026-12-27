@@ -115,10 +115,14 @@ def next_turn(nav, q, t, fenced):
     """
     me, target = nav.pos[:2], q["x"]
     if t > q.get("detour_until", -math.inf):
-        # If both have paused, give the ordinary planner time to finish
-        # the near turn. The guide speed is measured over recent positions.
-        if (not q["was"] or t - q["was"][0][0] < 1.
-                or not np.linalg.norm(q["v"]) >= .35):
+        # If both have paused, do not initiate an unrelated new turn.
+        # A cooperative guide may wait after turning. Allow one more
+        # interval for the same track only when a measured proposal from
+        # the moving interval was still current in this second of history.
+        when, track = q.get("detour_recheck", (-math.inf, None))
+        speed = float(np.linalg.norm(q["v"]))
+        if (not q["was"] or t - q["was"][0][0] < 1. or not math.isfinite(speed)
+                or speed < .35 and not (0. < t - when <= 1. and track == q["id"])):
             return None
         recent = [row for row in nav.trail if t - 1. - 1.e-6 <= row[0] <= t]
         if (len(recent) < 10 or t - recent[0][0] < .95
@@ -126,6 +130,8 @@ def next_turn(nav, q, t, fenced):
             return None
         # The normal no-progress timer and collision gates keep running.
         q["detour_until"] = t + 4.
+        q["detour_track"] = q["id"] if speed >= .35 else None
+        q.pop("detour_recheck", None)
     trail = [target]
     for point in reversed(q["trail"]):
         if math.dist(point, trail[-1]) > .8:
@@ -167,6 +173,8 @@ def visible_bend(nav, q, t, fenced):
     if getattr(nav, "guide_detour", False):
         turn = next_turn(nav, q, t, fenced)
         if turn is not None:
+            if q.get("detour_track") == q["id"]:
+                q["detour_recheck"] = t, q["id"]
             return turn
     previous = target
     for point in reversed(q["trail"]):
