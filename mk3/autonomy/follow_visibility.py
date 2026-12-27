@@ -106,10 +106,50 @@ def walker_behind(nav, q):
     return False
 
 
+def next_turn(nav, q, t, fenced):
+    """Offer the first leg of a longer measured detour after a standstill.
+
+    A second visible point can establish which way the trail continues.
+    Only the first point is a motion goal. Never send the robot to the
+    second point without a new observation and fresh geometry checks.
+    """
+    me, target = nav.pos[:2], q["x"]
+    if t > q.get("detour_until", -math.inf):
+        recent = [row for row in nav.trail if t - 1. - 1.e-6 <= row[0] <= t]
+        if (len(recent) < 10 or t - recent[0][0] < .95
+                or max(math.dist(me, row[1:3]) for row in recent) >= .10):
+            return None
+        # The normal no-progress timer and collision gates keep running.
+        q["detour_until"] = t + 4.
+    trail = [target]
+    for point in reversed(q["trail"]):
+        if math.dist(point, trail[-1]) > .8:
+            break
+        trail.append(point)
+    nearest = min(range(len(trail)), key=lambda i: math.dist(me, trail[i]))
+    if math.dist(me, trail[nearest]) > .5:
+        return None
+    # Search forward on the measured path from the robot's current station.
+    for i in range(1, nearest):
+        point = trail[i]
+        if math.dist(point, target) < KEEP or math.dist(point, me) < .35:
+            continue
+        heading = math.atan2(*(point - me)[::-1])
+        room = nav.view.clearance(*point, heading, edges=True)
+        if not math.isfinite(room) or room < .06 or fenced(me, point):
+            continue
+        if not fenced(point, target):
+            return point.copy()
+        for later in trail[1:i]:
+            if .25 < math.dist(point, later) <= KEEP and not fenced(point, later) and not fenced(later, target):
+                return point.copy()
+    return None
+
+
 def visible_bend(nav, q, t, fenced):
     """Offer the observed turn around a fence as an intermediate goal.
 
-    Use the continuous portion of the trail only. Both legs must be clear
+    Use the continuous portion of the trail only. All legs must be clear
     of measured tall obstacles. Check the footprint at the proposed turn
     including rims. The path around furniture and the actual commands
     remain the responsibility of the usual planners and safety gates.
@@ -119,6 +159,10 @@ def visible_bend(nav, q, t, fenced):
             or nav.p2m is None or nav.prior is None or nav.view is None
             or np.linalg.norm(target - me) <= KEEP + .35 or not fenced(me, target)):
         return None
+    if getattr(nav, "guide_detour", False):
+        turn = next_turn(nav, q, t, fenced)
+        if turn is not None:
+            return turn
     previous = target
     for point in reversed(q["trail"]):
         if np.linalg.norm(previous - point) > .8:

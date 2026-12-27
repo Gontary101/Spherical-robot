@@ -14,6 +14,16 @@ from play import Stage
 
 
 class Audit(unittest.TestCase):
+    def test_independent_depth_draw(self):
+        from campus_take import diagnostic_depth
+        with self.assertRaises(ValueError):
+            diagnostic_depth(-1)
+        camera, event = diagnostic_depth(2)
+        self.assertAlmostEqual(camera.gone, .14271313453136988)
+        self.assertEqual(event["scale"], [1.0132817779250538, 1.0049426543179285])
+        self.assertIsNone(camera.sun)
+        self.assertEqual(event["glass_seed"], 2)
+
     def test_exact_cad_table(self):
         data = model.load_masses()
         kg = sum(row["mass"] for row in data.values())

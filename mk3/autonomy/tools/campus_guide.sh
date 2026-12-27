@@ -2,7 +2,7 @@
 # Execute from a fresh extracted package directory with PYTHON and the source archive.
 set -eu
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo 'Usage: bash campus_guide.sh ARCHIVE [--default-corners]' >&2
+    echo 'Usage: bash campus_guide.sh ARCHIVE [--default-corners|--depth-seed=N]' >&2
     exit 2
 fi
 py=${PYTHON:-python}
@@ -50,6 +50,13 @@ case "$(sha256sum "$archive" | cut -d" " -f1)" in
         index=78801c43812d88a69e8e90c00adb137443b5e1fda2e9823e57dd52c92c5a31fb
         test "$#" -eq 1
         options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass --protect-sightline --visible-bend --lane-queue --yield-progress --guide-departure) ;;
+    d4c1d616ec94725a165b2ed04f865e474ad8dc4f837e808a5acdd0c84100d12c)
+        index=9fcb54b63e6d4c2812012490b50580ad0984fc8fae5f54b15a60b85fbbc8e022
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass --protect-sightline --visible-bend --lane-queue --yield-progress --guide-departure --guide-detour)
+        if [ "$#" -eq 2 ]; then
+            [[ "$2" =~ ^--depth-seed=[0-9]+$ ]] || { echo "Use --depth-seed=N" >&2; exit 2; }
+            options+=("$2")
+        fi ;;
     *) echo "Unknown guide package" >&2; exit 2 ;;
 esac
 test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "$index"

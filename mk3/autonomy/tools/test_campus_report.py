@@ -23,6 +23,29 @@ def synthetic():
 
 
 class Report(unittest.TestCase):
+    def test_independent_depth_draw(self):
+        r = synthetic()
+        event = dict(event="diagnostic depth cameras", t=0., glass_seed=2, sun=None,
+                     scale=[1.0132817779250538, 1.0049426543179285], dropout=.14271313453136988)
+        log = [event, dict(event="guide departure", t=0.), dict(event="guide detour", t=0.),
+               dict(event="visible bend", t=0.)]
+        r["info"].update(mission="follow_me", until=230., skate_speed=None, options=log,
+                         identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
+                                       smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
+        r["score"].update(mission="follow_me", events=list(log), follow=dict(longest_wrong_s=0.),
+                          steps=r["score"]["steps"][:4])
+
+        def concerns(seed, bend=True):
+            return campus_report.row(r, "hash", "follow_me", 0, depth_seed=seed,
+                                     guide_departure=True, visible_bend=bend, guide_detour=True)["concerns"]
+
+        self.assertEqual(concerns(2), [])
+        self.assertIn("guide detour requires visible bend", concerns(2, False))
+        self.assertIn("depth camera scenario", concerns(1))
+        self.assertIn("depth camera scenario", concerns(None))
+        r["score"]["events"][0] = dict(event, dropout=.0)
+        self.assertIn("depth camera scenario", concerns(2))
+
     def test_lane_scenario_options(self):
         r = synthetic()
         r["info"]["options"] = [dict(event="lane clearance", t=0.)]
