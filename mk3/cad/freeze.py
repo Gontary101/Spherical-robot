@@ -11,6 +11,7 @@ Takes the commit out of git into a directory of its own, builds the robot once, 
     --prepare        only makes that directory
     --only a b ...   repeat these steps and run any missing prerequisites. A repeated step invalidates its dependants.
     --jobs n         cores to use (1); --mem n: GB to use (what is free at the start). A step waits until its cores and its memory (HEAVY) are there
+    --time-factor k  allow k times the normal elapsed time per step on a slow host (finite, >=1). Same inputs, checks and margins.
     --table          runs nothing, only writes the table again from what is in the directory
     --lines DIR      runs nothing, only lists what WANTS finds in the logs (*.log, *.txt) of any directory, and which of it has no reason yet
     --copy           copy results to mk3/out and mk3/release only after a successful freeze. Repeats failed steps first unless --table is given.
@@ -315,8 +316,41 @@ def plan(todo, previous, work, only):
     return done, [q for q in todo if q[0] in wanted and q[0] not in done]
 
 
+def stop_worker(p):
+    """Stop one calculation and, on POSIX, the solver and pool it started.
+
+    Each worker is the leader of a private session. Until the direct
+    child has been reaped its PID cannot be reused for a different group.
+    Never target the session that launched the qualification.
+    """
+    if p.poll() is not None:
+        return
+    try:
+        if os.name == 'posix':
+            os.killpg(p.pid, signal.SIGKILL)
+        else:
+            p.kill()
+    except ProcessLookupError:
+        pass
+    p.wait()
+
+
+def elapsed_limit(args):
+    """Scale computational time only. Reject invalid or overflowing deadlines."""
+    if '--time-factor' not in args:
+        return 1.
+    try:
+        k = float(args[args.index('--time-factor') + 1])
+    except (IndexError, ValueError):
+        k = 0.
+    if args.count('--time-factor') != 1 or not (1. <= k and math.isfinite(k * 60 * max(q[3] for q in STEPS))):
+        raise SystemExit('--time-factor must be one finite factor >= 1')
+    return k
+
+
 def main():
     a = sys.argv[1:]
+    factor = elapsed_limit(a)
     if "--lines" in a:
         d = a[a.index("--lines") + 1]
         T, bare = told(wanting({os.path.splitext(f)[0].replace("_", " "): os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith((".log", ".txt"))}))
@@ -386,7 +420,7 @@ def main():
     for k in (q[0] for q in left if takes(q[0])[1] > ram):
         print(f"{k} needs {takes(k)[1]} GB, {ram:.0f} are there: it runs alone, and may be stopped by the system")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    atexit.register(lambda: [p.kill() for p, *_ in live.values()])                  # stopped half-way: nothing keeps running
+    atexit.register(lambda: [stop_worker(p) for p, *_ in live.values()])
     env = {**os.environ, "GYRA_COMMIT": com, "PYTHONHASHSEED": "0", **{k: "1" for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}}
     env.pop("GYRA_KEEP", None)
     env.pop("PYTHONOPTIMIZE", None)                                 # checks in the CAD use assert
@@ -402,22 +436,28 @@ def main():
                     Path(work, "margins", "_".join(tool) + ".json").unlink(missing_ok=True)
                     with open(os.path.join(log, k.replace(" ", "_").replace(":", "") + ".log"), "w") as f:
                         live[k] = subprocess.Popen([sys.executable, os.path.join(tree, "mk3/cad/freeze.py"), "--run", work, *tool],
-                                                   stdout=f, stderr=subprocess.STDOUT, cwd=tree, env={**env, "MKL_NUM_THREADS": str(takes(k)[0]), "JOBS": str(takes(k)[0])}), time.time(), q, f.name
+                                                   stdout=f, stderr=subprocess.STDOUT, cwd=tree, start_new_session=(os.name == 'posix'),
+                                                   env={**env, "MKL_NUM_THREADS": str(takes(k)[0]), "JOBS": str(takes(k)[0])}), time.monotonic(), q, f.name
                 left.remove(q)
         if not live and left and not any(all(n in done for n in q[2]) for q in left):
             raise SystemExit(f"Unresolved prerequisites: {[q[0] for q in left]}")
         time.sleep(1)
         for k, (p, t, q, f) in list(live.items()):
-            late = time.time() - t > 60 * q[3]
-            if p.poll() is None and not late:
+            minutes = factor * q[3]
+            running = p.poll() is None
+            if running and time.monotonic() - t <= 60 * minutes:
                 continue
-            if p.poll() is None:
-                p.kill()
-                p.wait()
+            late = running
+            if late:
+                stop_worker(p)
             L = [q_.strip() for q_ in Path(f).read_text(errors="replace").splitlines() if q_.strip()] or ["no output"]
             say = next((x for x in reversed(L) if q[4] and re.search(q[4], x)), L[-1]) if p.returncode == 0 or q[4] else L[-1]
-            done[k] = dict(result="passed" if p.returncode == 0 else "failed", s=round(time.time() - t), say=(f"stopped after {q[3]} min; " if late else "") + re.sub(re.escape(work) + r"/tree/", "", say)[:300])
-            if p.returncode == 0:
+            passed = p.returncode == 0 and not late
+            done[k] = dict(result="passed" if passed else "failed", s=round(time.monotonic() - t),
+                           say=(f"stopped after {minutes:g} min. " if late else "") + re.sub(re.escape(work) + r"/tree/", "", say)[:300])
+            if factor != 1.:
+                done[k]["timeout_minutes"] = minutes
+            if passed:
                 proof = evidence(work, q)
                 missing = [name for name, digest in proof.items() if not digest]
                 if k == "shell model" and not any(re.fullmatch(r"pinched cylinder: [\d.e+-]+, reference 1.8248e-05, error [+-][\d.]+ %", line) for line in L):

@@ -32,6 +32,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 ## What the next owner must know
 - `freeze.py` takes the commit out of git into a folder of its own; changes in the working tree cannot disturb it, and it names those that are not part of it.
 - Cores and memory of the heavy steps stand in `HEAVY` in `freeze.py`. `plate under load` starts one process for every second core of the machine, whatever `--jobs` says.
+- On a slower machine, pass `--time-factor 2` to double the wall-clock allowance of each new step. A non-default allowance is recorded as `timeout_minutes` in that step. This changes neither the requested physical loads nor the checks. Previously failed steps require a fresh execution. On POSIX, a timeout terminates the worker's private process group, including its forked calculations.
 - **Masses.** The simulation has its own table, `MASS` in `sim/model.py`, and reads no file. The step `to_sim` compares it with the CAD: whole mass within 0.3 kg, centre of mass 1.5 mm along x and z,
   inertia of the body about every axis 3 %, each wheel 0.1 kg. Inside: every simulation stays valid. Outside the step fails and says where: then `to_sim.py --table` prints the new table, and everything simulated with the
   old one has to be simulated again.

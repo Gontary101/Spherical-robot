@@ -2,6 +2,10 @@
 import contextlib
 import io
 import json
+import os
+import signal
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,6 +41,7 @@ class Freeze(unittest.TestCase):
         """Stand in for the expensive subprocesses only. Use their actual names and log formats."""
         tool = command[4:]
         self.ran.append(tool[0])
+        self.assertEqual(kw.get("start_new_session"), os.name == "posix")
         self.assertNotIn("GYRA_KEEP", env)
         self.assertNotIn("PYTHONOPTIMIZE", env)
         if tool[0] == self.failure:
@@ -83,6 +88,66 @@ class Freeze(unittest.TestCase):
                 _, selected = F.plan(todo, {}, str(self.work), [consumer])
                 self.assertEqual([s[0] for s in selected], ["build", consumer])
                 self.assertIn("build", selected[-1][2])
+
+    def test_slow_host_changes_only_time_allowance(self):
+        for args in (["--time-factor"], ["--time-factor", "2"] * 2,
+                     *(["--time-factor", x] for x in ("inf", "nan", "-1", ".99", "1e308", "oops"))):
+            with self.assertRaisesRegex(SystemExit, "time-factor"):
+                self.invoke(*args)
+        self.assertTrue(self.invoke("--only", "calc arm", "--time-factor", "2.5"))
+        self.assertEqual(self.ran, ["build", "calc_plate.py", "calc_arm.py"])
+        record = self.report["steps"]["plate under load"]
+        self.assertEqual(record["timeout_minutes"], 750.)
+        self.assertEqual(record["result"], "passed")
+        self.assertEqual(self.invoke(), 0)
+        self.assertNotIn("calc_plate.py", self.ran)
+
+    def test_timeout_keeps_a_failed_ledger_and_skips_dependants(self):
+        class Pending:
+            pid = 1234567
+            returncode = None
+            def poll(self):
+                return self.returncode
+            def wait(self):
+                self.returncode = -9
+            def kill(self):
+                self.returncode = -9
+        first = self.worker
+        def lag(command, *args, **kw):
+            if command[-1] == "calc_plate.py":
+                print("load calculation", file=kw["stdout"])
+                return Pending()
+            return first(command, *args, **kw)
+        with (patch.object(self, "worker", lag), patch.object(F.os, "killpg", create=True) as stop,
+              patch.object(F.time, "monotonic", side_effect=[0, 1, 2, 36003, 36004])):
+            self.assertTrue(self.invoke("--only", "calc arm", "--time-factor", "2"))
+        if os.name == "posix":
+            stop.assert_called_once_with(1234567, signal.SIGKILL)
+        record = self.report["steps"]["plate under load"]
+        self.assertEqual(record["result"], "failed")
+        self.assertIn("stopped after 600 min", record["say"])
+        self.assertNotIn("evidence", record)
+        self.assertEqual(self.report["steps"]["calc arm"]["result"], "not run")
+
+    @unittest.skipUnless(os.name == "posix", "private process groups require POSIX")
+    def test_stop_reaches_the_solver_grandchild(self):
+        # The pipe remains open as long as *either* process is alive.
+        code = ("import os, signal; pid = os.fork(); "
+                "pid or print(os.getpgrp(), flush=True); signal.pause()")
+        with subprocess.Popen([sys.executable, "-c", code], start_new_session=True,
+                              stdout=subprocess.PIPE, text=True) as worker:
+            group = worker.pid
+            try:
+                self.assertEqual(int(worker.stdout.readline()), group)
+                self.assertNotEqual(group, os.getpgrp())
+                F.stop_worker(worker)
+                self.assertEqual(worker.returncode, -signal.SIGKILL)
+                worker.communicate(timeout=5)
+                F.stop_worker(worker)
+            finally:
+                if worker.poll() is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(group, signal.SIGKILL)
 
     def test_only_and_resume(self):
         self.assertTrue(self.invoke("--only", "modules in a landing", "--copy"))
