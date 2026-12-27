@@ -2,6 +2,8 @@
 
 This is a simulation-only bench. It requires the complete surveyed seven-step campus, an empty robot and a clear flight. Never use these commands to drive hardware. The test only covers this layout. A successful individual climb cannot establish a population success rate.
 
+See [the two mass tables and contact refinement study](INERTIAS.md) for the film edition, its exact 35B driver and the independent CAD inertia replay.
+
 ## Reproduce
 
 From the repository root use the project environment with MuJoCo 4.2.0, NumPy 2.5.3 and Numba 0.68.1. Use new work and take directories. The two processes in the audit run sequentially.

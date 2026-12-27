@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GYRA Mk3 · La reprise d’appui</title>
+<style>
+:root{color-scheme:dark;--bg:#10181c;--fg:#f0f3ef;--muted:#a8b7b9;--rule:#334146;--mint:#9ae9c8;--front:#fab36e;--rear:#84baf4;--hot:#ff9288}
+*{box-sizing:border-box}
+body{margin:0;background:#0c1215;color:var(--fg);font:15px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+main{width:min(1380px,94%);margin:0 auto 44px}
+nav,header,.row,.controls,.section,footer,.tab,.legend,.stepnav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav{padding:21px 0 15px;border-bottom:1px solid var(--rule)}
+.word{font-weight:750;letter-spacing:4px;font-size:16px}.word em{font-size:12px;letter-spacing:1px;color:var(--mint);font-style:normal}
+.tiny,h3,small{font-size:11px;letter-spacing:1.55px;text-transform:uppercase;font-weight:600;color:var(--muted);margin:0}
+header{margin:30px 0 22px}
+h1{font-size:clamp(31px,4.2vw,58px);letter-spacing:-.05em;line-height:1.05;font-weight:500;margin:0 0 9px}
+h2{font-size:23px;line-height:1.24;font-weight:500;letter-spacing:-.025em;margin:.2em 0 .45em}
+p{margin:0;color:var(--muted);max-width:76ch}p+p{margin-top:12px}
+strong,b{color:var(--fg);font-weight:550}
+button,select{background:#1b282e;color:var(--fg);padding:10px 14px;border:1px solid #3c4b50;cursor:pointer;border-radius:6px;line-height:1.3;font:inherit}
+button:hover,select:hover{border-color:var(--mint)}button:focus-visible,select:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+button[aria-pressed=true],button.on{color:#10221f;border-color:var(--mint);background:var(--mint);font-weight:600}
+.tab{padding:4px;gap:4px;background:var(--bg);border:1px solid var(--rule);border-radius:8px;align-self:center}
+.tab button{padding:8px 13px;border:1px solid transparent;letter-spacing:.01em;font-size:14px}
+.tab button:not([aria-pressed=true]){background:none;color:var(--muted)}
+.tab button:hover{border-color:#729e91}
+.panel{background:var(--bg);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.grid{display:grid;grid-template-columns: minmax(0,1fr) 305px}
+.scene{min-width:0;background:linear-gradient(180deg,#121f25 0%,#10191c 90%);display:flex;flex-direction:column;justify-content:space-between}
+.row{padding:17px 22px;gap:9px}
+.tag{background:#1d3031;border:1px solid #32524c;color:var(--mint);padding:3px 9px;border-radius:4px;font-size:12px}
+.mono,output,td,.big{font-variant-numeric:tabular-nums}
+canvas{display:block;width:100%;height:auto;touch-action:pan-y}
+#diagram{aspect-ratio:2.56;min-height:260px;max-height:455px}
+#forces,#micro{cursor:crosshair;height:226px;touch-action:none}
+#micro{height:170px}
+.inset{padding:16px 21px 20px}
+.side{padding:23px 24px 12px;border-left:1px solid var(--rule);background:#121c20}
+.big{font-size:38px;line-height:1.2;font-weight:450;letter-spacing:-.045em}
+.big small{font-size:18px;letter-spacing:.01em;text-transform:none;font-weight:400}
+.line{border-top:1px solid var(--rule);margin-top:14px;padding-top:13px}
+.measure{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:6px}
+.measure span{color:var(--muted);font-size:14px}
+.measure b{font-size:17px;font-variant-numeric:tabular-nums}
+i.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:8px;background:var(--c)}
+#readout{margin:6px 0 12px}.bar{height:5px;width:100%;background:#253138;margin-top:-3px;margin-bottom:12px}
+.bar>i{height:5px;max-width:100%;display:block;background:var(--c)}
+.footnote{font-size:13px;color:var(--muted)}
+.controls{padding:15px 20px;border-top:1px solid var(--rule);gap:10px}
+.controls button{font-size:14px;padding:8px 13px}
+.controls #play{min-width:113px;text-align:center}
+input[type=range]{accent-color:var(--mint);margin:0;cursor:pointer}
+#time{flex:1;min-width:110px}
+.stepnav{gap:7px;justify-content:flex-start}
+.stepnav button{min-width:40px;padding:8px 13px}
+.stepnav .label{margin-right:8px}
+.section{padding:24px 0 13px}
+.card{padding:20px 22px}
+.legend{gap:20px;font-size:13px;color:var(--muted);justify-content:flex-start}
+#chartcaption,#focusNote{font-size:14px;min-height:22px}
+#stamp{font-size:16px;min-width:89px}
+#forces{margin:7px 0 8px}
+#span,#rate,#substep,#lead{padding:6px 10px;font-size:14px}
+.lower{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.84fr);gap:16px;margin-top:16px}
+.action{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#result{color:var(--mint);font-size:18px;min-height:28px;display:block;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 0 8px;border-bottom:1px solid var(--rule)}
+td:not(:first-child),th:not(:first-child){text-align:right;padding-left:9px}
+td:last-child{color:var(--mint)}
+a{color:var(--mint)}
+footer{margin-top:24px;border-top:1px solid var(--rule);padding:18px 0;align-items:flex-start;color:var(--muted);font-size:13px;gap:16px}
+footer p{max-width:70ch;flex:1;min-width:265px}
+#status{background:#17372e;text-align:center;padding:11px}
+#status.bad{background:#532e27}
+.hint{font-size:12px;color:var(--muted);text-align:right}
+@media(max-width:950px){.grid{grid-template-columns:minmax(0,1fr) 240px}.side{padding:15px}.lower{grid-template-columns:1fr}#diagram{min-height:235px}.card{padding:14px 16px}.measure span{font-size:13px}.measure b{font-size:15px}.big{font-size:34px}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.side{border-top:1px solid var(--rule);border-left:none;display:grid;grid-template-columns:1fr 1fr;gap:12px}.side .line{margin:0;padding:0;border:none}.side .last{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:0 15px}.big{font-size:30px}.row{padding:13px 15px}.controls{gap:8px;padding:13px 15px}#time{order:8;flex-basis:100%}.tab button{padding:8px 10px;font-size:13px}header{margin:21px 0 18px}.stepnav .label{width:100%}.stepnav button{min-width:36px;padding:6px 11px}.section{padding:16px 0 11px}.measure span{font-size:12px}.measure b{font-size:14px}.inset{padding:10px 15px}.legend{gap:10px;justify-content:flex-start}.hint{display:none}#diagram{min-height:200px}h2{font-size:21px}.side .footnote{font-size:12px}.side .measure{gap:4px}.tiny{font-size:10px}.mono{font-size:13px}#substep,#lead{font-size:13px}}
+@media(max-width:390px){.tab button{font-size:12px;padding:7px}.side{grid-template-columns:1fr}.side .last{grid-column:auto}.hint{display:none}.controls #play{min-width:80px}}
+</style>
+</head>
+<body>
+<div id="status" role="status">Décodage des deux essais…</div>
+<main>
+<nav><div class="word">GYRA <em>MK3</em></div><div class="tiny">Carnet d’essais &nbsp; / &nbsp; 33 001</div></nav>
+<header>
+<div><h1>La reprise d’appui</h1><p>Sept marches, deux modèles d’inertie, un même contrôleur en boucle fermée.</p></div>
+<div class="tab" id="takes" aria-label="Sélection de l’essai"><button data-at="0">Film · 35,580 kg</button><button data-at="1" aria-pressed="true">Étude · 35,686 kg</button></div>
+</header>
+<section class="panel">
+<div class="grid">
+<div class="scene">
+<div class="row"><div><h3 id="focusName">Marche 7</h3><span id="event">Transfert aux roues</span></div><span class="tag" id="cut">Calcul indépendant</span></div>
+<canvas id="diagram" aria-label="Vue latérale de la montée de sept marches, positions des pivots et des roulettes calculées à 500 Hz"></canvas>
+<div class="inset"><div class="legend"><span><i class="dot" style="--c:var(--front)"></i>Bras avant</span><span><i class="dot" style="--c:var(--mint)"></i>Roues</span><span><i class="dot" style="--c:var(--rear)"></i>Bras arrière</span></div></div>
+</div>
+<aside class="side">
+<div><h3>Appui vertical total</h3><div class="big" id="readout">–</div>
+<p class="footnote" id="ratio">Réaction du sol</p></div>
+<div class="line" id="channels"></div>
+<div class="line last">
+<div class="measure"><span>Hauteur de l’axe</span><b id="z"></b></div>
+<div class="measure"><span>Vitesse verticale</span><b id="vz"></b></div>
+<div class="measure"><span>Roulis</span><b id="roll"></b></div>
+<div class="measure"><span>Écart latéral¹</span><b id="lateral"></b></div>
+</div>
+</aside>
+</div>
+<div class="controls">
+<button class="on" id="play">Lire</button><output id="stamp"></output>
+<input id="time" aria-label="Temps depuis le début de l’essai" type="range" min="0" value="0" step="1">
+<button id="prev" title="Reculer de 2 ms" aria-label="Reculer de 2 millisecondes">−2 ms</button>
+<button id="next" title="Avancer de 2 ms" aria-label="Avancer de 2 millisecondes">+2 ms</button>
+<select aria-label="Vitesse de lecture" id="rate"><option value="1">× 1</option><option value=".5">× 0,5</option><option value=".1" selected>× 0,1</option><option value=".02">× 0,02</option><option value=".005">× 0,005</option></select>
+</div>
+</section>
+<div class="section">
+<div class="stepnav" id="steps"><span class="label tiny">Marches</span></div>
+<div class="stepnav"><button id="restart">Tout le trajet</button><button id="gap">4 · Allègement</button><button id="transfer">7 · Transfert</button></div>
+</div>
+<section class="panel card">
+<div class="row" style="padding:0">
+<h2>Qui porte le robot ?</h2>
+<div class="action"><span class="hint">Glisser pour déplacer le curseur</span>
+<select id="span" aria-label="Durée du graphique"><option value="all">Trajet complet</option><option value="3">3 s</option><option value="1.2">1,2 s</option><option value=".28" selected>280 ms</option><option value=".06">60 ms</option></select>
+</div></div>
+<div class="legend"><span><i class="dot" style="--c:#f1f3eb"></i>Somme des efforts</span><span>Pointillés · poids statique</span><span id="marklabel"></span></div>
+<canvas id="forces" role="slider" aria-label="Appui en fonction du temps" tabindex="0" aria-valuemin="0"></canvas>
+<p id="chartcaption"></p>
+</section>
+<div class="lower">
+<section class="panel card">
+<h3>Influence du pas de calcul</h3>
+<h2>Rejouer les contacts à plus haute fréquence</h2>
+<div class="action">
+<div class="tab" id="trials"><button data-at="4">4ᵉ marche</button><button data-at="7" aria-pressed="true">7ᵉ marche</button></div>
+<select id="lead" aria-label="Origine du recalcul"><option value="_long">Départ anticipé</option><option value="" selected>Départ central</option><option value="_short">Départ tardif</option></select>
+<select id="substep" aria-label="Pas de calcul du contact"><option value="0">2 ms</option><option value="1">1 ms</option><option value="2">0,5 ms</option><option value="3">0,25 ms</option><option value="4">0,125 ms</option><option value="5" selected>0,0625 ms</option></select>
+</div>
+<canvas id="micro" aria-label="Réaction verticale totale des trois groupes dans la fenêtre de recalcul" style="cursor:default"></canvas>
+<strong id="result"></strong>
+<p class="footnote" id="focusNote"></p>
+<p class="footnote">Cette expérience concerne uniquement la masse de 35,686 kg. Les couples demandés restent ceux du calcul à 500 Hz. Seule l’intégration des contacts est affinée sur une courte durée. Changer l’origine du recalcul permet de mesurer la sensibilité à l’état initial.</p>
+</section>
+<section class="panel card">
+<h3>Dernière marche</h3>
+<h2>Deux passages, une même stratégie</h2>
+<table>
+<thead><tr><th>Mesure</th><th>Film</th><th>Étude</th></tr></thead>
+<tbody id="table"></tbody>
+</table>
+<p class="footnote" style="margin-top:14px">La reprise continue de charge par les roues précède l’ordre de retrait. La durée d’appui simultané dépend du modèle. La coupure de la quatrième marche se produit avant la séquence retenue pour le film.</p>
+</section>
+</div>
+<footer>
+<p><strong>Lecture du schéma.</strong> Projection de profil des positions des axes et des pivots. Le rayon de roulement nominal est de 295 mm, celui des roulettes de 40 mm. La géométrie des contacts déformés et le détail des roulettes jumelées sont simplifiés pour la lecture. ¹ L’écart est mesuré depuis le milieu de la voie.</p>
+<p><strong>Conditions de calcul.</strong> Essais à vide, sept hauteurs de 128,57 mm et giron de 320 mm. Coefficient de frottement de 0,745, retard de commande de 6 ms. Les vingt premières millisecondes de mise en contact sont conservées. Les efforts sont des projections verticales signées, frottement compris. Ces essais ne mesurent pas la résistance aux chutes.</p>
+</footer>
+</main>
+<script>
+'use strict';
+const data=/*RECORDINGS*/;
+const $=s=>document.getElementById(s);
+const mint='#9ae9c8',front='#fab36e',rear='#84baf4',white='#eff3ee',gray='#99adb2',red='#ff9085',bg='#121f25';
+const colors=[mint,front,rear], labels=['Roues','Avant','Arrière'];
+const N=data.labels.length,clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+const fr=(x,n=1)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n});
+const text=(id,t)=>{$(id).textContent=t};
+let take=1,tick=0,trial=7,tracks,viewStart=0,viewEnd=0,playing=false,drag=false,epoch=0,offset=0;
+const run=()=>data.takes[take], values=()=>tracks[take],tNow=()=>tick*run().dt;
+const fmtMs=v=>fr(v,4).replace(/0+$/,'').replace(/,$/,'')+' ms';
+const col=(c,k)=>c[N*k+14]+c[N*k+15]+c[N*k+16];
+const release=()=>run().final.release_s, gapAt=()=>take?17.194:17.662;
+const offground=()=>run().no_upward_support_s;
+async function decode(s){
+    const bin=atob(s), b=new Uint8Array(bin.length);
+    for(let k=0;k<bin.length;k++)b[k]=bin.charCodeAt(k);
+    const ds=new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return new Float32Array(await new Response(ds).arrayBuffer());
+}
+function setup(cv){
+    const w=cv.clientWidth,h=cv.clientHeight,r=Math.min(2,window.devicePixelRatio||1);
+    if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){
+        cv.width=Math.round(w*r);cv.height=Math.round(h*r);
+    }
+    const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);
+    c.lineJoin='round';c.lineCap='round';c.font='12px system-ui, sans-serif';
+    return {c,w,h};
+}
+function path(c,pts,color,width=1,fill=''){
+    c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+    if(fill){c.closePath();c.fillStyle=fill;c.fill()}
+    if(color&&width){c.lineWidth=width;c.strokeStyle=color;c.stroke()}
+}
+function txt(c,t,x,y,col=gray,size=12,align='left'){
+    c.fillStyle=col;c.textAlign=align;c.textBaseline='middle';
+    c.font=size+'px system-ui, sans-serif';c.fillText(t,x,y);
+}
+function circle(c,x,y,r,stroke,width=1,fill=''){
+    c.beginPath();c.arc(x,y,Math.max(.15,r),0,Math.PI*2);
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}
+}
+function forcesAt(a,p){
+    return [a[p+14],a[p+15],a[p+16]];
+}
+function diagram(){
+    const {w,h,c}=setup($('diagram')),s=run(),r=values(),p=N*tick;
+    const minX=6.01,maxX=Math.max(11.13,r[p]+.8),ratio=Math.min((w-26)/(maxX-minX),(h-38)/1.82);
+    const x0=(w-ratio*(maxX-minX))*.5, y0=h-Math.max(30,(h-ratio*1.82)*.45);
+    const X=x=>x0+(x-minX)*ratio,Y=z=>y0-(z-s.ground)*ratio;
+    const pt=(i)=>[X(r[p+i]),Y(r[p+i+1])];
+    const fs=forcesAt(r,p);
+    const xl=s.tread_x;
+    for(let step=0;step<8;step++){
+        const z=Y(s.ground+s.rise*step);
+        c.setLineDash([2,6]);
+        path(c,[[x0,z],[step?X(xl+(step-1)*s.run):x0,z]],'#26373d');
+        c.setLineDash([]);
+    }
+    const edge=[[0,Y(s.ground)]];
+    for(let i=0;i<7;i++){
+        const x=X(xl+i*s.run),y=Y(s.ground+i*s.rise);
+        edge.push([x,y],[x,y-s.rise*ratio]);
+    }
+    edge.push([w,Y(s.ground+s.rise*7)]);
+    path(c,[...edge,[w,h],[0,h]],null,0,'#1c2a30');path(c,edge,'#72878d',1.45);
+    for(let i=0;i<7;i++){
+        const x=X(xl+(i+.5)*s.run),y=Y(s.ground+(i+1)*s.rise);
+        txt(c,String(i+1),x,y+15,currentStep()===i+1?white:'#90a3aa',w<460?10:12,'center');
+    }
+    if(w>480){
+        const x=X(xl+6*s.run)+.85*ratio,bot=Y(s.ground),top=Y(s.ground+7*s.rise);
+        path(c,[[x-5,bot],[x+5,bot],[x,bot],[x,top+6],[x-5,top+6],[x+5,top+6]],'#5a7179');
+        txt(c,'900 mm',x-11,(top+bot)/2,'#b4c5c6',11,'right');
+    }
+    const trail=[];
+    for(let k=0;k<s.commands;k+=22)trail.push([X(r[N*k]),Y(r[N*k+1])]);
+    c.setLineDash([2,5]);path(c,trail,'#5e8a82',1.25);c.setLineDash([]);
+    const [x,y]=pt(0),rad=.295*ratio;
+    const shade=c.createRadialGradient(x-.32*rad,y-.5*rad,0,x,y,rad);
+    shade.addColorStop(0,'#3b555e');shade.addColorStop(1,'#192a30');
+    circle(c,x,y,rad,mint,2.4,shade);
+    circle(c,x,y,rad*.86,'#52727b',1);
+    circle(c,x,y,rad*.63,'#435f69',1);
+    // This is a geometric profile, not a reconstruction of wheel spoke angles.
+    function arm(offset,tip,color){
+        const a=pt(offset),b=pt(tip);
+        path(c,[a,b],bg,7);path(c,[a,b],color,3.8);
+        circle(c,a[0],a[1],3.7,color,1.4,bg);
+        circle(c,b[0],b[1],.04*ratio,color,1.7,bg);
+    }
+    arm(6,8,rear);arm(2,4,front);
+    circle(c,x,y,5.4,mint,1.6,bg);circle(c,x,y,1.8,null,0,mint);
+    function arrow(q,value,color){
+        if(Math.abs(value)<1)return;
+        const [u,v]=q,sign=Math.sign(value),length=Math.min(h*.195,ratio*.00072*Math.abs(value));
+        const end=v-length*sign;
+        path(c,[[u,v],[u,end]],color,2);
+        if(length>8)path(c,[[u-3,end+6*sign],[u,end],[u+3,end+6*sign]],color,1.7);
+    }
+    arrow([x,y+rad],fs[0],mint);arrow([pt(4)[0],pt(4)[1]+.04*ratio],fs[1],front);
+    arrow([pt(8)[0],pt(8)[1]+.04*ratio],fs[2],rear);
+    const bar=.5*ratio,u=x0+6,v=h-10;
+    path(c,[[u,v-4],[u,v],[u+bar,v],[u+bar,v-4]],gray,1.2);
+    txt(c,'0,5 m',u+bar+6,v-3,gray,11);
+    if(w>530)txt(c,'Projection de profil  ·  500 Hz',x0+2,14,gray,11);
+}
+function currentStep(){
+    const m=run().steps;let i=0;
+    for(const s of m)if(tNow()>=s.first_crossing_s-.2)i=s.riser;
+    return i;
+}
+function shades(c,lo,hi,x,l,t,b,w,color){
+    for(const [a,d] of color){
+        if(d<=lo||a>=hi)continue;
+        const i=clamp(x(a),l,l+w),j=clamp(x(d),l,l+w);
+        c.fillStyle='rgba(255,136,112,.21)';c.fillRect(i,t,Math.max(j-i,1),b-t);
+    }
+}
+function chart(canvas,lo,hi,base,fields,cursor,weight,gaps,markers,micro){
+    const {c,w,h}=setup(canvas),l=w<500?38:46,r=18,top=20,b=h-27,d=w-l-r;
+    const X=x=>l+d*(x-lo)/(hi-lo);
+    const small=hi-lo<.15;
+    let max=weight;
+    for(const [fn] of fields)for(let k=base.start;k<base.end;k++)max=Math.max(max,fn(k));
+    const lim=Math.max(400,200*Math.ceil(max/200)),Y=y=>b-(b-top)*y/lim;
+    const count=w<420?3:w<690?4:6;
+    for(let s=0;s<=4;s++){
+        const y=Y(lim*s/4);
+        path(c,[[l,y],[l+d,y]],'#2a3a40');
+        txt(c,fr(lim*s/4,0),l-8,y,gray,11,'right');
+    }
+    txt(c,'N',l-5,5,gray,10,'right');
+    shades(c,lo,hi,X,l,top,b,d,gaps);
+    const tickText=v=>micro?fr((v-lo)*1000,1):fr(v,(hi-lo)<1?3:(hi-lo)<4?2:1);
+    for(let k=0;k<=count;k++){
+        const x=l+d*k/count,sec=lo+(hi-lo)*k/count;
+        txt(c,tickText(sec)+(k===count?(micro?' ms':' s'):''),x,b+17,gray,11,k===0?'left':k===count?'right':'center');
+    }
+    c.save();c.beginPath();c.rect(l,top-5,d,b-top+8);c.clip();
+    c.setLineDash([4,5]);path(c,[[l,Y(weight)],[l+d,Y(weight)]],'#819298',1.15);c.setLineDash([]);
+    for(const [t,col] of markers)if(t>=lo&&t<=hi){
+        path(c,[[X(t),top],[X(t),b]],col,1.6);
+    }
+    for(const [fn,col,width] of fields){
+        // Draw every sample even when multiple native ticks fall in a pixel.
+        c.beginPath();let last=null;
+        for(let i=base.start;i<base.end;i++){
+            const t=base.zero+i*base.dt,xx=X(t),yy=Y(fn(i));
+            if(last===null)c.moveTo(xx,yy);else if(small)c.lineTo(xx,last);
+            c.lineTo(xx,yy);last=yy;
+        }
+        c.strokeStyle=col;c.lineWidth=width;c.stroke();
+    }
+    if(cursor!==null){
+        const xx=X(cursor);path(c,[[xx,top-4],[xx,b]],white,1.4);
+        for(const [fn,col] of fields.slice(0,3)){
+            const y=Y(fn(tick));circle(c,xx,y,3.4,bg,1.2,col);
+        }
+    }
+    c.restore();
+    if(micro)return;
+    $('forces').dataset.left=l;$('forces').dataset.right=r;
+    $('forces').setAttribute('aria-valuenow',tNow().toFixed(3));
+    $('forces').setAttribute('aria-valuemax',String((run().commands-1)*run().dt));
+}
+function graph(){
+    const a=values(),t=tNow(),s=run(),lo=viewStart,hi=viewEnd;
+    const start=Math.max(0,Math.floor(lo/s.dt)),end=Math.min(s.commands,Math.ceil(hi/s.dt)+1);
+    const total=i=>col(a,i),series=colors.map((c,j)=>[i=>a[N*i+14+j],c,1.5]);
+    series.push([total,white,1.8]);
+    const f=s.final,rt=f.release_s,back=rt+f.sustained_wheel_start_ms/1000;
+    chart($('forces'),lo,hi,{dt:s.dt,start,end,zero:0},series,t,s.mass*9.81,offground(),[[rt,front],[back,mint]],false);
+    if(lo<=rt&&hi>=back)text('marklabel','Repères · reprise par les roues en vert et ordre de retrait en orange');
+    else text('marklabel','Force verticale du sol sur le robot');
+    let note='';
+    if(t<.025)note='Mise en appui initiale à partir du repos, conservée dans la trace.';
+    else if(t>gapAt()-.32&&t<gapAt()+.32)note=take?
+      'À la quatrième marche, les contacts s’interrompent durant 4 ms à la résolution de 2 ms. Le châssis monte encore.':
+      'Au même endroit, la prise du film garde un appui minimal de 5,27 N. Le total reste sous 10 N pendant 2 ms.';
+    else if(t>rt-.72&&t<rt+.62)note='Les roues reprennent la charge '+fr(-f.sustained_wheel_start_ms,0)+' ms avant l’ordre de retrait. Leur effort vaut '+fr(f.wheel_force_N,1)+' N à cet instant.';
+    else if(t>1&&t<7)note='Approche de l’escalier. La distance parcourue est mesurée par la position de l’axe des roues.';
+    else note='Les courbes montrent les trois groupes d’appui et leur somme algébrique. Chaque échantillon de la simulation est conservé.';
+    text('chartcaption',note);
+}
+function syncPlayback(){
+    $('play').textContent=playing?'Pause':'Lire';$('play').setAttribute('aria-pressed',String(playing));
+}
+function paint(){
+    if(!tracks)return;
+    const t=tNow(),p=tick*N,r=values(),s=run(),f=forcesAt(r,p),tot=col(r,tick);
+    const i=currentStep(),d=i?s.steps[i-1]:null;
+    const cold=tot<=.00001,fromFilm=take===0&&t>=19&&t<29;
+    $('time').value=tick;
+    text('stamp',fr(t,3)+' s');
+    text('focusName',t>s.final.release_s+.365?'Palier supérieur':i?'Marche '+i+' sur 7':'Approche');
+    let msg=cold?'Aucun appui vertical':t<.08?'Mise en charge':d&&t>=d.first_crossing_s&&t<d.first_crossing_s+.7?'Franchissement':'Progression';
+    if(t>=s.final.release_s+s.final.sustained_wheel_start_ms/1000&&t<s.final.release_s)msg='Reprise de charge par les roues';
+    if(t>=s.final.release_s&&t<s.final.release_s+.14)msg='Retrait des bras';
+    text('event',msg);$('event').style.color=cold?red:white;
+    text('cut',take?'Essai indépendant':fromFilm?'Dans le film':'Prise entière · hors montage');
+    $('readout').innerHTML=fr(tot,1)+' <small>N</small>';$('readout').style.color=cold?red:white;
+    text('ratio',fr(tot*100/(s.mass*9.81),1)+' % du poids statique');
+    for(let j=0;j<3;j++){
+        text('f'+j,fr(f[j],1)+' N');$('bar'+j).style.width=Math.max(0,Math.min(100,f[j]*100/(s.mass*9.81)))+'%';
+    }
+    text('z',fr((r[p+1]-s.ground)*1000,0)+' mm');
+    text('vz',fr(r[p+13],3)+' m/s');text('roll',fr(r[p+11],2)+'°');
+    text('lateral',fr((r[p+10]-s.lane)*1000,0)+' mm');
+    for(const b of $('steps').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.step)===i));
+    for(const b of $('takes').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.at)===take));
+    diagram();graph();
+}
+function align(t){
+    const end=(run().commands-1)*run().dt;
+    const span=$('span').value==='all'?end:Number($('span').value);
+    viewStart=clamp(t-span*.5,0,end-span);viewEnd=viewStart+span;
+}
+function seek(t,force=false){
+    tick=clamp(Math.round(t/run().dt),0,run().commands-1);
+    if(force||tNow()<viewStart||tNow()>viewEnd)align(tNow());
+    paint();
+}
+function pause(){playing=false;syncPlayback()}
+function loop(now){
+    if(!playing)return;
+    const v=Number($('rate').value),t=offset+(now-epoch)*.001*v;
+    if(t>=run().commands*run().dt){seek(t);pause();return}
+    if(Math.round(t/run().dt)!==tick)seek(t);
+    requestAnimationFrame(loop);
+}
+function go(t,span){
+    pause();if(span)$('span').value=span;seek(t,true);
+}
+function setTrial(which){
+    trial=which;
+    for(const b of $('trials').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.at)===trial));
+    sensitivity();
+}
+function sensitivity(){
+    const id=(trial===4?'four':'seven')+$('lead').value,win=data.windows[id],s=win.trials[+$('substep').value];
+    const arr=s.values,lo=win.seconds[0],hi=win.seconds[1];
+    const f=i=>arr[3*i]+arr[3*i+1]+arr[3*i+2];
+    chart($('micro'),lo,hi,{zero:lo,dt:s.h_ms*.001,start:0,end:arr.length/3},[[f,mint,1.7]],null,data.takes[1].mass*9.81,s.no_contact.spans_s,[],true);
+    text('result',s.no_contact.longest_ms>0?fmtMs(s.no_contact.longest_ms)+' sans contact':'Appui maintenu · minimum de '+fr(s.min_total_N)+' N');
+    text('focusNote','Début à '+fr(lo,3)+' s. Impulsion verticale de '+fr(s.impulse_total_Ns,2)+' N·s sur '+fr((hi-lo)*1000,0)+' ms. '+(trial===4?'La coupure varie selon l’instant de reprise du calcul.':'Les 18 recalculs de cette marche conservent une réaction verticale positive.'));
+}
+function setTake(t){
+    const prev=switchTime(t);take=t;
+    $('time').max=run().commands-1;
+    go(prev);
+}
+function switchTime(t){
+    const now=tNow(),dst=data.takes[t],s=run(),i=currentStep();
+    if(!i)return now;
+    if(i===7)return now+dst.final.release_s-s.final.release_s;
+    if(i===4&&Math.abs(now-gapAt())<.18)return now+(t?17.194:17.662)-gapAt();
+    return now+dst.steps[i-1].first_crossing_s-s.steps[i-1].first_crossing_s;
+}
+function dragTime(e){
+    const cv=$('forces'),box=cv.getBoundingClientRect(),l=+cv.dataset.left,r=+cv.dataset.right;
+    const a=clamp((e.clientX-box.left-l)/(box.width-l-r),0,1);
+    seek(viewStart+a*(viewEnd-viewStart));
+}
+async function init(){
+    const ch=$('channels');
+    for(let j=0;j<3;j++){
+        ch.insertAdjacentHTML('beforeend','<div class="measure"><span><i class="dot" style="--c:'+colors[j]+'"></i>'+labels[j]+'</span><b id="f'+j+'"></b></div><div class="bar"><i id="bar'+j+'" style="--c:'+colors[j]+'"></i></div>');
+    }
+    tracks=await Promise.all(data.data.map(decode));
+    for(let i=0;i<2;i++)if(tracks[i].length!==data.takes[i].commands*N)throw Error('Table incomplète');
+    await Promise.all(Object.values(data.windows).flatMap(w=>w.trials.map(async s=>{s.values=await decode(s.series)})));
+    const columns=[
+      ['Retrait',s=>fr(s.final.release_s,3)+' s'],
+      ['Reprise avant retrait',s=>fmtMs(-s.final.sustained_wheel_start_ms)],
+      ['Roues au retrait',s=>fr(s.final.wheel_force_N)+' N'],
+      ['Jeu avant maximal²',s=>fr(s.final.dual_max_front_gap_mm,3)+' mm'],
+      ['Coupure avant max.²',s=>fmtMs(s.final.dual_front_clear_ms)],
+      ['Roulis maximal³',s=>fr(s.maxRoll,2)+'°'],
+      ['Durée totale',s=>fr(s.commands*s.dt,3)+' s']
+    ];
+    for(const [a,fn]of columns){
+        const tr=$('table').insertRow();for(const t of [a,...data.takes.map(fn)])tr.insertCell().textContent=t;
+    }
+    $('table').closest('table').insertAdjacentHTML('afterend','<p class="footnote" style="margin-top:8px">² Pendant le double appui commandé sur la 7ᵉ marche. ³ Sur le trajet complet.</p>');
+    for(let i=1;i<=7;i++){
+        const b=document.createElement('button');b.textContent=i;b.dataset.step=i;b.setAttribute('aria-label','Marche '+i);
+        b.onclick=()=>{go(run().steps[i-1].first_crossing_s+.35,'1.2');if(i===4||i===7)setTrial(i)};
+        $('steps').append(b);
+    }
+    for(const b of $('takes').querySelectorAll('button'))b.onclick=()=>setTake(+b.dataset.at);
+    for(const b of $('trials').querySelectorAll('button'))b.onclick=()=>setTrial(+b.dataset.at);
+    $('substep').onchange=$('lead').onchange=sensitivity;
+    $('time').oninput=e=>go(+e.target.value*run().dt);
+    $('span').onchange=()=>{align(tNow());paint()};
+    $('rate').onchange=()=>{epoch=performance.now();offset=tNow()};
+    $('prev').onclick=()=>{pause();seek(tNow()-.002)};
+    $('next').onclick=()=>{pause();seek(tNow()+.002)};
+    $('play').onclick=()=>{
+        if(playing){pause();return}
+        if(tick===run().commands-1)seek(0,true);
+        playing=true;syncPlayback();epoch=performance.now();offset=tNow();requestAnimationFrame(loop);
+    };
+    $('forces').onpointerdown=e=>{pause();drag=true;e.currentTarget.setPointerCapture(e.pointerId);dragTime(e)};
+    $('forces').onpointermove=e=>{if(drag)dragTime(e)};
+    $('forces').onpointerup=$('forces').onpointercancel=()=>{drag=false};
+    $('forces').onkeydown=e=>{
+        if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+            e.preventDefault();pause();seek(tNow()+(e.key==='ArrowRight'?.002:-.002));
+        }
+    };
+    $('gap').onclick=()=>{go(gapAt(),'.06');setTrial(4)};
+    $('transfer').onclick=()=>{go(release(),'.28');setTrial(7)};
+    $('restart').onclick=()=>{go(0,'all');$('rate').value='1';$('play').click()};
+    $('time').max=run().commands-1;
+    window.addEventListener('resize',()=>{paint();sensitivity()});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+    $('status').hidden=true;$('transfer').click();document.body.dataset.ready='true';
+}
+init().catch(error=>{text('status','Lecture impossible. Ouvrir ce fichier dans un navigateur récent. '+error.message);$('status').classList.add('bad');console.error(error)});
+</script>
+</body>
+</html>
