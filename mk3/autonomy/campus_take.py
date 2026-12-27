@@ -173,6 +173,9 @@ def execute(args):
         if trial.nav.tracker is not None:
             trial.nav.tracker.protect_sightline = True
         trial.stage.log.append(dict(event="protect sightline", t=0.))
+    if args.guide_departure:
+        trial.nav.guide_departure = True
+        trial.stage.log.append(dict(event="guide departure", t=0.))
     if args.yield_progress:
         trial.nav.yield_progress = True
         trial.stage.log.append(dict(event="yield progress", t=0.))
@@ -295,6 +298,7 @@ def main():
     parser.add_argument("--barrier-clearance", action="store_true", help="deploy the closure on clear floor and queue walkers along its whole width")
     parser.add_argument("--lane-yield", action="store_true", help="walkers check both sides of a constricted pass after waiting")
     parser.add_argument("--lane-queue", action="store_true", help="lane walkers wait for occupied turnarounds")
+    parser.add_argument("--guide-departure", action="store_true", help="require a single departing track with LiDAR evidence of free space")
     parser.add_argument("--yield-progress", action="store_true", help="exclude a pause between walkers from the progress timer")
     parser.add_argument("--lane-pass", action="store_true", help="lane walkers steer toward passing clearance before turning sharply")
     parser.add_argument("--guide-stride", action="store_true", help="pause a walking guide before reversing a moving stride")
@@ -341,7 +345,7 @@ def main():
         parser.error("--lane-pass requires follow_me and --lane-clearance")
     if args.hold_merge and not args.guard_merge:
         parser.error("--hold-merge requires --guard-merge")
-    if (args.guide_stride or args.guide_pass or args.guide_wait or args.guide_skate or args.guard_merge or args.turn_landing or args.shadow_search or args.protect_sightline or args.visible_bend) and args.mission != "follow_me":
+    if (args.guide_stride or args.guide_pass or args.guide_wait or args.guide_skate or args.guard_merge or args.turn_landing or args.shadow_search or args.protect_sightline or args.visible_bend or args.guide_departure) and args.mission != "follow_me":
         parser.error("guide options require follow_me")
     if (args.slide_round or args.yield_ball or args.reverse_support or args.roller_edge) and args.mission != "daily_round":
         parser.error("--slide-round, --reverse-support, --roller-edge and --yield-ball require daily_round")
