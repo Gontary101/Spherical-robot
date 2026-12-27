@@ -126,3 +126,69 @@ class Bend(unittest.TestCase):
         self.nav.sure = True
         self.q["t"] = 3.9
         self.assertIsNone(self.choose())
+
+
+class GuidedDetour(unittest.TestCase):
+    def setUp(self):
+        self.nav = SimpleNamespace(sure=True, prior=object(), p2m=object(), deaf=False, low=False,
+                                   pos=np.zeros(3), view=SimpleNamespace(clearance=self.room), guide_detour=True,
+                                   trail=[(i/10., 0., 0., 0., 0.) for i in range(30, 41)])
+        self.q = dict(t=4., x=np.array([0., 3.]), trail=list(np.array([
+            [0., 0.], [.5, 0.], [1., 0.], [1., .6], [1., 1.2], [1., 1.8], [1., 2.4], [.5, 2.7], [0., 3.]])))
+        self.rays = [((0., 0.), (1., 0.)), ((1., 0.), (1., 1.2)), ((1., 1.2), (0., 3.))]
+
+    def room(self, x, y, angle, edges=False):
+        self.assertTrue(edges)
+        return .07 if y == 0. else .03
+
+    def choose(self, t=4.):
+        from follow_visibility import visible_bend
+        return visible_bend(self.nav, self.q, t, lambda a, b: (tuple(a), tuple(b)) not in self.rays)
+
+    def test_only_first_leg_is_a_goal(self):
+        trail = self.nav.trail.copy()
+        np.testing.assert_array_equal(self.choose(), [1., 0.])
+        self.assertEqual(self.nav.trail, trail)
+        self.assertEqual(self.q["detour_until"], 8.)
+
+    def test_all_legs_must_be_visible(self):
+        for i in range(3):
+            leg = self.rays.pop(i)
+            self.assertIsNone(self.choose())
+            self.rays.insert(i, leg)
+
+    def test_freshness_clearance_and_continuity(self):
+        self.assertIsNone(self.choose(4.1))
+        self.q["trail"].pop(1)
+        self.assertIsNone(self.choose())
+
+    def test_unknown_or_constricted_footprint(self):
+        self.nav.view.clearance = lambda *a, **k: .059
+        self.assertIsNone(self.choose())
+
+    def test_never_select_an_old_station(self):
+        self.q["trail"][0:3] = list(np.array([[1., 0.], [.5, 0.], [0., 0.], [.5, .3]]))
+        self.assertIsNone(self.choose())
+
+    def test_no_detour_during_degraded_navigation(self):
+        for attr, value in (("sure", "provisional"), ("deaf", True), ("view", None),
+                            ("low", True), ("prior", None), ("p2m", None)):
+            original = getattr(self.nav, attr)
+            setattr(self.nav, attr, value)
+            self.assertIsNone(self.choose())
+            setattr(self.nav, attr, original)
+        self.assertNotIn("detour_until", self.q)
+
+    def test_only_after_a_full_second_of_standstill(self):
+        self.nav.trail.pop(0)
+        self.assertIsNone(self.choose())
+        self.nav.trail.insert(0, (3., .10, 0., 0., 0.))
+        self.assertIsNone(self.choose())
+
+    def test_expires_and_default_is_unchanged(self):
+        self.nav.guide_detour = False
+        self.assertIsNone(self.choose())
+        self.nav.guide_detour = True
+        self.assertIsNotNone(self.choose())
+        self.q["t"] = 8.1
+        self.assertIsNone(self.choose(8.1))

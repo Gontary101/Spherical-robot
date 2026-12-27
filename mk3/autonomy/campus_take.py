@@ -173,6 +173,9 @@ def execute(args):
         if trial.nav.tracker is not None:
             trial.nav.tracker.protect_sightline = True
         trial.stage.log.append(dict(event="protect sightline", t=0.))
+    if args.guide_detour:
+        trial.nav.guide_detour = True
+        trial.stage.log.append(dict(event="guide detour", t=0.))
     if args.guide_departure:
         trial.nav.guide_departure = True
         trial.stage.log.append(dict(event="guide departure", t=0.))
@@ -298,6 +301,7 @@ def main():
     parser.add_argument("--barrier-clearance", action="store_true", help="deploy the closure on clear floor and queue walkers along its whole width")
     parser.add_argument("--lane-yield", action="store_true", help="walkers check both sides of a constricted pass after waiting")
     parser.add_argument("--lane-queue", action="store_true", help="lane walkers wait for occupied turnarounds")
+    parser.add_argument("--guide-detour", action="store_true", help="consider the next measured bend when stalled behind a fence")
     parser.add_argument("--guide-departure", action="store_true", help="require a single departing track with LiDAR evidence of free space")
     parser.add_argument("--yield-progress", action="store_true", help="exclude a pause between walkers from the progress timer")
     parser.add_argument("--lane-pass", action="store_true", help="lane walkers steer toward passing clearance before turning sharply")
@@ -339,6 +343,8 @@ def main():
         parser.error("--lane-yield requires daily_round and --lane-clearance")
     if args.lane_queue and (not args.lane_clearance or args.mission != "follow_me"):
         parser.error("--lane-queue requires follow_me and --lane-clearance")
+    if args.guide_detour and not args.visible_bend:
+        parser.error("--guide-detour requires --visible-bend")
     if args.yield_progress and not args.protect_sightline:
         parser.error("--yield-progress requires --protect-sightline")
     if args.lane_pass and (not args.lane_clearance or args.mission != "follow_me"):
