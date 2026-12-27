@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>GYRA Mk3 · La tournée D41</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg width="40" height="40" viewBox="0 0 42 42" aria-hidden="true">
+   <g transform="rotate(-32 21 21)" fill="none" stroke="currentColor">
+    <circle cx="21" cy="21" r="18.2" stroke-width="2.6"/>
+    <ellipse cx="21" cy="21" rx="8.7" ry="18.2" stroke-width="2.6"/>
+    <path d="M3 21H39" stroke-width="2.6"/><circle cx="30" cy="21" r="4.3" stroke="#0d1d24" stroke-width="2" fill="#ff804d"/>
+   </g>
+  </svg>
+  GYRA <small>Mk3</small>
+ </div>
+ <span class="division">Carnet de mission</span>
+ <span class="version"><i></i>Simulation D41</span>
+ <button aria-label="Sources et limites" id="info" class="withIcon" data-icon="info">Sources et limites</button>
+</header>
+<main>
+<section class="desk" aria-label="Lecteur de la simulation">
+ <div class="stage">
+  <canvas id="map" aria-label="Plan du campus. Utilisez les flèches pour le déplacer et les touches plus et moins pour le zoom." tabindex="0"></canvas>
+  <div class="mapTitle">
+    <div class="eyebrow" id="scope">Campus simulé</div>
+    <div class="now"><span id="currentNo"></span><span id="currentName"></span></div>
+  </div>
+  <div class="actions">
+   <button id="plus" data-icon="plus" title="Agrandir"></button>
+   <button id="minus" data-icon="minus" title="Réduire"></button>
+   <button id="overview" data-icon="fit" title="Afficher toute la tournée"></button>
+   <button id="follow" data-icon="target" aria-pressed="false" title="Suivre le robot en gros plan"></button>
+   <button id="legend" data-icon="layers" title="Légende et couches" aria-expanded="false"></button>
+  </div>
+  <div id="layers" hidden>
+   <h3>Carte du campus</h3>
+   <label><input id="showTags" type="checkbox" checked> Noms des lieux</label>
+   <label><input id="showAll" type="checkbox" checked> Suite du trajet enregistré</label>
+   <label><input id="showPlan" type="checkbox" checked> Dernier chemin prévu</label>
+   <label><input id="showHeight" type="checkbox" checked> Relief du sol</label>
+   <div class="heightScale"><span>−0,5 m</span><i></i><span>+1,65 m</span></div>
+   <div class="mapKey"><i class="swatch fixed"></i>Objets fixes<i class="swatch unknown"></i>Sans relevé</div>
+   <p>Relief initial à 10 cm. Symboles mobiles agrandis. Le plan montre les positions simulées, indépendamment de la perception du robot.</p>
+  </div>
+  <div id="status" role="status">Vérification des traces…</div>
+  <div class="bottom">
+   <output id="measure"></output>
+   <div class="key">
+    <span><i class="past"></i>Parcouru</span>
+    <span id="futureKey"><i class="future"></i>Suite</span>
+    <span id="planKey"><i class="plan"></i>Prévu</span>
+    <span><i class="person"></i>Piéton</span>
+    <span id="carKey"><i class="car"></i>Voiture</span>
+    <span id="ballKey"><i class="ball"></i>Ballon</span>
+    <span id="dogKey"><i class="dog"></i>Balle</span>
+    <span id="barKey"><i class="barrier"></i>Barrière</span>
+   </div>
+  </div>
+ </div>
+ <div class="console">
+   <div class="controls">
+    <button id="play" data-icon="play" title="Lecture"></button>
+    <button id="prev" data-icon="prev" title="Étape précédente"></button>
+    <button id="next" data-icon="next" title="Étape suivante"></button>
+    <div class="time"><output id="clock">00:00,0</output><span> / 22:50,4</span></div>
+    <button id="reset" data-icon="reset" title="Revenir au départ"></button>
+    <div class="speed">
+     <select id="speed" aria-label="Vitesse de lecture">
+      <option value="0.05">× 0,05</option><option value="0.1">× 0,1</option><option value="0.25">× 0,25</option><option value="0.5">× 0,5</option><option value="1">× 1</option><option value="2">× 2</option><option value="4">× 4</option><option value="8">× 8</option><option value="16" selected>× 16</option><option value="32">× 32</option><option value="64">× 64</option>
+     </select>
+    </div>
+   </div>
+   <div class="graphs">
+    <div class="values">
+     <div>Vitesse <strong id="velocity">—</strong></div>
+     <div>Tangage <strong id="pitch">—</strong></div>
+    </div>
+    <div id="strips">
+      <canvas id="plots" aria-hidden="true"></canvas>
+      <input id="seek" type="range" min="0" max="1370.4" step="any" value="0" aria-label="Temps simulé">
+    </div>
+   </div>
+ </div>
+</section>
+<aside>
+ <div class="editorial">
+   <div class="eyebrow">Essai de navigation &nbsp; / &nbsp; D41</div>
+   <h1>La <em>tournée</em></h1>
+   <div class="stats">
+    <div>480,6 <small>m</small></div>
+    <div>22<small> min </small>50<small> s</small></div>
+    <div>20<small> / 20 étapes</small></div>
+   </div>
+   <p>Un aller-retour sur le campus, du retrait du pain au dépôt des livres. Le film utilise d’autres prises.</p>
+ </div>
+ <nav aria-label="Repères de lecture">
+   <button id="stepsTab" aria-pressed="true">Étapes</button>
+   <button id="eventsTab" aria-pressed="false">Événements</button>
+   <button id="ballTab" aria-pressed="false">Ballon <span>× 2</span></button>
+ </nav>
+ <div id="pages">
+   <section id="stepsList" aria-label="Les 20 étapes"></section>
+   <section id="eventsList" aria-label="Les 7 événements" hidden></section>
+   <section id="flight" aria-label="Chronologie du ballon" hidden>
+     <h2>Un lancer, deux impacts</h2>
+     <p>Le ballon de 430 g atteint la coque, rebondit sur la main courante et la rampe, puis heurte à nouveau le robot.</p>
+     <button id="replay" class="withIcon" data-icon="play">Revoir le vol à × 0,1</button>
+     <div class="altitude">Altitude du centre <output id="alt"></output></div>
+     <div id="ballChart">
+       <canvas id="height"></canvas>
+       <input id="scrub" type="range" min="478.102" max="480.322" step="any" value="478.102" aria-label="Temps du vol">
+     </div>
+     <div id="hits"></div>
+     <p class="fineprint">Les heures repèrent le début de chaque épisode de force. Les pics et les impulsions normales couvrent tous les pas actifs du témoin D41b. Le relevé limité aux indentations donne 2,079 N·s pour le second impact.</p>
+   </section>
+ </div>
+ <button id="notice" class="withIcon" data-icon="info">Deux contacts · qualification en échec</button>
+</aside>
+</main>
+<dialog id="notes" aria-labelledby="notesHeading">
+ <div class="dialogBar"><span class="eyebrow">GYRA Mk3 &nbsp; / &nbsp; D41</span><button id="close" data-icon="close" title="Fermer"></button></div>
+ <article>
+ <h2 id="notesHeading">Lire la simulation</h2>
+ <p>Cette tournée continue dure <b>22 min 50,4 s</b>. Le film est monté avec des prises distinctes. Le robot simulé de 35,58 kg reçoit une carte partielle, des destinations et une estimation bruitée de sa pose. Les positions affichées viennent du monde simulé. Aucun nuage LiDAR n’est enregistré dans cette trace.</p>
+ <h3>Commandes</h3>
+ <p>Faites glisser la carte pour la déplacer. Utilisez la molette ou pincez pour zoomer. Touchez un lieu nommé, une étape ou un événement pour examiner la scène. Les deux courbes partagent le même curseur temporel. Hors des commandes, la barre d’espace lance ou suspend la lecture. Les flèches gauche et droite avancent ou reculent de 5 s hors de la carte.</p>
+ <h3>Le bilan et ses limites</h3>
+ <p>Les 20 objectifs sont atteints en 480,6 m, sans assistance ni chute enregistrée. Vitesse maximale de l’essai <b>1,03 m/s</b>. Choc maximal sur le chargement <b>1,49 g</b>. L’écart à la destination finale vaut 26 cm et −6,7° au contrôle. Seule la pose d’arrivée est évaluée. La liaison électrique au chargeur n’est pas modélisée.</p>
+ <p>Le ballon touche deux fois la coque. La règle sans contact et le contrôle à impact unique sont donc en échec. La main courante est à 1,97 m d’altitude et la rampe est inclinée à 8°. Le second impact intègre aussi l’action dans la marge du solveur. La balle du chien est un autre objet.</p>
+ <p>Entre robot et piéton, l’écart minimal échantillonné vaut 130,07 mm et la borne entre disques de navigation et piétons vaut 113,03 mm. Les passants simulés peuvent attendre ou dévier. La borne d’un passage entre un piéton et un étal tombe à 0,000607 mm. Aucune marge de sécurité réelle ni capacité de reconnaissance de personnes n’est établie ici.</p>
+ <h3>La carte et les courbes</h3>
+ <p>Repère métrique local, +X à droite, +Y en haut. Le fond représente la carte initiale des hauteurs moyennes sur des cellules de 10 cm, avec quelques empreintes fixes de la scène physique. Le mobilier mobile est omis, sauf le battant de porte schématisé et le ballon. Les symboles sont agrandis pour la lecture. Les noms désignent des destinations du scénario.</p>
+ <p>La courbe de vitesse représente la composante longitudinale signée. Le tangage est en degrés. Les profils et la carte utilisent 13 705 échantillons de la base à environ 10 Hz. L’affichage interpole les positions et conserve les valeurs extrêmes en dehors du premier et du dernier instant échantillonné. Certains pics et contacts brefs échappent à cet aperçu.</p>
+ <p>La flèche orange indique le cap du robot, y compris en marche arrière. La suite du trajet montre la trace enregistrée à venir. Le pointillé vert représente le dernier chemin proposé disponible, conservé une fois sur deux et masqué après 0,5 s. Chaque étape affiche la distance et la durée depuis la précédente, puis son heure de validation. Sur la carte du vol, les tirets jaunes dessinent la suite du vol enregistré et le trait jaune plein représente le vol déjà parcouru. Les événements signalent les déclenchements du scénario, parfois avant la première position présente à l’écran.</p>
+ <p>Le vol détaillé commence à 478,102 s, 2 ms après le lancer, sans interpoler le repositionnement du ballon. Il couvre 1 265 états du calcul passif D41b, dont 1 111 poses vérifiées face à la trace D41 à 500 Hz. Le centre du ballon inclut le décalage local de 110,02 mm par rapport à son origine de simulation. Le reste de la tournée est affiché au rythme des poses du robot.</p>
+ <h3>Sources vérifiées</h3>
+ <p>Les empreintes SHA-256 ci-dessous identifient l’archive de preuves, la trace et les entrées compactes contrôlées à la construction. Le lecteur vérifie les quatre blocs de données intégrés à chaque ouverture.</p>
+ <dl id="digests"></dl>
+ </article>
+</dialog>
+<script>
+'use strict';
+const META=@@META@@;
+const DATA=@@BLOCKS@@;
+@@SCRIPT@@
+</script>
+</body>
+</html>
