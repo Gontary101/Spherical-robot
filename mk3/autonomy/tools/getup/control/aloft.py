@@ -24,7 +24,7 @@ class Aloft:
     LAG, DELAY = 2, 0.005                     # samples, s until a torque shows
     FREE, BOUND, DRAG = 0.45, 0.25, 2.0       # share of a free wheel's answer; N m that something else may do to it
     G0, G1, T_FALL, T_HANDS = 3.0, 12.0, 0.020, 0.060       # m/s^2; s of free fall until it believes it, and where somebody held it (18 mm)
-    PEAK, RATE = 100.0, 19.0                  # N m of each wheel motor and rad/s between body and wheel when it turns the body in the air
+    PEAK, RATE = 60.0, 19.0                  # N m of each wheel motor and rad/s between body and wheel when it turns the body in the air
     AMPS, VOLT = 80.0, 45.0                   # what the battery gives for it, both packs (one pack: 55)
     T_CLIMB = 0.6                             # s neither wheel carries before it counts on stairs
     LATE, KW = 0.015, 0.7                     # s it wants to be still before the ground comes; share of the torque it counts on for stopping

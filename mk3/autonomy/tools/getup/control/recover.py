@@ -120,12 +120,12 @@ class GetUp:
                 d = W.clamp(10.0 * (W.clamp(4.0 * e, -most, most) - s["w"]), -18, 18) * min(steep / 0.05, 1.0)
                 d = d if w_away is None else W.clamp(KW * (w_away - s["w"]), -18, 18)
                 T[0], T[1] = T[0] - d, T[1] + d
-            if hasattr(self, "escape_t") and self.t - self.escape_t > .20 and steep < .03:
+            if hasattr(self, "escape_t") and self.t - self.escape_t > .10 and steep < .03:
                 # On level ground, steer the eccentric body to dissipate the pitch
                 # momentum about the ground. The lower wheel estimates rolling speed.
                 spin = w[0] if lean > 0 else w[1]
                 self.ve += min(1., dt / .08) * (.295 * (spin + 1.20 * rate) - self.ve)
-                ref = W.clamp(2. * self.ve, -1., 1.)
+                ref = W.clamp(2.6 * self.ve, -1.20, 1.20)
                 T[0] = T[1] = W.clamp(12. * (swing - ref) + 2.5 * rate - 3.5 * math.sin(swing), -18., 18.)
             ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.3 and abs(w[0]) + abs(w[1]) < 1.0
             self.quiet = self.quiet + dt if ok else 0.0
