@@ -783,3 +783,17 @@ The three 106 s preflights of G50 were incomplete and screened as such. They pas
 In G51 an extension of at most four seconds can follow a moving interval when the same track is now waiting. A turn must still have been proposed during the previous second for this track. A second waiting extension is prohibited. A fresh measurement, the standstill condition, map registration, sightline and clearance checks are still required for the new interval. The extension cannot prolong the identity deadline or change the allowed mission duration.
 
 Campus32 changes only navigation to `9ffd224`. Rebuild it as for campus31 with `--nav 9ffd224 --control 8935820 --climb ba58a34 --world 29ed3ab`. The archive SHA-256 is `02a7989aaa726e9d577b74edb205b092092698477a8ae9ce9158cfaca4ab0244`, index SHA-256 `512f8f5b47bc98d38634c16dc4ae2543d343147118a2b0ecfdf571ce38847184`. The same external trial launcher accepts this package.
+
+### Campus32 guide results on this host
+
+In three separate 106 s preflights, the nominal physical channels agreed with G45 and the second perturbed case agreed with G47. The first perturbed case agreed with G47 up to its first recorded divergence at 96.668 s. Its front longitudinal peak through 106 s was 167.01 N. The difference in trajectory precedes the lip. The isolated 100–103 s mechanical comparison and the full runs answer different questions.
+
+All three independently started full runs agreed with their preflights on all 6,361 recorded poses and compared channels. The measured clearance, sweep, cadence and load screens passed in each. All runs had zero stale, ambiguous or incorrect confirmations. One of three missions passed.
+
+| Depth seed | Reached | Clock (s) | Fresh scans | Last confirmation (s) | Outcome |
+|---|---:|---:|---:|---:|---|
+| 0 | 3/4 | 209.1 | 1798/2091 | 183.9 | Failed after 25.1 s without confirmation. Regression from G45. |
+| 1 | 3/4 | 230.0 | 2046/2300 | 210.4 | Timed out at the market. |
+| 2 | 4/4 | 212.4 | 2066/2124 | 212.3 | Passed. Fresh measurements at all four arrivals. One counted front impact within the absolute and repetition limits. |
+
+The GYRA-Guide32 archive contains the full panel, including both failures. The nominal loss illustrates why line-of-sight projections alone do not validate tracking. An independent 189 s replay agreed through 11,341 recorded poses. A diagnostic restart revealed at most two LiDAR points and at most one depth return within 34 cm of the last estimated centre at each scan from 184.1 through 186.4 s, in the logged height band. At 186.5 s the avoidance tracker again measured the same ID. The 1.2 s confirmation deadline had elapsed, so this could not safely renew the order. The earlier G45 success and the later G51 seed-2 success involve different programs and are not a two-seed pass of one build.
