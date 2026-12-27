@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>GYRA Mk3 · Table de montage</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 42 42" width="36" height="36" fill="none" stroke="currentColor">
+  <circle cx="21" cy="21" r="18" stroke-width="1.5"/><path stroke-width="1.5" d="M5 26 A17 15 0 0 1 36 16 M12 35 A17 15 0 0 0 30 7"/>
+  <circle cx="21" cy="21" r="4" fill="currentColor" stroke="none"/></svg>GYRA <b>Mk3</b></div>
+  <div class="divider"></div>
+  <h1>Table de montage</h1>
+  <div class="right"><span class="modeTag" id="edition">Édition __TYPE__</span><button id="help" class="quiet" title="Aide et provenance" aria-label="Aide et provenance">?</button></div>
+</header>
+<main>
+<section id="stage">
+  <div id="viewport" tabindex="0" aria-label="Vue en trois dimensions. Glisser pour tourner, molette pour zoomer.">
+    <canvas id="scene" aria-label="Robot GYRA Mk3 et ses pièces en trois dimensions"></canvas>
+    <div id="head">
+      <div>
+        <span class="micro" id="stageNumber">02 &nbsp; / &nbsp; Assemblage</span>
+        <h2 id="stageTitle">Robot assemblé</h2>
+      </div>
+      <div class="tools">
+        <button id="fit" title="Recadrer (F)" aria-label="Recadrer">
+        <svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button id="zoomIn" title="Rapprocher (+)" aria-label="Rapprocher"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+        <button id="zoomOut" title="Éloigner (−)" aria-label="Éloigner"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="reset" title="Vue initiale (R)" aria-label="Réinitialiser la vue"><svg viewBox="0 0 24 24"><path d="M5 9a7.8 7.8 0 1 1-.2 5M4 4v5h5"/></svg></button>
+      </div>
+    </div>
+    <div id="leftTools">
+      <button id="rotate" aria-pressed="false" title="Tourner autour du modèle"><svg viewBox="0 0 24 24"><path d="M10 16.9c-5.3-.45-8.6-2.7-8-5.1C2.5 9.5 7 8 12 8s9.5 1.5 10 3.8c.4 1.95-1.85 3.6-5.2 4.5M7 13l4 4-4 3M12 4v7"/></svg>Rotation</button>
+      <button id="slice" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v20M17 7l-4 4M19 11l-6 6M18 16l-3 3"/></svg>Coupe</button>
+      <button id="isolate" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M12 3 21 8v9l-9 5-9-5V8zM3 8l9 5 9-5M12 13v9"/></svg>Isoler</button>
+    </div>
+    <div id="foot">
+      <div id="compass"><canvas width="170" height="144" id="widget"></canvas></div>
+      <div id="feedback" aria-live="polite"></div>
+      <div id="frameMark"><div id="scaleBar"></div><span id="scale"></span></div>
+    </div>
+    <div id="loadscreen">
+      <div class="orb"></div>
+      <div class="micro">GYRA Mk3 &nbsp; / &nbsp; CAO</div>
+      <h2 id="loading">Préparation de la scène</h2>
+      <progress id="progress" value="0" max="100"></progress>
+      <div id="loadMsg">Lecture des données intégrées</div>
+    </div>
+  </div>
+  <div class="transport">
+    <div class="stack rail">
+      <div class="compact">
+        <button class="play" id="play" title="Lire ou mettre en pause (espace)" aria-label="Lire le montage"><svg id="playIcon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/></svg></button>
+        <button id="prev" class="tiny" title="Pose précédente" aria-label="Pose précédente"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+        <button id="next" class="tiny" title="Pose suivante" aria-label="Pose suivante"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+        <output id="number">216 <span>/ 216</span></output>
+      </div>
+      <div class="compact">
+        <button id="spread">Éclaté</button>
+        <button id="built" aria-pressed="true">Assemblé</button>
+        <select id="speed" aria-label="Vitesse de lecture"><option value="1">× 1</option><option value=".5">× 0,5</option><option value=".25">× 0,25</option><option value=".1">× 0,1</option></select>
+      </div>
+    </div>
+    <div class="meter">
+      <input id="scrub" aria-label="Position de l’assemblage" type="range" value="215" min="0" max="215" step="1">
+      <div id="ruler"><span>00 s</span><span>03 s</span><span>06 s</span><span>09 s</span></div>
+    </div>
+    <div id="cutbox" hidden>
+      <div class="stack"><b>Coupe</b><button id="flip" class="tiny" title="Inverser le côté">Inverser</button></div>
+      <input id="plane" aria-label="Position de la coupe" type="range" min="0" max="1000" value="500">
+      <select id="planeAxis" aria-label="Axe de la coupe"><option value="1">Y · Gauche / droite</option><option value="0">X · Avant / arrière</option><option value="2">Z · Haut / bas</option></select>
+    </div>
+    <div class="row low"><span id="explain">Glisser pour tourner · Maj + glisser pour déplacer · Cliquer pour sélectionner</span><span id="fidelity">Pose du film</span></div>
+  </div>
+</section>
+<aside id="catalog">
+  <div class="intro">
+    <div class="stack"><div class="micro">Nomenclature</div><button id="clear" class="tiny">Tout afficher</button></div>
+    <div class="counts"><b>1 261</b> pièces <i></i> <b>454</b> liaisons vissées <i></i> <b>35</b> câbles</div>
+  </div>
+  <div class="filters">
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><input id="query" type="search" placeholder="Nom, référence, matériau…" aria-label="Chercher une pièce"></label>
+    <div class="choices">
+      <select id="group" aria-label="Sous-ensemble">
+        <option value="all">Tous les ensembles</option><option value="bare">Sans les roues</option>
+        <option value="wheel">Roues et transmission</option><option value="arm">Bras et roulettes</option>
+        <option value="shell">Coques et bandages</option><option value="core">Plateaux et rebords</option>
+        <option value="power">Batteries</option><option value="mast">Mât et capteurs</option>
+        <option value="cables">Câblage</option><option value="fasteners">Visserie</option>
+      </select>
+      <button id="screws" title="Masquer ou afficher la visserie" aria-pressed="false">Sans vis</button>
+    </div>
+  </div>
+  <div id="card">
+    <div id="detail"></div>
+    <div id="browse">
+      <h3>Points d’intérêt</h3>
+      <div id="shortcuts"></div>
+    </div>
+  </div>
+  <div class="stack results"><h3 id="result">Pièces</h3><button class="tiny" id="sort">A → Z</button></div>
+  <div id="list" aria-label="Références disponibles"></div>
+  <div class="base"><span>Simulation d’ingénierie</span><button class="tiny" id="about">Données et limites ↗</button></div>
+</aside>
+</main>
+<dialog id="info">
+  <div class="stack"><span class="micro">GYRA / Mk3</span><button class="quiet" id="close" aria-label="Fermer">×</button></div>
+  <h2>Examiner le montage</h2>
+  <p>Les 216 poses centrales viennent du plan d’assemblage tourné à 24 images par seconde dans Blender. La première correspond à l’image 72 du film, la dernière à l’image 287, en comptant depuis zéro. Les câbles suivent aussi leur trajectoire calculée. La caméra est libre. En lecture depuis le robot assemblé, elle passe de la vue du dessus à la vue de trois quarts. Tourner soi-même la vue interrompt ce mouvement.</p>
+  <h3>Commandes</h3>
+  <p>Tourne le modèle avec le pointeur, déplace-le avec Maj et zoome à la molette ou avec deux doigts. Sélectionne une pièce dans la vue ou dans la liste. Un double clic l’isole. Appuie sur F pour recadrer, R pour revenir au robot et sur les flèches pour examiner les poses une par une.</p>
+  <p>En coupe, le curseur déplace un plan dans le repère de la scène. Les surfaces sont ouvertes sur ce plan. Les dimensions de la fiche correspondent à la boîte englobante de la référence assemblée dans la CAO. Les masses sont arrondies par référence. Certaines entrées désignent plusieurs objets, dont les groupes de 39 cellules et leurs embouts.</p>
+  <h3>Portée de l’étude</h3>
+  <p id="description"></p>
+  <p>Le rendu d’atelier présente les formes nominales avant contact des pneus, avec une lumière et des matières simplifiées. Il omet le flou d’exposition du film. Les surfaces montrées ici proviennent du jeu géométrique 854c76f. Les essais de résistance et les modifications ultérieures des roulements sont distincts. Ces données ne donnent pas d’autorisation de fabrication.</p>
+  <div id="fingerprint"></div>
+</dialog>
+<script id="dataMeta" type="application/octet-stream">__MANIFEST__</script>
+<script id="dataMesh" type="application/octet-stream">__MODEL__</script>
+<script id="dataMotion" type="application/octet-stream">__MOTION__</script>
+<script id="dataTable" type="application/octet-stream">__TABLE__</script>
+<script>/*CODE*/</script>
+</body>
+</html>

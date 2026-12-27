@@ -99,3 +99,5 @@ master once to AAC, creates seven chapter marks, and decodes the final file
 to check timestamps, boundaries, audio length, loudness and peaks. Keep the
 resulting JSON and `CREDITS.txt` with the film. This verification makes no
 decision on release of the physical machine.
+
+The [offline 3D inspector](inspect/) replays the 216 Blender poses, retaining every catalogue entry.
