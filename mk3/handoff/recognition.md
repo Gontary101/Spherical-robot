@@ -1,4 +1,16 @@
 # Object recognition (state 23 December, 12:45 UTC, frozen)
+
+### Additional development replay
+
+The [six daylight prefixes](../recognition/report_study/RESULTS.md)
+separate a current two-view observation from a remembered label. The first
+rule abstains on the only correct report. A later geometric check recovers
+that opportunity offline and can still accept a plausible lookalike.
+No new decision goes into navigation. [Reproduction and tests](../recognition/report_study/README.md)
+include 33 unit checks and the six compact logs. Seeds 10 through 17 remain
+reserved for a frozen protocol.
+
+### Earlier baseline
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
 ## Now

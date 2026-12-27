@@ -1,0 +1,38 @@
+test_camera_model (test_ball_report.ProjectInputs.test_camera_model) ... ok
+test_memory_retains_old_evidence (test_ball_report.ProjectInputs.test_memory_retains_old_evidence) ... ok
+test_allowed (test_ball_report.Report.test_allowed) ... ok
+test_ambiguity (test_ball_report.Report.test_ambiguity) ... ok
+test_bearing (test_ball_report.Report.test_bearing) ... ok
+test_clock (test_ball_report.Report.test_clock) ... ok
+test_development_only (test_ball_report.Report.test_development_only) ... ok
+test_disk (test_ball_report.Report.test_disk) ... ok
+test_empty (test_ball_report.Report.test_empty) ... ok
+test_failed_look (test_ball_report.Report.test_failed_look) ... ok
+test_frame (test_ball_report.Report.test_frame) ... ok
+test_indistinguishable (test_ball_report.Report.test_indistinguishable) ... ok
+test_invalid_floats (test_ball_report.Report.test_invalid_floats) ... ok
+test_label_exclusion (test_ball_report.Report.test_label_exclusion) ... ok
+test_measurement (test_ball_report.Report.test_measurement) ... ok
+test_parallax (test_ball_report.Report.test_parallax) ... ok
+test_predictions_have_no_authority (test_ball_report.Report.test_predictions_have_no_authority) ... ok
+test_rear_and_simultaneous (test_ball_report.Report.test_rear_and_simultaneous) ... ok
+test_stale (test_ball_report.Report.test_stale) ... ok
+test_thresholds (test_ball_report.Report.test_thresholds) ... ok
+test_failed_end (test_study.Study.test_failed_end) ... ok
+test_full_attempt_count (test_study.Study.test_full_attempt_count) ... ok
+test_map_between_start_and_end (test_study.Study.test_map_between_start_and_end) ... ok
+test_partial (test_study.Study.test_partial) ... ok
+test_separate_ground_truth (test_study.Study.test_separate_ground_truth) ... ok
+test_all_boundary_angles (test_view_audit.Disk.test_all_boundary_angles) ... ok
+test_collinear (test_view_audit.Disk.test_collinear) ... ok
+test_constant_magnitude (test_view_audit.Disk.test_constant_magnitude) ... ok
+test_histories (test_view_audit.Disk.test_histories) ... ok
+test_invariance (test_view_audit.Disk.test_invariance) ... ok
+test_lens_budget (test_view_audit.Disk.test_lens_budget) ... ok
+test_singular (test_view_audit.Disk.test_singular) ... ok
+test_symmetric (test_view_audit.Disk.test_symmetric) ... ok
+
+----------------------------------------------------------------------
+Ran 33 tests in 0.402s
+
+OK

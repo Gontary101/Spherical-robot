@@ -1,0 +1,124 @@
+{
+  "scope": "post hoc diagnostic only, original policy unchanged",
+  "runs": [
+    {
+      "seed": 0,
+      "sha256": "36ca237e03c83cab63c3e580bd13027a2011277ec20c5aa9dfa4767a97848d7d",
+      "attempts": [
+        {
+          "frozen": "inspection_failed",
+          "pair_count": 0
+        }
+      ]
+    },
+    {
+      "seed": 1,
+      "sha256": "c0855a9f696a11eb9764d8473e2bf9a8fb5f2065bd755e34edd06b72fd5cf3b0",
+      "attempts": [
+        {
+          "frozen": "terminal_miss",
+          "pair_count": 0
+        },
+        {
+          "frozen": "terminal_miss",
+          "pair_count": 0
+        }
+      ]
+    },
+    {
+      "seed": 2,
+      "sha256": "55d908dc3397966fdff902056c51be1f792eb881188b62ae020aa955685b0124",
+      "attempts": [
+        {
+          "frozen": "terminal_miss",
+          "pair_count": 0
+        }
+      ]
+    },
+    {
+      "seed": 3,
+      "sha256": "b519b876b412c7316ebc355a1770214ec14bae39b4471ab217f7fa03b9fed588",
+      "attempts": []
+    },
+    {
+      "seed": 4,
+      "sha256": "210b1b0e1099c469522f3eb50b2591e424a03967c194bf8a775b81eedcb64b14",
+      "attempts": [
+        {
+          "frozen": "insufficient_parallax",
+          "pair_count": 5,
+          "pairs": [
+            {
+              "time": 7.4,
+              "baseline_m": 0.4564902086278689,
+              "nominal_deg": 9.251600855723376,
+              "triangle_deg": 0.0,
+              "disk_deg": 7.495872928611416,
+              "sufficient_lens_radius_m": 0.023344049623847465
+            },
+            {
+              "time": 7.8,
+              "baseline_m": 0.42182170966391835,
+              "nominal_deg": 6.984022432291293,
+              "triangle_deg": 0.0,
+              "disk_deg": 5.349833287222531,
+              "sufficient_lens_radius_m": 0.003248011586574091
+            },
+            {
+              "time": 8.0,
+              "baseline_m": 0.40827804423300657,
+              "nominal_deg": 9.197702882921957,
+              "triangle_deg": 0.0,
+              "disk_deg": 7.5635648328455245,
+              "sufficient_lens_radius_m": 0.023624271453260966
+            },
+            {
+              "time": 8.2,
+              "baseline_m": 0.3877392331797526,
+              "nominal_deg": 12.010634527697128,
+              "triangle_deg": 2.063571703474397,
+              "disk_deg": 10.306139641402655,
+              "sufficient_lens_radius_m": 0.04865775845645595
+            },
+            {
+              "time": 10.8,
+              "baseline_m": 0.2563606585356089,
+              "nominal_deg": 0.5687298022233281,
+              "triangle_deg": 0.0,
+              "disk_deg": 0.0,
+              "sufficient_lens_radius_m": null
+            }
+          ],
+          "best": {
+            "time": 8.2,
+            "baseline_m": 0.3877392331797526,
+            "nominal_deg": 12.010634527697128,
+            "triangle_deg": 2.063571703474397,
+            "disk_deg": 10.306139641402655,
+            "sufficient_lens_radius_m": 0.04865775845645595
+          },
+          "terminal_scores": [
+            0.949,
+            0.949
+          ],
+          "passes_disk": true,
+          "exploratory_xy": [
+            11.07982498470704,
+            0.42290132011457027
+          ],
+          "exploratory_error_m": 0.04029724760214107
+        }
+      ]
+    },
+    {
+      "seed": 5,
+      "sha256": "ac58d75467dabce15a4e5a35bfc03db92438cc2955b370218bd42a76d53bb991",
+      "attempts": [
+        {
+          "frozen": "inspection_failed",
+          "pair_count": 0
+        }
+      ]
+    }
+  ]
+}
