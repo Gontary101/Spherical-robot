@@ -663,3 +663,36 @@ The survey must admit a line from the robot to the current centre and from the t
 The six-second prototype tests used the original campus28 program with the proposed acquisition filter applied to the initial selection only. Their 10 Hz logs for seeds zero and one reproduced the original motion, command decisions and track observations byte for byte. For seed two, the first acquisition moved to 3.2 s. It had 23 fresh and zero ambiguous observations, versus 22 fresh and 22 ambiguous before the change. These prefixes do not establish an arrival. The production version also vetoes recent coasting competitors and reacquisition after a map reset. Its independent unit tests cover both vetoes, repeated fixed returns, oscillating centroids, two simultaneous candidates and map registration.
 
 The campus29 archive uses navigation `e8c7e93`, control `8935820`, world `29ed3ab` and the same table and checkpoints as campus28. Archive SHA-256 is `0fa23dba4016f67244a3d5a133e72f94770885feb9e7c1d31cf58a56fa55a245`, file index SHA-256 is `78801c43812d88a69e8e90c00adb137443b5e1fda2e9823e57dd52c92c5a31fb`.
+
+#### Following a measured detour around a parapet
+
+The second camera perturbation can now acquire the departing guide. The first still encountered another problem near a parapet. At 38.0 s, the direct sightline crossed tall map cells. One measured corner point with two clear legs, near (14.82, 2.43) m, failed the footprint check by 40 mm. Another point near (14.25, 1.83) m had 74 mm of room, yet lacked a clear leg all the way to the current guide. Other available turns were on the trail behind the robot. The first variant remained on the wrong side of the fence, despite continued correct observations of the guide.
+
+The optional `--guide-detour` requires `--visible-bend`. If at least one second of recent progress history shows the robot still within 100 mm, allow a four-second search for a longer measured turn. All proposals require a fresh guide observation, a reliable map registration and a blocked direct sightline. Starting at the guide, truncate history at the first gap over 800 mm. If the robot is within 500 mm of the remaining trail, look forward from the nearest point. Require a clear first destination with 60 mm of room including edge checks and at least 1.75 m separation from the guide. A third leg is possible if a later measured point 0.25 to 1.75 m away links the first destination and the guide. Each sightline must be clear of measured tall obstacles. Only the first destination is offered to normal motion planning. The second point grants no authority for a move. The existing obstacle, acceleration, terrain and progress gates stay in force.
+
+A campus29 prototype made the first new motion proposals at 29.5, 37.8 and 39.1 s for depth seeds 0, 1 and 2. All three kept the guide through the first minute. The first perturbed case reached (13.81, 3.77) m by 59.9 s, versus (12.69, 1.55) m without this proposal. Shortened runs still return nonzero status. They cannot establish completion.
+
+Campus30 packages the detour and the diagnostic `--depth-seed` option. Its navigation commit is `ddb2334`, with the same world, controller, table and checkpoints as campus28. The archive SHA-256 is `d4c1d616ec94725a165b2ed04f865e474ad8dc4f837e808a5acdd0c84100d12c` and file index SHA-256 is `9fcb54b63e6d4c2812012490b50580ad0984fc8fae5f54b15a60b85fbbc8e022`. The external launcher recognizes the archive digest. The new camera option changes only the independent depth model. The report checks both initial and final logs against independently regenerated camera parameters. The world seed remains zero.
+
+```bash
+REPO=$PWD
+ARCHIVE=$(realpath campus30.zip)
+python mk3/autonomy/tools/campus_bundle.py "$ARCHIVE" --nav ddb2334 \
+  --control 8935820 --world 29ed3ab --checkpoints --table "$TABLE" \
+  --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+for CAMERA in 0 1 2
+do
+  mkdir "fresh30-$CAMERA"
+  python -m zipfile -e "$ARCHIVE" "fresh30-$CAMERA"
+  (
+    cd "fresh30-$CAMERA" || exit 2
+    OPTIONS=()
+    if [ "$CAMERA" != 0 ]; then OPTIONS+=("--depth-seed=$CAMERA"); fi
+    bash "$REPO/mk3/autonomy/tools/campus_guide.sh" "$ARCHIVE" "${OPTIONS[@]}"
+    printf '%d\n' "$?" > launcher.status
+    PYTHONPATH=$PWD/mk3/autonomy python mk3/autonomy/tools/campus_sweep.py panel/follow_me-0/follow_me.json --out sweep.json
+  )
+done
+```
+
+As in G45, the local analysis recorded the uncut run without extracting clips. The local runs did not retain periodic checkpoints. The independent camera variants have a separate diagnostic flag in the initial settings and the final scenario events. A host should preserve each launcher status, including a failure, and report the full set of attempted seeds.
