@@ -11,6 +11,7 @@ import shapely
 
 import body as B
 import iface as I
+import supply
 import wiring
 from assemble import MODULES
 from base import *
@@ -157,7 +158,10 @@ def packs():
 def interconnect(avg):
     """Ladder strips between the groups of cells: three rungs of 8 mm copper 0.3 (the nickel carries a tenth, not counted). Copper at 60 C."""
     A, rho, c = B.W_RUNG * B.T_CU, 2.0e-8, 385.0 * 8960.0
-    for case, I, what in (("one pack alone, 60 A", 60.0, "BMS limit"), ("climbing peak", 31.0, "half of the robot's peak"), ("stairs, average", avg / 44.0 / 2, "for minutes")):
+    peak = supply.discharge(supply.stairs(S.RS04)[1])
+    for case, I, what in (("one pack alone, 60 A", 60.0, "BMS limit"),
+                          ("climbing peak", peak.current_a / 2, "half of the requested peak"),
+                          ("stairs, average", supply.discharge(avg, 1).current_a, "one pack, for minutes")):
         j = I / 3 / A
         q = (j * 1e6) ** 2 * rho * A * 1e-6                        # W per metre of rung
         if "average" in case:                                       # both sides of the rung: 1 mm of silicone or plastic to the floor and the cells, then as warm as the cells
@@ -204,39 +208,15 @@ def mast():
 
 
 # ------------------------------------------------------------------------------------------------ power
-R_PH, KT = S.RS04["R_line"] / 2, S.RS04["kt"]
 CAP_WH = 2 * 13 * 3 * 3.6 * 5.0
-# consumer: W on the 12 / 24 V side (the last one on the bus): all on | as the software runs today | sleeping while it drives by day | standing, awake | parked
-# est = my estimate, to be measured on the bench. "today": nothing is throttled, only the coil driver holds the contactor by itself. The range uses "today";
-# "sleeping" needs perception inside 10 W and one camera at 15 Hz, the rear one only for driving backwards and for stairs: not shown yet
-LOADS = {
-    "Orin NX 16 GB (nvpmodel 15 W | 15 W | 10 W | 10 W, half loaded | suspend, wake by CAN or network)": (15.0, 15.0, 10.0, 6.5, 0.8),
-    "J401 carrier, NVMe, exhaust fan incl. 0.35 W max (est)": (5.0, 5.0, 3.0, 2.6, 0.5),
-    "Mid-360 (sampling, parked: standby, est)": (6.5, 6.5, 6.5, 6.5, 2.0),
-    "2 x D435i (both 30 Hz | both 30 Hz | front one 15 Hz | front one 6 Hz | off)": (3.8, 3.8, 1.9, 1.5, 0.0),
-    "router RUT241, switch (WiFi and LTE | same | idle)": (3.5, 3.5, 2.5, 2.5, 2.0),
-    "2 x CAN, IMU, receiver": (1.5, 1.5, 1.5, 1.5, 0.6),
-    "light seams (40 % | 40 % | 10 % by day | breathing 5 % | off)": (7.9, 7.9, 2.0, 1.0, 0.0),
-    "head and tail lights (50 % | 50 % | off by day)": (6.0, 6.0, 0.0, 0.0, 0.0),
-    "contactor coil, relays (no driver | driver holds at 45 % PWM after 0.2 s: 1/5 of 7 W, est)": (7.0, 1.9, 1.9, 1.9, 0.0),
-    "mast servo, amplifier (powered | powered | servo torque off, amplifier shut down)": (1.5, 1.5, 0.4, 0.4, 0.0),
-    "4 actuators, electronics (est; parked: contactor open)": (12.0, 12.0, 12.0, 12.0, 0.0),
-}
-EFF = 0.90                                                         # converters
-
-
-def copper(T):
-    """Copper loss of one actuator at the output torque T, N m."""
-    return 1.5 * R_PH * (T / KT * math.sqrt(2)) ** 2
 
 
 def power():
-    L = list(LOADS.values())
-    full, today, sleep, stand, park = (sum(q[k] for q in L[:-1]) / EFF + L[-1][k] for k in range(5))
+    full, today, sleep, stand, park = supply.auxiliary()
     use = CAP_WH * .92
     print(f"battery {CAP_WH:.0f} Wh (2 x 13S3P 5 Ah), usable {use:.0f} Wh")
     print(f"{'consumer, W':97s}{'all on':>8s}{'today':>8s}{'sleeping':>9s}{'awake':>8s}{'parked':>8s}")
-    for k, q in LOADS.items():
+    for k, q in supply.LOADS.items():
         print(f"{k:97s}{q[0]:8.1f}{q[1]:8.1f}{q[2]:9.1f}{q[3]:8.1f}{q[4]:8.1f}")
     print(f"{'from the bus (converters 90 %)':97s}{full:8.1f}{today:8.1f}{sleep:9.1f}{stand:8.1f}{park:8.1f}")
     print(f"standing: today {use / today:.0f} h, sleeping {use / stand:.0f} h; parked {use / park / 24:.1f} days")
@@ -245,27 +225,31 @@ def power():
             Froll = 0.025 * M_R * G + .5 * 1.2 * .6 * .29 * v ** 2 # treaded rubber on asphalt, air
             T = Froll * S.R / 2000 + 1.0                           # per wheel, 1 N m friction in the actuator
             w = v / (S.R / 1000)
-            p = idle + 2 * (T * w + copper(T))
+            p = idle + 2 * (T * w + supply.copper(T, S.RS04))
             print(f"{name}: {v} m/s {p:.0f} W, {use / p:.1f} h, {use / p * v * 3.6:.0f} km")
     # stairs
-    idle = full                                                    # everything on while climbing
-    hold = 2 * copper(60) + 2 * copper(40) + 2 * 40 * .5 + 33
-    pk = 2 * copper(120) + 2 * copper(80) + 2 * 120 * 1.0 + idle
-    print(f"stairs: average {hold + idle:.0f} W, one floor of 18 steps in 80 s: {(hold + idle) * 80 / 3600:.0f} Wh, {use / ((hold + idle) * 80 / 3600):.0f} floors; peak {pk:.0f} W (2 x 120 N m, 2 x 80 N m)")
+    avg, pk, single = supply.stairs(S.RS04)
+    print(f"stairs: average demand {avg:.0f} W, one floor of 18 steps in 80 s: {avg * 80 / 3600:.0f} Wh, {use / (avg * 80 / 3600):.0f} floors; requested peak {pk:.0f} W (2 x 120 N m, 2 x 80 N m)")
     for vf in (8.55, 8.1):                                         # three diodes in a row and their resistor, 8 W per m at 12 V
         i = (12.4 - vf) / ((12 - vf) / (8.0 * 1.15 / 12) + 6.8)
         row("software asks for all the light", "light line, 1.15 m behind 6.8 ohm", f"heat into the printed rim, diodes of {vf / 3:.2f} V", i * (12.4 - 6.8 * i) / 1.15, 3.4, "W/m", need=1.0)
-    Rp = 13 * .022 / 3 + .035                                      # cells 22 mOhm, strips, BMS, fuse, leads
-    U0 = 13 * 3.6
-    Ibat = (U0 - math.sqrt(U0 ** 2 - 4 * pk * Rp / 2)) / Rp
-    row("climbing peak", "both packs", "current of one pack against the BMS", Ibat / 2, 60.0, "A", need=1.5)
-    row("climbing peak", "cells 50S", "current per cell, against the 25 A of the data sheet", Ibat / 2 / 3, 25.0, "A", need=1.5)
-    row("climbing peak", "contactor SW60B", "current, 80 A continuous", Ibat, 80.0, "A", need=1.2)
-    row("stairs, average", "WAGO 221-615, one way", "current of the whole robot through one way, 41 A continuous (peaks of a few seconds are heat, not a limit)", (hold + idle) / 44.0, 41.0, "A", need=1.5)
-    row("climbing peak", "10 AWG from the contactor", "current for seconds; 50 A continuous x 2.2", Ibat, 110.0, "A", need=1.2)
-    row("climbing peak", "one pack alone, torque limited to 80 N m", "current against the BMS", (4 * copper(80) + 160 + idle) / (U0 - 4), 60.0, "A", need=1.2)
-    row("climbing peak", "bus", "voltage under load, empty battery (3.2 V per cell)", 13 * 3.2 - Ibat * Rp / 2, 30.0, "V", need=1.15, inverse=True)
-    t2 = S.torque_limit(2.0 / (S.R / 1e3) * 60 / 2 / math.pi, 13 * 3.2 - 3)
+    for n, demand in ((2, pk), (1, single)):
+        case = f"peak, {n} pack(s)"
+        point = supply.discharge(demand, n)
+        print(f"{case}, {supply.EMPTY_V:.1f} V open: requested {demand:.2f} W, aggregate ceiling "
+              f"{point.ceiling_w:.2f} W, reserve {point.reserve_w:+.2f} W, before branch checks")
+        for part, rating, factor, paths in supply.ratings(n):
+            row(case, part, "current per path at requested power, low state of charge",
+                point.current_a / paths, rating, "A", need=factor)
+        row(case, "bus", "voltage at requested power, low state of charge", point.voltage_v,
+            supply.BUS_MIN_V, "V", need=supply.BUS_FACTOR, inverse=True)
+        torque = 120 if n == 2 else 80
+        row(case, "motor feed (wiring.py)", "higher loaded actuator, incl. 3 W electronics, peak allocation",
+            (supply.copper(torque, S.RS04) + torque + supply.DRIVER_IDLE_W) / point.voltage_v,
+            wiring.MOTOR_PEAK_A, "A", need=1.)
+        row(f"average, {n} pack(s)", "WAGO 221-615", "combined current against continuous rating",
+            supply.discharge(avg, n).current_a, supply.WAGO_A, "A", need=supply.AVERAGE_FACTOR)
+    t2 = S.torque_limit(2.0 / (S.R / 1e3) * 60 / 2 / math.pi, supply.BUS_MIN_V * supply.BUS_FACTOR)
     row("2 m/s, empty battery", "drive actuators", "torque that the voltage still allows", t2, 40.0, "N m", need=1.5, inverse=True)
     row("regen", "charge current of one pack", "full stop from 2 m/s in 1 s, all into one pack", .5 * M_R * 1.3 * 4 / 1 / 50, 30.0, "A", need=1.5)
     Es = .5 * M_R * 1.3 * 4
@@ -277,7 +261,7 @@ def power():
     row("fuse", "converters, 15 A", "current at 40 V", (12 * 9 + 24 * 4) / .9 / 40, 15.0, "A", need=1.5)
     for a, b, w in wiring.check():
         row("wiring.py", a[:40], f"too small: {b}, {w}", 2.0, 1.0, "-")
-    return hold + idle
+    return avg
 
 
 def heat(avg):
@@ -296,7 +280,7 @@ def heat(avg):
     right = T.geometry(B.c2(P["plate_R"].shape))
     (tn,_), (tb,_), _ = T.solve(right,[((-22,60,77,109),9.,1.),((-33,33,-115,-66),1.5,.5)])
     row("40 C, still air", "converters on the right plate", f"plate under them, 10 W of losses, bowl {tb:.0f} C", tn, 70.0, "C", need=1.1)
-    i = avg / 46.0
+    i = supply.discharge(avg, 1).current_a
     qc = 39 * .022 * (i / 3) ** 2 + 3.0
     row("40 C, stairs, one pack", "cells", f"end temperature after climbing until empty at {i:.0f} A, 40 % of the heat leaves", 40 + .6 * qc * 14.0 / i * 3600 / (2.73 * 1000), 80.0, "C", need=1.2)
 

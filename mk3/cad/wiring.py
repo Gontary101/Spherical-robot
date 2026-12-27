@@ -19,6 +19,9 @@ BL, BR = "battery bus L (WAGO, bowl L rear)", "battery bus R (WAGO, bowl R rear)
 ML, MR = "motor bus L (WAGO, bowl L front)", "motor bus R (WAGO, bowl R front)"
 V12 = "12 V board (PTC fuses, bowl R)"
 # from, to, AWG, parallel wires per pole, length m, connector, volt, amp continuous, amp peak (seconds), fuse
+# AMASS XT catalogue pp.13-14, XT30(2+2) power contacts. No pulse rating credited.
+# Confirm the exact mating pair and 14 AWG termination before release, see BRANCH.md.
+MOTOR_PEAK_A = 20
 W = [
     ("cells L", "BMS L", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
     ("cells R", "BMS R", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
@@ -32,10 +35,10 @@ W = [
     (ML, MR, 10, 1, 0.55, "ferrule, front harness, plus and minus", 48, 20, 40, "packs"),
     ("minus L rear, R rear", "minus L front, R front", 10, 1, 0.56, "ferrule, under the hub", 48, 20, 40, "packs"),
     (BL, "pre-charge relay, 47 R 50 W, " + ML, 20, 1, 0.60, "ferrule / solder", 48, 0.1, 1.2, "resistor limits to 1.2 A"),
-    (ML, "drive L (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
-    (MR, "drive R (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
-    (ML, "arm R (RS04), on the left plate", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
-    (MR, "arm F (RS04), on the right plate", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
+    (ML, "drive L (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, MOTOR_PEAK_A, "actuator electronics"),
+    (MR, "drive R (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, MOTOR_PEAK_A, "actuator electronics"),
+    (ML, "arm R (RS04), on the left plate", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, MOTOR_PEAK_A, "actuator electronics"),
+    (MR, "arm F (RS04), on the right plate", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, MOTOR_PEAK_A, "actuator electronics"),
     (MR, "regen clamp, brake resistor 2.2 R 50 W, bus capacitor", 14, 1, 0.30, "ferrule / solder", 48, 1, 25, "clamp current limit"),
     (BR, "DC-DC 12 V (D42V110F12), DC-DC 24 V (D42V55F24)", 16, 1, 0.35, "solder", 48, 3.5, 5, "FHAC 15 A"),
     (BR, "console NL4MP 48 V", 14, 1, 0.80, "Neutrik NL4FX", 48, 8, 10, "FHAC 10 A"),

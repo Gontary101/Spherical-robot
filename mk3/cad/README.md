@@ -5,6 +5,8 @@ datasheet dimensions) or made by an ordinary service (laser/waterjet + tapping, 
 printing, thermoforming). Every connection is a real fastener, thread, press fit, bond or clip. As few different parts,
 screws and tools as possible: that is the design goal after strength. No decoration parts.
 
+[Electrical limits and trace replay](POWER.md) cover the low-charge design peak and the motor branch budgets. The current design exceeds both the aggregate and branch budgets at the unrestricted climbing peak.
+
 Files: `base.py` (kernel: Part, Joint, ISO fasteners; RS04 actuator model), `iface.py` (the only shared numbers, keep-outs,
 load cases), `assemble.py`, `checks.py`, and one file per module: `wheel.py`, `body.py`, `arm.py`.
 
