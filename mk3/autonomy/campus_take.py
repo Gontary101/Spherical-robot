@@ -215,6 +215,10 @@ def execute(args):
         trial.enable_reverse_support()
         if args.paved_support:
             trial.sim.ll.foot.descent_guard["paved_vetoes"] = 0
+    if args.guide_approach:
+        event = dict(event="guide roller approach", t=0., checks=0, lift_samples=0)
+        trial.sim.ll.foot.approach_guard = event
+        trial.stage.log.append(event)
     if args.roller_edge:
         event = dict(event="roller edge", t=0., checks=0, lift_samples=0)
         trial.sim.ll.foot.roller_guard = event
@@ -230,6 +234,11 @@ def execute(args):
     if args.barrier_clearance:
         from barrier_clearance import BarrierGuard
         BarrierGuard(trial.stage)
+    if args.guide_traffic:
+        actors = trial.stage.actors
+        actors.overtake = dict(event="overtaking patience", t=0., holds=0)
+        actors.lane_yield = dict(event="guide alternate side", t=0., steers=0, holds=0)
+        trial.stage.log.extend([actors.overtake, actors.lane_yield])
     if args.lane_yield:
         event = dict(event="lane yielding", t=0., holds=0, steers=0)
         trial.stage.actors.lane_yield = event
@@ -314,6 +323,8 @@ def main():
     parser.add_argument("--barrier-clearance", action="store_true", help="deploy the closure on clear floor and queue walkers along its whole width")
     parser.add_argument("--lane-yield", action="store_true", help="walkers check both sides of a constricted pass after waiting")
     parser.add_argument("--lane-queue", action="store_true", help="lane walkers wait for occupied turnarounds")
+    parser.add_argument("--guide-approach", action="store_true", help="check for a corroborated lip and roller approach speed")
+    parser.add_argument("--guide-traffic", action="store_true", help="lane walkers assess short overtakes and alternate passing space")
     parser.add_argument("--depth-seed", type=int, help="diagnostic draw of depth-camera errors only")
     parser.add_argument("--guide-detour", action="store_true", help="consider the next measured bend when stalled behind a fence")
     parser.add_argument("--guide-departure", action="store_true", help="require a single departing track with LiDAR evidence of free space")
@@ -355,6 +366,10 @@ def main():
         parser.error("--barrier-clearance requires daily_round and --lane-clearance")
     if args.lane_yield and (not args.lane_clearance or args.mission != "daily_round"):
         parser.error("--lane-yield requires daily_round and --lane-clearance")
+    if args.guide_approach and (args.mission != "follow_me" or not args.guide_skate):
+        parser.error("--guide-approach requires follow_me and --guide-skate")
+    if args.guide_traffic and not (args.lane_pass and args.lane_queue):
+        parser.error("--guide-traffic requires --lane-pass and --lane-queue")
     if args.lane_queue and (not args.lane_clearance or args.mission != "follow_me"):
         parser.error("--lane-queue requires follow_me and --lane-clearance")
     if args.depth_seed is not None and (args.depth_seed < 0 or args.mission != "follow_me"):

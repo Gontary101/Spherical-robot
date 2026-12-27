@@ -3,6 +3,40 @@ import math
 import numpy as np
 
 
+def wait_before_passing(actors, state, spec, robot, dt):
+    """Estimate axle motion over 20 actor ticks before a short overtake.
+
+    This is a staged pedestrian behaviour. The robot's autonomy never
+    receives the actors' positions or the decision to wait.
+    """
+    history = state.setdefault("robot_history", [])
+    history.append(robot.copy())
+    if len(history) > 21:
+        del history[0]
+    if len(history) < 21 or state["wait"] > 0.:
+        return
+    delta = spec["path"][state["i"]] - state["p"]
+    length = float(np.linalg.norm(delta))
+    if length <= .1:
+        return
+    along = delta / length
+    lateral = np.array([-along[1], along[0]])
+    gap = robot - state["p"]
+    ahead = float(gap @ along)
+    axle = actors.AXLE_OFF
+    if not (axle < ahead < 1.6 and abs(gap @ lateral) < axle + .20
+            and -.10 < length - ahead < 2 * (axle + .35)):
+        return
+    velocity = (history[-1] - history[0]) / (20 * dt)
+    progress, speed = float(velocity @ along), spec["v"]
+    # Allow one 35 cm stride beyond the normal exclusion radius
+    # before the pedestrian needs to turn back.
+    if progress > .15 and length * max(speed - progress, 0.) <= speed * (ahead + axle + .35):
+        state["wait"] = .30
+        actors.overtake["holds"] += 1
+        actors.lane_event["holds"] += 1
+
+
 def steer(actors, state, step, toward, robot, *, street=False):
     """Step around a stall or walker, testing 35 cm of the next stride."""
     p = state["p"]

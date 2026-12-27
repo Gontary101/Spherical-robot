@@ -188,6 +188,9 @@ class Actors:
         steering = None
         if hasattr(self, "lane_plan") and a["name"].startswith("lane"):
             steering = self.lane_event
+            if hasattr(self, "overtake"):
+                from lane_clearance import wait_before_passing
+                wait_before_passing(self, o, a, robot, dt)
         elif hasattr(self, "street_event") and a["name"].startswith("person"):
             steering = self.street_event
         if steering is not None:
