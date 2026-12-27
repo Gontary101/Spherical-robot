@@ -549,6 +549,44 @@ The verifier checks both complete actor streams and retains their digests in `ac
 
 The new prefix again produced identical recorder bytes across the two observing runs and the passive baseline. The 100 steps agree with the campus24 start in every top-level recorder field except metadata. The 0.2 s mission is incomplete and flags both absent events. A separate 45 s synthetic fixture with a stationary robot exercised 2,701 frames, 2,251 native timestamps, 2,005 deployed samples and 63,000 relative walking intervals without a reversal. Neither exercise establishes end-to-end mission success.
 
+#### Independent local D41 run with rebounds
+
+Two fresh starts of the original campus25 package on one AMD EPYC 9V74, Python 3.13.5, MuJoCo 4.2.0, NumPy 2.5.3 and SciPy 1.18.1 with single-threaded OpenBLAS Haswell produced identical uncut recording bytes. They are separate development results from the B and C machine cases. The local start profile uses the same options, a new CPU and interpreter description and an empty scan overlay step list. The depth sensors, LiDAR and navigation remained active. Both used the original 35.580 kg package, normal integration, seed zero, the closure guard and all documented campus25 mission and terrain options. D41 kept periodic checkpoints with limited retention. D41b began from rest again, with checkpoint saving off.
+
+| Value | Result |
+| --- | --- |
+| Steps, assistance, falls | 20 of 20, zero, zero |
+| Duration and travel | 1,370.4 s, 480.6 m |
+| Arrival at home | 1,370.3 s, 0.26 m and −6.7° from the assigned dock pose |
+| Peak parcel shock | 1.49 g |
+| Recorded forces | 689,505 accepted samples, zero limit events |
+| Robot and pedestrian | 130.07 mm nearest sampled geometry, 113.03 mm lower bound for navigation discs |
+| Pedestrians | 68,520 native timestamps, zero reversals under the existing definition |
+| Crossing the market | Closure at 834.9 s, arrival at 835.1 s, reopening at 871.3 s, west end reached at 1,114.9 s |
+
+The simulation checks a pose at home. No connection to a charger is simulated. The market detour alone covered 102.2 m in 279.8 s. The daily task score passed, but both the generic contact screen and the special single-strike screen failed on **both** starts. The sampled geometric check reported no overlap in 523,122 exact distance checks. The independent swept check had a pedestrian-to-stall bound of just 0.000607 mm. These checks do not imply real-world safety.
+
+One scripted 430 g football launch at 478.1 s produced two distinct shell contacts. The second observation channel on D41b recorded a five-second window including the original 1.1 s observer. Their accepted-step data agree throughout their common interval. The supplemental balance check covers 1,265 accepted states up to 10 ms after the final shell contact. It agrees with the 1,111 original ball poses at 500 Hz. The sums of the residual norms and discrete bounds are 0.00002864 and 0.00005722 N s respectively. No applied or passive forces were recorded in the checked interval.
+
+| Surface | Contact times in the physical ledger, or solver interval | Peak normal N | Normal impulse N s |
+| --- | --- | --- | --- |
+| capL | 478.83725–478.84600 | 830.62 | 4.760 |
+| rail30 | 479.25950–479.26825 | 328.26 | 1.868 |
+| ramp | 479.60075–479.60975 | 697.61 | 4.004 |
+| capL | 480.30425–480.31275 | 358.39 | 2.104 |
+
+The shell times are the first and last samples with indentation. The table integrates the entire active solver interval for impulse. The ordinary onset ledger records 2.079 N s for the second shell contact because it omits forces within the non-penetrating margin. All four contacts and both definitions remain visible. The 60 Hz trajectory alone does not resolve either brief shell strike. Treat this as a completed simulated round with rebounds. It remains ineligible for a single-impact take.
+
+For the replay, run the external `mk3/autonomy/tools/campus_rebound.py` from commit `0907319` in the same freshly extracted campus25 working directory layout as for `campus_impulse.py`. Use a new directory and the original arguments, omitting only `--keep`. The external script verifies the local package index and original observer, then records an additional passive solver trace. Run `campus_rebound_audit.py REPLAY_DIRECTORY --out BALANCE.json` on that replay. The ordinary checks in cuts10 remain unchanged. Bind the independent local CPU, Python and scan overlay settings in a separately named reference, preserving the original manifest and the nonzero verdicts. The paired review found no differences and the actor clocks match.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Uncut recording, both runs | `1d77fab837bb4b36006696b22cff7af7468ad7076a1e5fb68f3fc84844708375` |
+| Original metrics | `2df3237aa995a399ba42e03260d7305862955e2a27675a0d74f79d2d08dae786` |
+| Replay metrics | `1c479452049415f7257ba76d5bde4556004e5f968a47e2264df6f02e7aced9b8` |
+| Local diagnostic reference | `bb53ac57711875be7ef7b030b408b900a1817d1d301c39b7e6fa1578e4e74b43` |
+| Extended observation | `cd21c9726f24d4020ecfc08a6e324094d2cf9d8afb3a5e14bc36b0980365815e` |
+
 ### Follow-me development case G42B
 
 The Intel seed-zero case used campus23 (`99f91ff5fbf1c6362e1ab667d23cb709c4bef61ee6544abcd8918fc73ea47b5c`) at navigation revision `2fa6ace`, control `8935820` and world `29ed3ab`. The uncut recording digest was `5d3e5283b5c4d4031082e78a126baed17af8725811a694dbe05e7ffa3cd6312e`.
@@ -696,3 +734,52 @@ done
 ```
 
 As in G45, the local analysis recorded the uncut run without extracting clips. The local runs did not retain periodic checkpoints. The independent camera variants have a separate diagnostic flag in the initial settings and the final scenario events. A host should preserve each launcher status, including a failure, and report the full set of attempted seeds.
+
+### Campus30 guide checks on AMD EPYC 9V74
+
+The three 60 s prefixes from rest with depth seeds 0, 1 and 2 agreed with the prototype on logged decisions, identity checks and loads. Their 3,601 recorded poses and associated channels each agreed with the corresponding start of a subsequent full run. Each prefix is an incomplete mission. The geometric, swept-clearance and actor-cadence checks passed for all three prefixes and all three full runs. No full mission passed.
+
+| Depth seed | Reached | Clock (s) | Fresh scans | Last confirmation (s) | Failure |
+|---|---:|---:|---:|---:|---|
+| 0 | 1/4 | 230.0 | 2265/2300 | 229.9 | Failed to leave the ramp in time. Regression from campus28 on this host. |
+| 1 | 3/4 | 226.9 | 1959/2269 | 201.7 | Lost the guide for 25.1 s. Filtered front longitudinal load of 602.23 N at 101.152 s exceeded 600 N. |
+| 2 | 3/4 | 209.4 | 1806/2094 | 184.2 | Lost the guide for 25.1 s. One front impact counted, below the absolute limit. |
+
+There were no stale, ambiguous or incorrect confirmations in these six runs. Measurements of the same target are correlated. The three seeds are development cases and provide no independent estimate of generalization. In the nominal case both the robot and its guide paused prior to the new turn proposal. In the perturbed cases one lane walker overlapped the guide in plan for all 1,512 poses after the last confirmation in each recording. In 497 and 1,508 poses respectively this overlap covered the guide's entire bearing interval. This is a geometric proxy from the robot centre, ignoring heights and mast offset. It does not reconstruct the detector's line of sight. The GYRA-Suivi archive retains these failures and the uncut trajectories. The campus28 demonstration and the sealed film remain separate.
+
+### Development studies G48–G50, separate from the film
+
+The 600 N front longitudinal limit was unchanged. On the first perturbed trajectory G48 used the campus30 navigation with `climb.py` from `12184b7` and the D41 roller guard for diagnosis only. This is outside the accepted guide combinations. That guard did not trigger in 10,600 checks. A 100–103 s restart reproduced the original peak exactly. Global lateral skate proposal reduction to 0.20 m/s produced 328.23 N, a global 0.20 m/s drive cap produced 51.45 N and setting the low-speed tip threshold to the rough-paving setting everywhere produced 64.73 N. First inner-roller contact with the north pavement came 0.282, 0.938 and 0.550 s later, respectively. All three global changes can affect other motions. They are diagnostic comparisons only.
+
+The optional `--guide-approach` requires `--guide-skate`. For a sharp lip h the horizontal projection of the contact normal of a roller of radius R is sqrt(h(2R-h))/R. Estimate the speed of each centre under turning by the norm of (v-yω, xω), conservatively using the full planar value for an oblique approach. This ignores suspension motion and the orientation of the lip. Require a positive local crest with a corroborating planner-map edge on the same roller and use the smaller mapped height capped at 12 mm. The reference normal speed is 0.1695 m/s, from 0.30 m/s on the existing 7 mm paving threshold and a 40 mm radius. An extra lift requires a mapped lip above 7 mm, sufficient projected speed and available rear support. Exclude reverse, hover, emergency braking, an active feel reflex and climbs. This estimate cannot bound force. With this local change the same restart reached 87.84 N at most, with inner contact 0.258 s later. With the new code disabled the original reference channels agreed exactly. In a separate synthetic map survey `tools/campus_approach.py`, 10,368 pairs yielded 1,574 additional lift decisions. None was added on level ground, a drop or a blind secondary map. In 194 of 648 trials with 12 mm rises and a second map the tip remained down. This includes slow and poorly aligned cases. The original D41 and film packages are unchanged.
+
+The G49 prototype restricts the optional detour. The first turn proposal needs at least one second of measured guide motion history indicating at least 0.35 m/s. On the original 60 s seed-zero prefix the logged decisions, forces and identity measures agreed with the successful route's earlier departure test. A separate kinematic traffic projection held the robot and guide at their recorded poses, reconstructing market walkers at 50 Hz. A lane change alone led to negative robot margins in two cases. Waiting before a short overtake and checking both sides together reduced the longest plan-view total occlusion on the two perturbed paths from 1.42 and 25.10 s to 0.22 and 0.56 s, but increased it from 0.14 s to 0.62 s on the nominal path. Linear interpolation and actor timing led to as much as 0.68 m of baseline walker path error on that path. These projections are exploratory. The GYRA-Approche archive retains the controls, measurements and source scripts.
+
+The optional `--guide-traffic` requires `--lane-queue` and `--lane-pass`. This changes the **simulated market walkers** and is an explicit scenario assumption. They estimate overtaking room from 20 actor intervals of observed axle motion. If the next turnaround leaves less than the normal exclusion radius and one stride once abreast, they can wait 0.30 s before reconsidering. At an obstructed pass they check for space on the other side using the daily walker's existing alternative-side test. Each hold and steering proposal is audited. The robot still sees only its own measured tracks. No runtime ground truth goes to its association or navigation logic.
+
+Campus31 combines these options. It pins navigation and terrain to `ba58a34`, the rest of the controller to `8935820` and the world to `29ed3ab`. The archive SHA-256 is `9b48d3bf6fba0ffa023a3fbfc322d4b740bfea7c6290d01176a6a0bd8b951895` and the file index SHA-256 is `84b8f60efda0e17ab3f18e1f7a3a66080524e116197856baa2653c909997b622`. Use the separate trial launcher from the repository. This entry point creates no film clips and records no checkpoints.
+
+```bash
+REPO=$PWD
+ARCHIVE=$(realpath campus31.zip)
+python mk3/autonomy/tools/campus_bundle.py "$ARCHIVE" --nav ba58a34 \
+  --control 8935820 --climb ba58a34 --world 29ed3ab --checkpoints --table "$TABLE" \
+  --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+mkdir fresh31
+python -m zipfile -e "$ARCHIVE" fresh31
+cd fresh31
+for CAMERA in 0 1 2
+do
+  bash "$REPO/mk3/autonomy/tools/campus_guide_trial.sh" prefix "$CAMERA"
+done
+```
+
+These three 106 s preflights are deliberately incomplete. Review their status files, aggregate reports, identity and load logs first. Use `full` instead of `prefix` only for separate 230 s attempts. The launcher retains test failures in status files. No trial is accepted from a script's exit status alone.
+
+### Campus31 regressions and campus32 bounded recheck
+
+The three 106 s preflights of G50 were incomplete and screened as such. They passed the separate geometry, sweep and cadence checks, with no incorrect, stale or ambiguous confirmations. Seed 0 agreed with G45 on all compared physical channels. Seeds 1 and 2 departed from their G47 controls at 42.268 and 43.368 s. At 106 s the base offsets from those controls were 6.84 and 2.95 m respectively. Neither the roller guard nor market walker modifications had intervened. In the G47 traces the robot had used a second interval to negotiate the turn starting at 42.1 and 43.2 s respectively, while the guide was waiting. The movement rule in G50 prevented this. No G50 full trials were started. The uncut prefixes, logs and comparisons are retained in GYRA-Guide31.
+
+In G51 an extension of at most four seconds can follow a moving interval when the same track is now waiting. A turn must still have been proposed during the previous second for this track. A second waiting extension is prohibited. A fresh measurement, the standstill condition, map registration, sightline and clearance checks are still required for the new interval. The extension cannot prolong the identity deadline or change the allowed mission duration.
+
+Campus32 changes only navigation to `9ffd224`. Rebuild it as for campus31 with `--nav 9ffd224 --control 8935820 --climb ba58a34 --world 29ed3ab`. The archive SHA-256 is `02a7989aaa726e9d577b74edb205b092092698477a8ae9ce9158cfaca4ab0244`, index SHA-256 `512f8f5b47bc98d38634c16dc4ae2543d343147118a2b0ecfdf571ce38847184`. The same external trial launcher accepts this package.

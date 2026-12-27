@@ -45,6 +45,28 @@ class GuideCase(unittest.TestCase):
         self.assertEqual(p["wait"], .30)
         self.assertEqual(actors.street_event["holds"], 1)
 
+    def test_wait_for_room_to_overtake_before_turnaround(self):
+        from lane_clearance import wait_before_passing
+
+        def walker(end, ahead, velocity):
+            actors = Actors([person("lane0", [(2., 4.), (end, 4.)], .8)])
+            actors.lane_event = dict(holds=0)
+            actors.overtake = dict(holds=0)
+            state = actors.dyn[0]
+            for i in range(21):
+                robot = np.array([2. + ahead + velocity * (i - 20) * .02, 4.])
+                self.assertEqual(actors.overtake["holds"], 0)
+                wait_before_passing(actors, state, actors.specs[0], robot, .02)
+            self.assertEqual(actors.lane_event["holds"], actors.overtake["holds"])
+            return state["wait"]
+
+        self.assertEqual(walker(4., 1.1, .40), .30)
+        self.assertEqual(walker(4., 1.1, .0), 0.)
+        self.assertEqual(walker(4., 1.1, -.40), 0.)
+        self.assertEqual(walker(4., -.8, .40), 0.)
+        self.assertEqual(walker(10., 1.1, .40), 0.)
+        self.assertEqual(walker(5., 1., .2), 0.)
+
     def test_occupied_turnaround(self):
         from lane_clearance import steer
         actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8)])

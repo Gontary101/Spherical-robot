@@ -46,6 +46,47 @@ class Report(unittest.TestCase):
         r["score"]["events"][0] = dict(event, dropout=.0)
         self.assertIn("depth camera scenario", concerns(2))
 
+    def test_roller_approach_and_traffic_counters(self):
+        r = synthetic()
+        log = [dict(event="guide skate proposals", t=0., m_s=.25),
+               dict(event="lane passing", t=0., proposals=0),
+               dict(event="lane clearance", t=0., holds=0, steers=0),
+               dict(event="turnaround queue", t=0., holds=0),
+               dict(event="overtaking patience", t=0., holds=0),
+               dict(event="guide alternate side", t=0., holds=0, steers=0),
+               dict(event="guide roller approach", t=0., checks=0, lift_samples=0)]
+        r["info"].update(mission="follow_me", until=230., skate_speed=.25, options=log,
+                         identity=dict(scans=2, fresh=2, stale=0, wrong=0, ambiguous=0,
+                                       smooth_scans=0, exceptions=[], arrival_age_s=[0.]*4))
+        end = [event.copy() for event in log]
+        end[2].update(holds=3, steers=1)
+        for event in end[3:6]:
+            event.update(holds=1)
+        end[5].update(steers=1)
+        end[6].update(checks=20, lift_samples=1)
+        r["score"].update(mission="follow_me", events=end, follow=dict(longest_wrong_s=0.),
+                          steps=r["score"]["steps"][:4])
+
+        def audit(traffic=True, approach=True):
+            return campus_report.row(r, "hash", "follow_me", 0, lane_clearance=True,
+                                     lane_queue=True, lane_pass=True, guide_skate=True,
+                                     guide_traffic=traffic, guide_approach=approach)["concerns"]
+
+        self.assertEqual(audit(), [])
+        self.assertIn("guide traffic", audit(traffic=False))
+        self.assertIn("guide roller approach", audit(approach=False))
+        end[6].update(lift_samples=21)
+        self.assertIn("guide roller approach", audit())
+        end[6].update(lift_samples=1)
+        end[4].update(holds=2)
+        self.assertIn("guide traffic", audit())
+        end[4].update(holds=1)
+        end[5].update(steers=2)
+        self.assertIn("guide traffic", audit())
+        end[5].update(steers=1)
+        log[4].update(holds=1)
+        self.assertIn("guide traffic", audit())
+
     def test_lane_scenario_options(self):
         r = synthetic()
         r["info"]["options"] = [dict(event="lane clearance", t=0.)]

@@ -86,6 +86,34 @@ class Footing:
         self.ramp = 0.0                                        # steepest way up of the axle just here, says the map
         self.tries, self.t_try, self.stop = 0, 9.0, 0          # attempts at the same place, s since the last, direction in which it gave up
 
+    def _roller_approach(self, s, xt, height, h, X, Y):
+        """Slow drive, with enough approach speed to warrant an early lift.
+
+        The roller centre is R-h above the lip on first contact. The
+        horizontal projection of the contact normal is sqrt(h*(2R-h))/R.
+        Use the full planar speed of each roller as an upper estimate of
+        speed into an oblique edge, including the sweep from yaw. Ignore
+        suspension motion here. This is a risk proxy, not a force bound.
+        """
+        pair = [4, 4, 5, 5]
+        rise = RD.steps(h[pair])
+        crest = (rise >= np.roll(rise, 1, 1)) & (rise > np.roll(rise, -1, 1))
+        speed = np.hypot(s["v"] - self.YS[4:6] * s["w"], xt * s["w"])[:, None]
+        span = (self.XS > xt - .03) & (self.XS < xt + .03 + self.EARLY * speed)
+        ahead = span & crest & (rise > self.LOW_TIP)
+        if not np.any(ahead):
+            return False
+        # Both maps must place a rise at this roller, using the ordinary
+        # registration allowance of RD.seen. Do not extrapolate beyond
+        # the ordinary slow-speed threshold or the roller radius.
+        match = RD.seen(h[pair], height, X[pair], Y[pair])
+        lip = np.minimum(np.minimum(rise, match), self.TIP)
+        # Compare squared normal speeds to a roller at the slow-driving
+        # knee (0.30 m/s) meeting the existing rough-paving threshold.
+        reference = .30**2 * self.LOW_TIP * (2 * W.TR - self.LOW_TIP)
+        return bool(np.any(ahead & (lip > self.LOW_TIP)
+                           & (speed**2 * lip * (2 * W.TR - lip) >= reference)))
+
     def look(self, s, height, d):
         """Sample the ground (every 5th step); d: direction of travel."""
         self.k += 1
@@ -124,7 +152,8 @@ class Footing:
         if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)
         roller = getattr(self, "roller_guard", None)
-        extra_lift = False
+        approach = getattr(self, "approach_guard", None)
+        extra_lift = early = False
         for k, (rows, (qk, fr)) in enumerate(((h[4:6], ("qF", True)), (h[6:8], ("qR", False)))):
             x, zb = W.tip_xz(s[qk], fr)
             cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
@@ -217,6 +246,12 @@ class Footing:
                     span = (self.XS > xt-.03) & (self.XS < xt+.03+self.EARLY*s["v"])
                     match = RD.seen(h[pair], height, X[pair], Y[pair])
                     extra_lift = bool(np.any(span & crest & (rise > self.gate) & (match > self.gate)))
+            if fr and approach is not None:
+                approach["checks"] += 1
+                if (d > 0 and not self.fast and not self.high and not self.up[0] and not any(self.felt)
+                        and 0. < s["v"] <= .30 and 0. < step <= self.TIP and self.edge > self.LOW_TIP
+                        and self.dist is None and self.low is None and hasattr(height, "steps")):
+                    early = self._roller_approach(s, xt, height, h, X, Y)
             self.raw[k] = rows.max(0)
             here = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max())
             self.under[k], self.floor[k] = here - w[self.AXLE], here - z[self.AXLE]
@@ -224,6 +259,9 @@ class Footing:
         if extra_lift and not self.up[1]:
             self.up[0] = True
             roller["lift_samples"] += 1
+        if early and not any(self.up):
+            self.up[0] = True
+            approach["lift_samples"] += 1
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
 
