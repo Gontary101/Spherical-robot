@@ -7,7 +7,7 @@ hypothesis that the first walker stopped, then walked again from there.
 from math import dist, sqrt
 
 import numpy as np
-from follow_visibility import VisibleFollow
+from follow_visibility import VisibleFollow, visible
 from scipy import ndimage
 from stack import calibrated_packet
 
@@ -141,6 +141,46 @@ def timely_pair(nav, q, row, t, lost):
                for k in nav.tracker.tracks)
 
 
+def clear_departure(nav, origin, centre):
+    """Reject surveyed obstructions along the sightline and the first displacement.
+
+    The robot may still need a detour. The local terrain map can retain
+    returns from the guide's initial stand, so it only gates motion here.
+    """
+    prior = nav.prior
+    c, s, tx, ty = nav.p2m
+    rot = np.array([[c, -s], [s, c]])
+    cells = (np.array([nav.pos[:2], origin, centre]) @ rot.T + [tx, ty] - prior["origin"]) / prior["cell"]
+    if not np.isfinite(cells).all():
+        return False
+    j0, i0 = np.floor(cells.min(axis=0) - 2.).astype(int)
+    j1, i1 = np.ceil(cells.max(axis=0) + 2.).astype(int)
+    if i0 < 0 or j0 < 0 or i1 > prior["occ"].shape[0] or j1 > prior["occ"].shape[1]:
+        return False
+    blocked = prior["occ"][i0:i1, j0:j1]
+    if "seen" in prior:
+        blocked = blocked | ~prior["seen"][i0:i1, j0:j1]
+    i, j = np.nonzero(blocked)
+    points = np.column_stack([j + j0, i + i0]) + .5
+    return all(visible(p, cells[2], points, sqrt(.5)) for p in cells[:2])
+
+
+def departing(k, row):
+    """Correlated sightings of a facade can satisfy the ordinary moving gate.
+
+    Require evidence of vacated or previously clear space at the height
+    of the return. The tracker checks that independently on LiDAR rays.
+    A centroid oscillating back and forth also fails the displacement test.
+    """
+    if not k.left or k.hits < 5:
+        return False
+    walked = np.array(row[1:3]) - k.z0
+    velocity = np.array(row[3:5])
+    d, speed = np.linalg.norm(walked), np.linalg.norm(velocity)
+    path = sum(dist(a[1:3], b[1:3]) for a, b in zip(k.trail, k.trail[1:]))
+    return bool(d > .5 and d >= .6 * path and speed > .3 and walked @ velocity >= .5 * d * speed)
+
+
 class ConfirmedFollow(VisibleFollow):
     """Measured-only tracking with delayed confirmation after a gap.
 
@@ -148,6 +188,29 @@ class ConfirmedFollow(VisibleFollow):
     never renews a sighting. The extra returns may only support a new moving
     track that has already passed the ordinary measured and fixed-map filters.
     """
+
+    def _initial_people(self, people):
+        n = self.nav
+        if not getattr(n, "guide_departure", False):
+            return people
+        if (self.task.get("selected") or self.task["near"] is not None
+                or n.deaf or n.low or n.sure is not True or n.prior is None or n.p2m is None):
+            return []
+        tracks = {k.id: k for k in n.tracker.tracks}
+        eligible = []
+        for row in people:
+            k = tracks.get(row[0])
+            if (k is not None and row[8] == 0. and dist(n.pos[:2], row[1:3]) < 3.
+                    and departing(k, row) and clear_departure(n, k.z0, row[1:3])):
+                eligible.append(row)
+        if len(eligible) != 1:
+            return []
+        # A recently hidden second departure still makes the choice
+        # ambiguous. A prediction alone can veto, never start, an order.
+        if any(0. < r[8] <= self.LOST and dist(n.pos[:2], r[1:3]) < 3.
+               and r[0] in tracks and tracks[r[0]].left for r in n.people):
+            return []
+        return eligible
 
     def _follow(self, p, cmd):
         n, q = self.nav, self.person
@@ -175,6 +238,10 @@ class ConfirmedFollow(VisibleFollow):
             else:
                 self.witness = []
         out = super()._follow(p, cmd)
+        # A map reset clears the position. It cannot authorize selecting
+        # a different person during the same continuous order.
+        if self.task and self.person is not None and getattr(n, "guide_departure", False):
+            self.task["selected"] = True
         if self.person is None or self.person["t"] == self.t:
             self.witness = []
         return out

@@ -372,6 +372,10 @@ class Mission:
             same = self._again(q, people)
         return same
 
+    def _initial_people(self, people):
+        """Candidates for one order. The avoidance tracks are independent."""
+        return people
+
     def _follow(self, p, cmd):
         k, nav = self.task, self.nav
         me = nav.pos[:2]
@@ -384,6 +388,7 @@ class Mission:
             people = [a for a in people if not self._fixed_obstacle(a)]
         q = self.person
         if q is None:
+            people = self._initial_people(people)
             ref = me if k["near"] is None else np.asarray(k["near"])
             c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in people]
             if c and min(c)[0] < (3.0 if k["near"] is None else 1.5):  # who wants to be followed stands close by; somebody farther off is on their own way
