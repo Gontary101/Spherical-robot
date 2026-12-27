@@ -746,3 +746,32 @@ The three 60 s prefixes from rest with depth seeds 0, 1 and 2 agreed with the pr
 | 2 | 3/4 | 209.4 | 1806/2094 | 184.2 | Lost the guide for 25.1 s. One front impact counted, below the absolute limit. |
 
 There were no stale, ambiguous or incorrect confirmations in these six runs. Measurements of the same target are correlated. The three seeds are development cases and provide no independent estimate of generalization. In the nominal case both the robot and its guide paused prior to the new turn proposal. In the perturbed cases one lane walker overlapped the guide in plan for all 1,512 poses after the last confirmation in each recording. In 497 and 1,508 poses respectively this overlap covered the guide's entire bearing interval. This is a geometric proxy from the robot centre, ignoring heights and mast offset. It does not reconstruct the detector's line of sight. The GYRA-Suivi archive retains these failures and the uncut trajectories. The campus28 demonstration and the sealed film remain separate.
+
+### Development studies G48–G50, separate from the film
+
+The 600 N front longitudinal limit was unchanged. On the first perturbed trajectory G48 used the campus30 navigation with `climb.py` from `12184b7` and the D41 roller guard for diagnosis only. This is outside the accepted guide combinations. That guard did not trigger in 10,600 checks. A 100–103 s restart reproduced the original peak exactly. Global lateral skate proposal reduction to 0.20 m/s produced 328.23 N, a global 0.20 m/s drive cap produced 51.45 N and setting the low-speed tip threshold to the rough-paving setting everywhere produced 64.73 N. First inner-roller contact with the north pavement came 0.282, 0.938 and 0.550 s later, respectively. All three global changes can affect other motions. They are diagnostic comparisons only.
+
+The optional `--guide-approach` requires `--guide-skate`. For a sharp lip h the horizontal projection of the contact normal of a roller of radius R is sqrt(h(2R-h))/R. Estimate the speed of each centre under turning by the norm of (v-yω, xω), conservatively using the full planar value for an oblique approach. This ignores suspension motion and the orientation of the lip. Require a positive local crest with a corroborating planner-map edge on the same roller and use the smaller mapped height capped at 12 mm. The reference normal speed is 0.1695 m/s, from 0.30 m/s on the existing 7 mm paving threshold and a 40 mm radius. An extra lift requires a mapped lip above 7 mm, sufficient projected speed and available rear support. Exclude reverse, hover, emergency braking, an active feel reflex and climbs. This estimate cannot bound force. With this local change the same restart reached 87.84 N at most, with inner contact 0.258 s later. With the new code disabled the original reference channels agreed exactly. In a separate synthetic map survey `tools/campus_approach.py`, 10,368 pairs yielded 1,574 additional lift decisions. None was added on level ground, a drop or a blind secondary map. In 194 of 648 trials with 12 mm rises and a second map the tip remained down. This includes slow and poorly aligned cases. The original D41 and film packages are unchanged.
+
+The G49 prototype restricts the optional detour. The first turn proposal needs at least one second of measured guide motion history indicating at least 0.35 m/s. On the original 60 s seed-zero prefix the logged decisions, forces and identity measures agreed with the successful route's earlier departure test. A separate kinematic traffic projection held the robot and guide at their recorded poses, reconstructing market walkers at 50 Hz. A lane change alone led to negative robot margins in two cases. Waiting before a short overtake and checking both sides together reduced the longest plan-view total occlusion on the two perturbed paths from 1.42 and 25.10 s to 0.22 and 0.56 s, but increased it from 0.14 s to 0.62 s on the nominal path. Linear interpolation and actor timing led to as much as 0.68 m of baseline walker path error on that path. These projections are exploratory. The GYRA-Approche archive retains the controls, measurements and source scripts.
+
+The optional `--guide-traffic` requires `--lane-queue` and `--lane-pass`. This changes the **simulated market walkers** and is an explicit scenario assumption. They estimate overtaking room from 20 actor intervals of observed axle motion. If the next turnaround leaves less than the normal exclusion radius and one stride once abreast, they can wait 0.30 s before reconsidering. At an obstructed pass they check for space on the other side using the daily walker's existing alternative-side test. Each hold and steering proposal is audited. The robot still sees only its own measured tracks. No runtime ground truth goes to its association or navigation logic.
+
+Campus31 combines these options. It pins navigation and terrain to `ba58a34`, the rest of the controller to `8935820` and the world to `29ed3ab`. The archive SHA-256 is `9b48d3bf6fba0ffa023a3fbfc322d4b740bfea7c6290d01176a6a0bd8b951895` and the file index SHA-256 is `84b8f60efda0e17ab3f18e1f7a3a66080524e116197856baa2653c909997b622`. Use the separate trial launcher from the repository. This entry point creates no film clips and records no checkpoints.
+
+```bash
+REPO=$PWD
+ARCHIVE=$(realpath campus31.zip)
+python mk3/autonomy/tools/campus_bundle.py "$ARCHIVE" --nav ba58a34 \
+  --control 8935820 --climb ba58a34 --world 29ed3ab --checkpoints --table "$TABLE" \
+  --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+mkdir fresh31
+python -m zipfile -e "$ARCHIVE" fresh31
+cd fresh31
+for CAMERA in 0 1 2
+do
+  bash "$REPO/mk3/autonomy/tools/campus_guide_trial.sh" prefix "$CAMERA"
+done
+```
+
+These three 106 s preflights are deliberately incomplete. Review their status files, aggregate reports, identity and load logs first. Use `full` instead of `prefix` only for separate 230 s attempts. The launcher retains test failures in status files. No trial is accepted from a script's exit status alone.
