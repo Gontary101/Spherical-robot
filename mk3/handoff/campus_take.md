@@ -560,3 +560,82 @@ bash run.sh follow_me --seed 0 --guide-pass --lane-clearance --street-clearance 
 ```
 
 All four destinations were reached at 20.9, 104.1, 137.6 and 202.6 s. The final observation at 202.7 s covered 101,350 force samples. There were 1,969 fresh observations in 2,027 scans, zero incorrect, stale or ambiguous confirmations, fresh identity at each arrival, and a longest gap of 3.5 s. The chord clearance bound was 155.11 mm. At 60 Hz the minimum sampled pedestrian-to-robot gap was 170.13 mm and the minimum sampled pedestrian-to-static gap was 3.26 mm at the market. The contact screen found no penetrations and the 50 Hz cadence screen found no reversals. These results apply to the cooperative guide, the specified pedestrians, the recorded CPU and this development seed only.
+
+### Partial occlusion and fence turns, development cases G42C to G44
+
+The AMD EPYC 7B12 run of the same G42 protocol reached three of four destinations. Its last accepted sighting was at 202.3 s. The fourth leg failed at 227.4 s after 25.1 s without a confirmed identity. The observer counted 1,989 fresh observations in 2,275 scans, with no incorrect, stale or ambiguous confirmations. The run is excluded despite a 113.57 mm chord clearance bound and no load flags.
+
+Two independent robot options retain the 230 s deadline, the 1.2 s measured identity window, the 1.75 m following distance, the tyre law, the 35.580 kg controller and all pedestrian policies of G42. The first is enabled by both new development packages. The second is enabled by the latter package only.
+
+- `--protect-sightline` asks the existing planner to pause for at most four seconds when a measured walker approaches along the sightline. Partial occlusion of a proven, standing pedestrian also vetoes a tracker correction if at least 60% of the return points fall in high cells occupied for more than two seconds. This happens before assignment. Other associations, obstacle avoidance, raw detections, coast lifetimes and identity deadlines are unchanged. A new patch still uses the range-dependent cluster test. At 204.9 s in the C200 diagnostic, four new returns were followed by 19 more on the next scan.
+- `--visible-bend` uses only the connected part of the measured trail and a fresh sighting. If a fence interrupts the direct route, an observed turn must clear both lines of sight, stand at least 1.75 m from the guide and have at least 60 mm of measured footprint clearance including rims. The waypoint is an input to the existing planners. It never directly commands the drive.
+
+| Package | Navigation commit | Archive SHA-256 | File index SHA-256 |
+| --- | --- | --- | --- |
+| campus26 | `bf4d0c3` | `59d742ba0dc03f3a044d94fcc4b3bfdc8f7ad85972748d89dcbaf83382f4dcec` | `a236da95665277d1d6013ab3fa324294d32f4eb9de5d4f20d99a3c2392cf93f3` |
+| campus27 | `cf51a04` | `0d7b408fe7092b9a3614fd91cd1e98b668250515c1353c85aa8e0812db107d27` | `7abfe4ac504129156d462ce546a9ea7d3ce87aad137eada09a5859430bb9755f` |
+
+Both use control `8935820`, world `29ed3ab`, the same explicit mass export and checkpoints. Use the launcher from a checkout containing these package digests. The bundled launcher predates its own archive digest.
+
+```bash
+REPO=$PWD
+ARCHIVE=$(realpath campus27.zip)
+python mk3/autonomy/tools/campus_bundle.py "$ARCHIVE" --nav cf51a04 \
+  --control 8935820 --world 29ed3ab --checkpoints --table "$TABLE" \
+  --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+mkdir fresh27
+python -m zipfile -e "$ARCHIVE" fresh27
+(cd fresh27 && bash "$REPO/mk3/autonomy/tools/campus_guide.sh" "$ARCHIVE")
+```
+
+Checkpoint diagnostics count earlier observations cumulatively. Additional force, contact and image audits cover just the specified interval. They are excluded from release and film evidence.
+
+| Restart | Interval | Observation |
+| --- | --- | --- |
+| C040, campus27 | 40–55 s | The axle rounded the parapet. The first 120 proposed speeds included four negative speeds, versus 79 negative speeds in the saved reference. At 51.9 s the axle reached (15.193, 2.944) m versus (13.060, 1.860) m. The 7,500 force samples, 901 images and 18,216 distance checks showed no load flags or contacts. |
+| C200, campus26 | 200–230 s | The last sighting was at 229.9 s. The 15,000 force samples and 1,801 images had no load flags, touches or penetrations. The fourth destination remained incomplete at the deadline. |
+| B160, campus26 | 160–212.8 s | Three destinations. Last sighting at 187.6 s following a pause from 171.8 to 175.8 s and a second encounter. No load or contact flags. The previous successful G42B run remains distinct. |
+
+### Two-way traffic in the guide trial
+
+The short logs of the earlier G44B and G44C starts stop at 9.0 and 3.6 s. Neither has a recovered result. A new full campus27 run used the same guide options on an AMD EPYC 9V74, Python 3.13.5, MuJoCo 4.2.0, NumPy 2.5.3, SciPy 1.18.1, OpenBLAS Haswell, one thread and seed 0. Keep this CPU separate from the AMD EPYC 7B12 case. The first run omitted the diagnostic checkpoints. A second start with checkpoints reproduced the same audit values to 200 s.
+
+G44 reached the café at 20.1 s, the bookshop at 117.4 s and the lane at 149.6 s. It failed the fourth leg. At the market two walkers approached from opposite directions. The normal 100 mm arrival discs around both of their turnaround points fell inside the 750 mm minimum distance to the axle. The robot's deliberate pause ended with an immediate recovery maneuver. The last fresh guide measurement came at 207.4 s. There were 2,031 fresh observations in 2,300 scans, no wrong, ambiguous or stale confirmations, no load flags and no contacts. These counts do not excuse the missed arrival. The pedestrian chord clearance was 160.20 mm. The independent 60 Hz check examined 13,801 frames, with 146,920 distance checks, no overlaps and no pedestrian reversals on the 50 Hz clock. The recording SHA-256 was `c0150dbfd5f8387dd5306dfeb0f5b5ff67af722fbd5f15c4e7f434e313482a29`.
+
+Two new opt-in changes are separate so that the robot and pedestrian assumptions can be tested independently.
+
+* `--lane-queue` changes the simulated market walkers. A pedestrian approaching within 1.0 to 1.6 m of the robot waits when the entire destination disc lies inside the axle exclusion radius. This leaves an immediate escape route for somebody already alongside. The walker still has to reach the original point before reversing. Queue decisions count toward the existing lane holds. The command needs `--lane-clearance` on a guide run.
+* `--yield-progress` is a robot option requiring `--protect-sightline`. During a requested sightline pause, restart the no-progress history if a fresh pedestrian measurement is less than 1.75 m behind the robot along the guide sightline, inside the ordinary slow passing width, and not receding faster than 0.2 m/s. This prevents a planned wait from immediately requesting a retreat toward that walker. The measured guide trail, trackers, local gates, identity checks and maximum four-second wait are unchanged.
+
+The deadline remains 230 s. An alternative diagnostic that requested a lateral station reached the fourth waypoint at 222.3 s yet had no fresh guide measurement for 13.0 s at arrival. Reject that alternative. An earlier pause retained sight but remained blocked. Queueing alone retained sight to 229.9 s yet finished 2.848 m from the guide, outside the 2.6 m limit. An unrestricted progress reset during all intentional waits combined with the queue reached the market at 226.9 s from a restart at 200 s. The development package narrows that reset to occupied rear corridors. All checkpoint results are diagnostics. They retain cumulative identity figures and measure forces only over the new interval.
+
+Build campus28 with the unchanged 35.580 kg controller and world. Use the launcher from a checkout containing the archive digest. The archive SHA-256 is `7a4608529b4a1345adfd55b3475c774e68ccc9a900a4b1678d231e49ecbf21e2` and the file index SHA-256 is `74df40009cdf59b1be43ce3a8cdfcb1054c4409c470a5f696d7289f963e62a93`.
+
+```bash
+REPO=$PWD
+ARCHIVE=$(realpath campus28.zip)
+python mk3/autonomy/tools/campus_bundle.py "$ARCHIVE" --nav a4e664f \
+  --control 8935820 --world 29ed3ab --checkpoints --table "$TABLE" \
+  --sha256 5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b
+mkdir fresh28
+python -m zipfile -e "$ARCHIVE" fresh28
+(cd fresh28 && bash "$REPO/mk3/autonomy/tools/campus_guide.sh" "$ARCHIVE")
+```
+
+On the 200 s checkpoint (`0c721262ab048c4b5d0251936625b33113a6f0dd453461257b91a8579e503d5c`), the restricted reset and the queue reproduced arrival at 226.9 s. The two diagnostic streams of positions, motion proposals, command gate decisions and nearby tracks matched byte for byte. The 27.0 s interval had no failed load checks, overlaps, contact or pedestrian reversals. The cumulative 2,217 fresh observations included all four arrivals. This interval has no bearing on whether the earlier course changes when restarting from zero.
+
+#### G45 seed-zero result
+
+The complete uncut campus28 run from rest on the same local CPU reached the café, bookshop, west lane and market at 20.1, 117.4, 149.6 and 226.9 s. The recorder ended at 227.0 s. The four arrivals all had zero observation age. Of 2,270 scans, 2,217 were confirmed fresh and there were no stale, ambiguous or incorrect confirmations. The longest interval without a fresh return, including initial acquisition, was 3.5 s. All 113,500 accepted force samples passed the load screen.
+
+| Measure | Result |
+| --- | --- |
+| Chord estimate for the navigation discs and pedestrians | 159.60 mm minimum |
+| Recorded 60 Hz geometry | 13,621 frames, 142,185 exact distance checks, no overlaps |
+| Nearest robot to pedestrian sample | 167.83 mm at 219.784 s |
+| Nearest pedestrian to static object sample | 3.26 mm at 51.868 s |
+| Conservative swept lower bound against static objects | 0.059 mm |
+| Conservative swept lower bound between pedestrians | 138.44 mm |
+| 50 Hz pedestrian cadence | 11,350 clock samples, zero actual reversals |
+
+There were 1,063 turnaround holds out of 1,089 lane holds counted across the walkers. Twenty-six abrupt reversals were proposed and prevented by the existing stride check. The very small pedestrian-to-stall margin is specific to the simulator. No physical safety claim follows. The archive checks and individual screen return codes were retained separately. The original recording SHA-256 is `af5a3dde5d6dc5ededfd7cf5a4f19d730599ed5bbc594fbf3fd2c08c6649c1a3` and the metrics SHA-256 is `81c8fafd8dd3a3d65a2f2c0537920828c4fc381b9f8557df92b338ccba69377d`. For the additional swept check, run the packaged `campus_sweep.py` on the original recording with `PYTHONPATH=$PWD/mk3/autonomy`. Local checkpoint retention was limited to the last two states.
