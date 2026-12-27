@@ -132,6 +132,29 @@ class FollowStation(unittest.TestCase):
         self.step(4.6)
         self.assertGreater(np.linalg.norm(self.n.goal["xy"] - self.n.pos[:2]), .9)
 
+    def test_progress_during_a_deliberate_pause_between_walkers(self):
+        self.n.low, self.n.view, self.n.SLOW = False, object(), .25
+        self.n.protect_sightline = self.n.yield_progress = True
+        self.m.person["trail"] = self.m.person["trail"][-1:]
+        self.n.trail = ["slow approach"]
+        self.n.people.append((8, 5.2, 5.8, 0., -1., .05, .2, .25, 0.))
+        self.step(.5)
+        for x, y, speed, age in [(5.2, -.5, .4, 0.), (5.2, .2, .4, .1),
+                                 (5.2, .2, -.8, 0.), (6.2, .2, .4, 0.)]:
+            self.n.people.append((9, x, y, 0., speed, .05, .2, .25, age))
+            self.step(.6)
+            self.n.people.pop()
+            self.assertEqual(self.n.trail, ["slow approach"])
+        self.n.people.append((9, 5.2, .2, 0., .4, .05, .2, .25, 0.))
+        self.step(.7)
+        self.assertEqual(self.n.trail, [])
+        self.assertEqual(self.m.person["yield_for"], (8, 4.5))
+        self.assertEqual(self.m.person["id"], 7)
+        self.assertEqual(len(self.m.person["trail"]), 1)
+        self.n.trail = ["moving again"]
+        self.step(4.6)
+        self.assertEqual(self.n.trail, ["moving again"])
+
     def test_wait_is_not_a_measurement(self):
         self.n.low, self.n.view, self.n.SLOW = False, object(), .25
         self.n.protect_sightline = True

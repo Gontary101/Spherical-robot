@@ -10,6 +10,18 @@ def steer(actors, state, step, toward, robot, *, street=False):
     if barrier is not None and barrier.hold(p, toward):
         actors.lane_event["holds"] += 1
         return np.zeros(2)
+    queue = getattr(actors, "lane_queue", None)
+    if (queue is not None and not street and 1. < math.dist(p, robot) < 1.6
+            and (robot-p) @ toward > 0.):
+        # Wait outside the immediate passing area if the entire 10 cm
+        # arrival disc lies inside the ordinary axle exclusion radius.
+        # Keep the original route, destination and reversal requirements.
+        spec = next(a for a, o in zip(actors.specs, actors.dyn) if o is state)
+        goal = spec["path"][state["i"]]
+        if math.dist(goal, robot) + .1 < actors.AXLE_OFF:
+            actors.lane_event["holds"] += 1
+            queue["holds"] += 1
+            return np.zeros(2)
     # Once _round has actually started a pass, steer toward a 20 cm
     # margin beyond its axle clearance before the next stride forces a
     # sharp lateral turn. This affects only the preferred direction. The

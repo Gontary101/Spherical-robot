@@ -91,6 +91,21 @@ def yield_to_oncoming(nav, q, t):
     return False
 
 
+def walker_behind(nav, q):
+    """Check the rear passing corridor in the frame of the live sightline."""
+    axis = q["x"] - nav.pos[:2]
+    axis = axis / np.linalg.norm(axis)
+    normal = np.array([-axis[1], axis[0]])
+    for person in nav.people:
+        if person[0] == q["id"] or person[8] != 0.:
+            continue
+        rel = person[1:3] - nav.pos[:2]
+        if (-KEEP < rel @ axis < 0. and abs(rel @ normal) < person[7] + BALL + nav.SLOW
+                and np.asarray(person[3:5]) @ axis >= -.2):
+            return True
+    return False
+
+
 def visible_bend(nav, q, t, fenced):
     """Offer the observed turn around a fence as an intermediate goal.
 
@@ -154,6 +169,12 @@ class VisibleFollow(RegisteredFollow):
         if (getattr(n, "protect_sightline", False) and self.task and q and self.state == "following"
                 and n.goal is not None and self.task["observations_only"] and not n.goal.get("align")
                 and yield_to_oncoming(n, q, self.t)):
+            # A requested pause between pedestrians is not a failed drive.
+            # Start a new progress window before considering a retreat into
+            # the rear corridor. Keep the measured guide trail and all gates.
+            if getattr(n, "yield_progress", False) and walker_behind(n, q):
+                n.trail.clear()
+                self.data.update(rear_occupied=True)
             n.track(n.pos[:2].copy())
             self.data.update(yield_to_oncoming=True)
             return out

@@ -45,6 +45,26 @@ class GuideCase(unittest.TestCase):
         self.assertEqual(p["wait"], .30)
         self.assertEqual(actors.street_event["holds"], 1)
 
+    def test_occupied_turnaround(self):
+        from lane_clearance import steer
+        actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8)])
+        actors.lane_plan = GuidePlan(fixture(), PERSON[0])
+        actors.lane_event = dict(holds=0, steers=0)
+        actors.lane_queue = dict(holds=0)
+        state = actors.dyn[0]
+        u = np.array([1., 0.])
+        target = actors.specs[0]["path"][1].copy()
+        stopped = steer(actors, state, u, u, np.array([3.35, 4.]))
+        np.testing.assert_array_equal(stopped, np.zeros(2))
+        np.testing.assert_array_equal(actors.specs[0]["path"][1], target)
+        self.assertEqual(state["i"], 1)
+        self.assertEqual(actors.lane_event["holds"], 1)
+        # Clear destination, robot to the rear or already alongside.
+        for xy in ([3.35, 4.65], [.8, 4.], [2.91, 4.]):
+            steer(actors, state, u, u, np.array(xy))
+        self.assertEqual(actors.lane_queue["holds"], 1)
+        np.testing.assert_array_equal(steer(actors, state, u, u, np.array([4., 4.])), u)
+
     def test_preferred_side_still_checks_the_route(self):
         from lane_clearance import steer
         actors = Actors([person("lane0", [(2., 4.), (3., 4.)], .8)])
