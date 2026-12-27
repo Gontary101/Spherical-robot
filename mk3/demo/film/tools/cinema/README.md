@@ -101,3 +101,12 @@ resulting JSON and `CREDITS.txt` with the film. This verification makes no
 decision on release of the physical machine.
 
 The [offline 3D inspector](inspect/) replays the 216 Blender poses, retaining every catalogue entry.
+
+Run the independent [decoded picture comparison](pictureqa/) after assembly.
+It checks Y, U and V in order against every original graded segment and flags
+possible visual defects separately. It also detects an incorrect splice whose
+duration, stream properties and chapter positions still match the contract.
+
+```bash
+python3.11 -B pictureqa/pictureqa.py "$SEGMENTS" --final "$DEST/Gravite.mp4" --report "$DEST/pictures.json"
+```
