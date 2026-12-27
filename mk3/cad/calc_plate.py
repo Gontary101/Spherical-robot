@@ -15,6 +15,7 @@ force, arm from stop to stop, motor from full torque one way to full torque the 
 """
 import json
 import multiprocessing
+import os
 import subprocess
 import sys
 import tempfile
@@ -126,11 +127,21 @@ class Plate:
         return np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
 
 
-def spread(f, keys, procs=max(1, (os.cpu_count() or 2) // 2)):
+def workers(procs=None):
+    """Honour the cores reserved by freeze.py, also on a large shared host."""
+    default = max(1, (os.cpu_count() or 2) // 2)
+    if procs is None:
+        procs = int(os.environ.get("JOBS", default))
+    if not isinstance(procs, int) or procs < 1:
+        raise ValueError("the worker count must be a positive integer")
+    return procs
+
+
+def spread(f, keys, procs=None):
     """f(key) for every key in forked processes, results in order."""
     global _f
     _f = f
-    with multiprocessing.get_context("fork").Pool(min(procs, len(keys))) as p:
+    with multiprocessing.get_context("fork").Pool(min(workers(procs), len(keys))) as p:
         yield from p.imap(_call, keys)
 
 

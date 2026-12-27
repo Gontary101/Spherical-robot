@@ -11,6 +11,23 @@ import numpy as np
 import calc_plate as P
 
 
+class Resources(unittest.TestCase):
+    def test_scheduled_cores(self):
+        with patch.object(P.os, "cpu_count", return_value=64), patch.dict(P.os.environ, JOBS="2"):
+            self.assertEqual(P.workers(), 2)
+            self.assertEqual(P.workers(3), 3)
+            P.os.environ.pop("JOBS")
+            self.assertEqual(P.workers(), 32)
+        with patch.dict(P.os.environ, JOBS="0"):
+            with self.assertRaises(ValueError):
+                P.workers()
+
+    def test_same_task_order_with_one_or_two_workers(self):
+        keys = [5, 7, 3, 10, 4]
+        for n in (1, 2):
+            self.assertEqual(list(P.spread(lambda x: x*x, keys, procs=n)), [x*x for x in keys])
+
+
 class BearingTest(unittest.TestCase):
     def setUp(self):
         self.table = json.loads(Path(P.__file__).with_name("tilt.json").read_text())
