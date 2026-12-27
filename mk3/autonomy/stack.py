@@ -46,6 +46,7 @@ class Autonomy:
     guard_split_clusters = False
     guard_merged_clusters = False
     shadow_search = False
+    protect_sightline = False
     hold_merged = False
     STAND = 25          # ticks without driving after switching on: a drop beside it shows only after 6 looks, and the LiDAR odometry takes the vertical from a standstill
 
@@ -290,6 +291,7 @@ class Autonomy:
                 self.tracker.guard_split_clusters = self.guard_split_clusters
                 self.tracker.guard_merged_clusters = self.guard_merged_clusters
                 self.tracker.shadow_search = self.shadow_search
+                self.tracker.protect_sightline = self.protect_sightline
                 self.tracker.hold_merged = self.hold_merged
             self.terrain, self.askew = Terrain(self.map), False
             self.field = GlobalPlanner(self.terrain, self.prior)

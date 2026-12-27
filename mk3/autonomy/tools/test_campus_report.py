@@ -53,6 +53,25 @@ class Report(unittest.TestCase):
         log.append(dict(event="hold merged pair", t=0.))
         opts.update(shadow_search=True, hold_merge=True)
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log.append(dict(event="protect sightline", t=0.))
+        self.assertIn("protect sightline", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["protect_sightline"] = True
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        log.append(dict(event="yield progress", t=0.))
+        self.assertIn("yield progress", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["yield_progress"] = True
+        log.extend([dict(event="lane clearance", t=0., holds=0), dict(event="turnaround queue", t=0., holds=0)])
+        def audit_queue():
+            return campus_report.row(r, "hash", "follow_me", 0, lane_queue=True, lane_clearance=True, **opts)["concerns"]
+
+        self.assertFalse(audit_queue())
+        log[-1]["holds"] = 1
+        self.assertIn("turnaround queue", audit_queue())
+        del log[-2:]
+        log.append(dict(event="visible bend", t=0.))
+        self.assertIn("visible bend", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["visible_bend"] = True
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         opts["guide_stride"] = True
         log.append(dict(event="guide stride", t=0., pauses=0, held=0))
         self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])

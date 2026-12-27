@@ -54,6 +54,86 @@ def choose(nav, q, goal):
     return None
 
 
+def yield_to_oncoming(nav, q, t):
+    """Ask the ordinary planner to brake before a walker covers the target.
+
+    Only a live measurement of both pedestrians can start a pause. The
+    passing corridor includes the normal slow-motion clearance. Consider
+    the oncoming body once it is within one diameter of the target along
+    the sightline and at most six seconds from the robot. One bounded
+    pause per approach. The planner remains free to move away.
+    """
+    if (q["t"] != t or nav.low or nav.deaf or nav.sure is not True
+            or nav.p2m is None or nav.prior is None or nav.view is None):
+        return False
+    me = nav.pos[:2]
+    d = q["x"] - me
+    radius = np.linalg.norm(d)
+    if radius <= KEEP + .35:
+        return False
+    axis = d / radius
+    normal = np.array([-axis[1], axis[0]])
+    previous, until = q.get("yield_for", (None, -math.inf))
+    if t <= until:
+        return True
+    for person in nav.people:
+        if person[0] in (q["id"], previous) or person[8] != 0.:
+            continue
+        rel = person[1:3] - me
+        speed = -np.asarray(person[3:5]) @ axis
+        along = rel @ axis
+        if speed < .35 or not KEEP < along < radius + 2 * person[7]:
+            continue
+        if abs(rel @ normal) > person[7] + BALL + nav.SLOW or along / speed > 6.:
+            continue
+        q["yield_for"] = person[0], t + min(4., along / speed)
+        return True
+    return False
+
+
+def walker_behind(nav, q):
+    """Check the rear passing corridor in the frame of the live sightline."""
+    axis = q["x"] - nav.pos[:2]
+    axis = axis / np.linalg.norm(axis)
+    normal = np.array([-axis[1], axis[0]])
+    for person in nav.people:
+        if person[0] == q["id"] or person[8] != 0.:
+            continue
+        rel = person[1:3] - nav.pos[:2]
+        if (-KEEP < rel @ axis < 0. and abs(rel @ normal) < person[7] + BALL + nav.SLOW
+                and np.asarray(person[3:5]) @ axis >= -.2):
+            return True
+    return False
+
+
+def visible_bend(nav, q, t, fenced):
+    """Offer the observed turn around a fence as an intermediate goal.
+
+    Use the continuous portion of the trail only. Both legs must be clear
+    of measured tall obstacles. Check the footprint at the proposed turn
+    including rims. The path around furniture and the actual commands
+    remain the responsibility of the usual planners and safety gates.
+    """
+    me, target = nav.pos[:2], q["x"]
+    if (q["t"] != t or nav.low or nav.deaf or nav.sure is not True
+            or nav.p2m is None or nav.prior is None or nav.view is None
+            or np.linalg.norm(target - me) <= KEEP + .35 or not fenced(me, target)):
+        return None
+    previous = target
+    for point in reversed(q["trail"]):
+        if np.linalg.norm(previous - point) > .8:
+            break
+        previous = point
+        route = point - me
+        if np.linalg.norm(point - target) < KEEP or np.linalg.norm(route) < .35:
+            continue
+        heading = math.atan2(route[1], route[0])
+        room = nav.view.clearance(*point, heading, edges=True)
+        if math.isfinite(room) and room >= .06 and not fenced(me, point) and not fenced(point, target):
+            return point.copy()
+    return None
+
+
 class VisibleFollow(RegisteredFollow):
     """Request a clear following position and face a stationary guide after a gap."""
 
@@ -85,7 +165,26 @@ class VisibleFollow(RegisteredFollow):
             n.goal["h"] = None
             n.goal.pop("align")
         # Only the station actually selected on this tick can request a turn.
-        if not self._station():
+        station = self._station()
+        if (getattr(n, "protect_sightline", False) and self.task and q and self.state == "following"
+                and n.goal is not None and self.task["observations_only"] and not n.goal.get("align")
+                and yield_to_oncoming(n, q, self.t)):
+            # A requested pause between pedestrians is not a failed drive.
+            # Start a new progress window before considering a retreat into
+            # the rear corridor. Keep the measured guide trail and all gates.
+            if getattr(n, "yield_progress", False) and walker_behind(n, q):
+                n.trail.clear()
+                self.data.update(rear_occupied=True)
+            n.track(n.pos[:2].copy())
+            self.data.update(yield_to_oncoming=True)
+            return out
+        if (getattr(n, "visible_bend", False) and self.task and q and self.state == "following"
+                and n.goal is not None and self.task["observations_only"] and not station):
+            bend = visible_bend(n, q, self.t, self._fenced)
+            if bend is not None:
+                n.track(bend)
+                self.data.update(visible_bend=True)
+        if not station:
             return out
         # Do not brake on the first frame after reacquisition. Wait until
         # a full second of new observations supports a stationary guide.

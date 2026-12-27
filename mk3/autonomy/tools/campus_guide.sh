@@ -34,6 +34,18 @@ case "$(sha256sum "$archive" | cut -d" " -f1)" in
         index=c607d1527b78c0e3f966c5c9e3426c85f53136c0e4cedcfee13e7dde810f32b9
         test "$#" -eq 1
         options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass) ;;
+    59d742ba0dc03f3a044d94fcc4b3bfdc8f7ad85972748d89dcbaf83382f4dcec)
+        index=a236da95665277d1d6013ab3fa324294d32f4eb9de5d4f20d99a3c2392cf93f3
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass --protect-sightline) ;;
+    0d7b408fe7092b9a3614fd91cd1e98b668250515c1353c85aa8e0812db107d27)
+        index=7abfe4ac504129156d462ce546a9ea7d3ce87aad137eada09a5859430bb9755f
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass --protect-sightline --visible-bend) ;;
+    7a4608529b4a1345adfd55b3475c774e68ccc9a900a4b1678d231e49ecbf21e2)
+        index=74df40009cdf59b1be43ce3a8cdfcb1054c4409c470a5f696d7289f963e62a93
+        test "$#" -eq 1
+        options+=(--guard-merge --turn-landing --shadow-search --hold-merge --guide-stride --lane-pass --protect-sightline --visible-bend --lane-queue --yield-progress) ;;
     *) echo "Unknown guide package" >&2; exit 2 ;;
 esac
 test "$(sha256sum SHA256SUMS | cut -d" " -f1)" = "$index"

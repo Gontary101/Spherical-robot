@@ -108,3 +108,43 @@ def vertical_patch(points, radius):
     """Require a compact upright return, even if only its edge is exposed."""
     return (len(points) >= 6 and np.ptp(points[:, 2]) >= .45
             and np.linalg.norm(np.ptp(points[:, :2], axis=0)) <= 2 * radius)
+
+
+def standing_edge_gate(allowed, tracks, t, origin, members, established):
+    """Do not pull a standing pedestrian onto an exposed background edge.
+
+    During a partial occlusion, a tall stationary shelf can survive the
+    normal cluster size test. Reject clusters supported predominantly
+    by established high cells, even after prediction drift has moved the
+    subject toward the obstruction. A few new returns can still pass
+    the existing range-dependent cluster test after the walker clears.
+    The veto leaves other associations and obstacle data intact.
+    """
+    if len(tracks) < 2:
+        return allowed
+    result = allowed.copy()
+    for i, subject in enumerate(tracks):
+        if not (subject.person and subject.far > .5 and subject.still > 1.
+                and np.linalg.norm(subject.x[2:]) < .4):
+            continue
+        delta = subject.x[:2] - origin[:2]
+        distance = np.linalg.norm(delta)
+        if distance < 2 * subject.r:
+            continue
+        axis = delta / distance
+        for other in tracks:
+            if other is subject or not other.person or t - other.seen > .15:
+                continue
+            ray = other.x[:2] - origin[:2]
+            along = ray @ axis
+            # Project the half-width of the far body onto the near plane.
+            if not other.r < along < distance - subject.r - other.r:
+                continue
+            if abs(ray @ [-axis[1], axis[0]]) >= other.r + subject.r * along / distance:
+                continue
+            for j in np.flatnonzero(allowed[i]):
+                ids = members[j]
+                if established[ids].mean() >= .6:
+                    result[i, j] = False
+            break
+    return result
