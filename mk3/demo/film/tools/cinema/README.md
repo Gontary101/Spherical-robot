@@ -13,8 +13,11 @@ updated batch handling in `robot_shots.py`. The table `inputs.sha256` names the
 expected paths and bytes. Extra material is required outside Git.
 
 * Supply the ten files listed in `robot.sha256` from the corrected layout and
-  second corrected assembly trajectory. The exact robot surface is shared by
-  all shots. The final sequence and assembly proof must match.
+  second corrected assembly trajectory (edition 47, plan `8927570f` and proof
+  `49a541d0`). All shots share one surface. The two revised files apply
+  only to the insertion trajectories in `r_assembly`. [The comparison](compare.json)
+  and [the other studio controls](common.json) preserve the earlier evidence
+  for plans filmed before the change. See [the scope of the tests](../../../../handoff/film_edition.md).
 * Provide the 14 takes in `edition.json` as `<name>.json` plus the original
   `round_lane.json`. The shot builder loads the original timeline first. The
   six seconds in the market then use `follow_leg4` and the selected camera.

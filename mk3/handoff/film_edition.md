@@ -40,12 +40,22 @@ replace the checks on installed material, torque, fatigue or strength.
   The b30959c inventory was rebuilt separately. Its mass correction affects
   the battery entries. The study distinguishes the surface used by the
   renderer from the inertia data used by the controller.
-* **Assembly.** The second corrected trajectory repositions the moving
-  right belt panel and left battery floor around obstacles. Shutter
-  samples from Blender supplement the continuous-path and pair checks.
-  The seven studio poses include both the static layout and the build.
-  See [shutter evidence](../demo/film/tools/cinema/shutter.json) and
-  [Blender exposure](../demo/film/tools/cinema/blender_exposure.json).
+* **Assembly.** The first correction moved the right belt panel and
+  the left battery floor around obstacles. The second correction changes the
+  approach of the right drawer, four runners, its label and screw `act_L9`.
+  It keeps the start and end poses, the camera and the installation times.
+  The [trajectory comparison](../demo/film/tools/cinema/compare.json)
+  identifies the seven changed paths out of 1,038. Only `r_assembly`
+  requires the new motion. The other six studio views use the same surfaces
+  and poses. Their first renders remain usable.
+  The build check reports zero faults and zero tolerated contacts at its
+  tested resolution. The extra [pair checks](../demo/film/tools/cinema/paths.json)
+  compare the previous plan (`film` in this diagnostic file) with the
+  one selected for delivery (`revised`). The
+  [dense check](../demo/film/tools/cinema/shutter.json) and
+  [Blender check](../demo/film/tools/cinema/blender_exposure.json)
+  cover the 24 critical exposure intervals of four historical pairs.
+  They do not prove continuous clearance for every moving surface.
 * **Walking routes.** Seven excerpts are retained from an earlier tour.
   A short-duration effort exceedance elsewhere in that run is still in
   the source history. The sequence of cuts cannot establish a full

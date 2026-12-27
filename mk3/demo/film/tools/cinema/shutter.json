@@ -1,80 +1,8 @@
 {
-  "plan_sha256": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "plan_sha256": "8927570fa32d1a081d3fc554e74a6a64507d9c85b32879ea29646c71f907b238",
   "interpolation": "normalized linear quaternion interpolation at nominal scale",
   "shutter_frames": 0.5,
   "results": [
-    {
-      "pair": [
-        "drawer_R",
-        "latch_shaft_R"
-      ],
-      "source_step_ms": 0.05,
-      "source_span_s": [
-        9.9913,
-        10.1513
-      ],
-      "contact_frame": 61.50820929778934,
-      "source_contacts": [
-        [
-          61.50587756827047,
-          61.57524652145643
-        ]
-      ],
-      "exposures": [
-        {
-          "frame": 61,
-          "keys": 3,
-          "samples": 501,
-          "min_gap_mm": 46.150640076077636,
-          "contacts": 0,
-          "center_mm": 91.66516921125324
-        },
-        {
-          "frame": 62,
-          "keys": 3,
-          "samples": 501,
-          "min_gap_mm": 0.29076666891447067,
-          "contacts": 0,
-          "center_mm": 6.59996752209813
-        }
-      ]
-    },
-    {
-      "pair": [
-        "act_L9",
-        "deck_screw_L2"
-      ],
-      "source_step_ms": 0.05,
-      "source_span_s": [
-        10.5131,
-        10.6731
-      ],
-      "contact_frame": 58.4593527932961,
-      "source_contacts": [
-        [
-          58.45346731843577,
-          58.46670963687152
-        ]
-      ],
-      "exposures": [
-        {
-          "frame": 58,
-          "keys": 3,
-          "samples": 501,
-          "min_gap_mm": 171.55565281923617,
-          "contacts": 0,
-          "center_mm": 253.60542602587182
-        },
-        {
-          "frame": 59,
-          "keys": 3,
-          "samples": 501,
-          "min_gap_mm": 55.801630412844965,
-          "contacts": 0,
-          "center_mm": 59.01954161242559
-        }
-      ]
-    },
     {
       "pair": [
         "belt_panel_R",
@@ -198,6 +126,132 @@
           "min_gap_mm": 1.318099760520386,
           "contacts": 0,
           "center_mm": 1.3361924161671284
+        }
+      ]
+    },
+    {
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "source_step_ms": 0.05,
+      "source_span_s": [
+        9.9913,
+        10.1513
+      ],
+      "contact_frame": 61.50820929778934,
+      "source_contacts": [],
+      "exposures": [
+        {
+          "frame": 59,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 170.9985529636769,
+          "contacts": 0,
+          "center_mm": 221.47313232193704
+        },
+        {
+          "frame": 60,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 139.73487473971795,
+          "contacts": 0,
+          "center_mm": 153.74585927183574
+        },
+        {
+          "frame": 61,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 46.150640076077636,
+          "contacts": 0,
+          "center_mm": 91.66516921125326
+        },
+        {
+          "frame": 62,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.29076666891447067,
+          "contacts": 0,
+          "center_mm": 8.592406403437762
+        },
+        {
+          "frame": 63,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.29076666891447067,
+          "contacts": 0,
+          "center_mm": 0.29076666891447556
+        },
+        {
+          "frame": 64,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.29076666891447556,
+          "contacts": 0,
+          "center_mm": 0.29076666891447556
+        }
+      ]
+    },
+    {
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "source_step_ms": 0.05,
+      "source_span_s": [
+        10.5131,
+        10.6731
+      ],
+      "contact_frame": 58.4593527932961,
+      "source_contacts": [],
+      "exposures": [
+        {
+          "frame": 56,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 268.8575651540671,
+          "contacts": 0,
+          "center_mm": 274.2711154473523
+        },
+        {
+          "frame": 57,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 514.0474415890307,
+          "contacts": 0,
+          "center_mm": 569.383831076583
+        },
+        {
+          "frame": 58,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 173.60265745877126,
+          "contacts": 0,
+          "center_mm": 256.0439785167375
+        },
+        {
+          "frame": 59,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 55.77024615708255,
+          "contacts": 0,
+          "center_mm": 59.01954161242559
+        },
+        {
+          "frame": 60,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 59.006925495178564,
+          "contacts": 0,
+          "center_mm": 59.006925495178564
+        },
+        {
+          "frame": 61,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 59.011501088093716,
+          "contacts": 0,
+          "center_mm": 59.01854605718563
         }
       ]
     }

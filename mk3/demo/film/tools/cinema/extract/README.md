@@ -2,9 +2,10 @@
 
 Cette extraction reprend le plan de montage du film. Elle utilise la CAO
 `854c76f` et les sources de tournage `242e07efd1244ebfe97c86e984d2de5d39fcb8e9`.
-Elle conserve les trajectoires et les références de cette édition, y compris les
-deux contacts tolérés par la preuve de trajectoire. Cette preuve échantillonnée
-a une portée visuelle. Elle ne qualifie pas un montage physique.
+Elle conserve les trajectoires et les références de cette édition, avec la
+course révisée du tiroir et le détour de la vis de l’actionneur gauche. La
+preuve de montage ne signale aucun défaut ni contact toléré. Sa portée reste
+visuelle. Elle ne qualifie pas un montage physique.
 
 ## Produire et contrôler
 
@@ -37,15 +38,15 @@ dans les deux commandes. Seuls les résultats conformes sont publiés dans
   identique dans la chronologie de départ et dans `../plan.json`. Le lecteur
   conserve l'empreinte du montage final. Le changement de prise sur le campus
   n'affecte pas les poses de l'assemblage.
-- `reference.json` conserve les empreintes des dix entrées robot et de trois
-  documents historiques qui accompagnaient le premier export. Ces derniers,
-  `choreography.json`, `diagnostic.json` et `trajectory-change.json`, ne sont
-  pas utilisés pour calculer les poses. Le script reprend leurs empreintes
-  historiques pour conserver le manifeste, et les vérifie aussi si ces fichiers
-  sont présents dans `$ROOT/robot`.
+- `reference.json` contient les empreintes des dix entrées robot de cette
+  édition, dont le plan d’assemblage corrigé et sa preuve. L'extracteur
+  demande une liste vide pour les défauts et les contacts tolérés.
 - `check.py` exige les empreintes d'origine du manifeste et du binaire brut de
   247 701 672 octets. Il contrôle les associations, les maillages, les matrices
-  et six poses témoins des 1 491 objets en coordonnées du studio. Les fichiers
+  et six poses témoins des 1 491 objets en coordonnées du studio. Les
+  empreintes des dix images 55 à 64 proviennent d'une lecture indépendante
+  en ordre inverse dans Blender. Elles couvrent les huit images susceptibles
+  de changer à l'exposition ainsi que les deux images adjacentes. Les fichiers
   gzip sont vérifiés après décompression pour tenir compte des versions de zlib.
 - `export-check.json` contient les mesures de l'extraction, dont sa durée.
   `check.json` consigne le contrôle indépendant et `SHA256SUMS` les empreintes

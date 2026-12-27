@@ -1,197 +1,161 @@
 {
-  "changes": [
+  "mesh": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
+  "film": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "revised": "8927570fa32d1a081d3fc554e74a6a64507d9c85b32879ea29646c71f907b238",
+  "pairs": [
     {
-      "diagnostic": true,
-      "piece": "belt_panel_R",
-      "obstacle": "lte_ant",
-      "before": {
-        "in": "belt panel R",
-        "body": "base",
-        "mid": [
-          -0.210745,
-          0.01345,
-          0.036854
-        ],
-        "t": 11.1455,
-        "s": 0.3,
-        "k": 2.0,
-        "dir": [
-          -1.0,
-          0.0,
-          0.0
-        ],
-        "q": [
-          0.6995605,
-          0.6995605,
-          -0.1030298,
-          -0.1030298
-        ],
-        "floor": [
-          -0.957142,
-          0.875304,
-          0.04645
-        ],
-        "L": 1.9166,
-        "T": 1.128,
-        "H": 0.388,
-        "by": [
-          0,
-          0,
-          0
-        ],
-        "first": [
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "full_source": {
+        "samples": 181421,
+        "sampling_ms": 0.1,
+        "contacts": 120,
+        "contact_ranges_s": [
           [
-            0.0,
-            1.0,
-            0.0
-          ],
-          0.014199999999999999
-        ]
+            10.0598,
+            10.0717
+          ]
+        ],
+        "min_gap_mm": null,
+        "min_gap_at_s": null
       },
-      "after": {
-        "in": "belt panel R",
-        "body": "base",
-        "mid": [
-          -0.210745,
-          0.01345,
-          0.036854
-        ],
-        "t": 11.1455,
-        "s": 0.3,
-        "k": 2.0,
-        "dir": [
-          -1.0,
-          0.0,
-          0.0
-        ],
-        "q": [
-          0.6995605,
-          0.6995605,
-          -0.1030298,
-          -0.1030298
-        ],
-        "floor": [
-          -0.957142,
-          0.875304,
-          0.04645
-        ],
-        "L": 1.9166,
-        "T": 1.128,
-        "H": 0.388,
-        "by": [
-          0,
-          0,
-          0
-        ],
-        "first": [
-          [
-            0.0,
-            1.0,
-            0.0
-          ],
-          0.0133
-        ]
+      "full_revised": {
+        "samples": 181421,
+        "sampling_ms": 0.1,
+        "contacts": 0,
+        "contact_ranges_s": [],
+        "min_gap_mm": 0.2907630809296255,
+        "min_gap_at_s": 1.803
       },
-      "pairs": 4,
-      "looks": 260
+      "contacts_on": [
+        "drawer_R"
+      ],
+      "sampling_ms": 0.01,
+      "window_s": [
+        9.9913,
+        10.1513
+      ],
+      "samples": 16001,
+      "contacts": 1196,
+      "source_contacts_s": [
+        10.05976,
+        10.071710000000001
+      ],
+      "source_duration_ms": 11.950000000000571,
+      "frames": [
+        61.5058192750325,
+        61.575479694408315
+      ],
+      "film_duration_ms": 2.902517473992283,
+      "visible_exposures": [
+        {
+          "frame": 61,
+          "pair": [
+            "drawer_R",
+            "latch_shaft_R"
+          ],
+          "min_gap_mm": 46.150663501462255,
+          "center_mm": 91.66518748446397,
+          "contacts": 0
+        },
+        {
+          "frame": 62,
+          "pair": [
+            "drawer_R",
+            "latch_shaft_R"
+          ],
+          "min_gap_mm": 0.29073734818788255,
+          "center_mm": 6.599919017687965,
+          "contacts": 0
+        }
+      ],
+      "first_clear_offset_minus_x_mm": 0.26,
+      "revised_displacement_mm": [
+        2.0000000000000018,
+        2.0000000000000018
+      ],
+      "revised_min_gap_mm": 1.7398506887143987,
+      "revised_min_gap_at_s": 10.07187,
+      "home_mm": 0.29915105626575017
     },
     {
-      "diagnostic": true,
-      "piece": "pack_floor_L",
-      "obstacle": "strips_in_L",
-      "before": {
-        "in": "battery pack L",
-        "body": "base",
-        "mid": [
-          0.0,
-          0.0671,
-          -0.16551
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "full_source": {
+        "samples": 181421,
+        "sampling_ms": 0.1,
+        "contacts": 23,
+        "contact_ranges_s": [
+          [
+            10.591899999999999,
+            10.5941
+          ]
         ],
-        "t": 11.3285,
-        "s": 0.3,
-        "k": 2.0,
-        "dir": [
-          0.0,
-          -1.0,
-          0.0
-        ],
-        "q": [
-          0.5,
-          0.5,
-          -0.5,
-          -0.5
-        ],
-        "floor": [
-          0.997196,
-          0.833368,
-          0.0021
-        ],
-        "L": 0.3179,
-        "T": 0.936,
-        "H": 0.385,
-        "by": [
-          0.4613,
-          -0.0346,
-          0.0
-        ]
+        "min_gap_mm": null,
+        "min_gap_at_s": null
       },
-      "after": {
-        "in": "battery pack L",
-        "body": "base",
-        "mid": [
-          0.0,
-          0.0671,
-          -0.16551
-        ],
-        "t": 11.3285,
-        "s": 0.3,
-        "k": 2.0,
-        "dir": [
-          0.0,
-          -1.0,
-          0.0
-        ],
-        "q": [
-          0.5,
-          0.5,
-          -0.5,
-          -0.5
-        ],
-        "floor": [
-          0.997196,
-          0.833368,
-          0.0021
-        ],
-        "L": 0.3179,
-        "T": 0.936,
-        "H": 0.385,
-        "by": [
-          0.4613,
-          -0.0746,
-          0.0
-        ]
+      "full_revised": {
+        "samples": 181421,
+        "sampling_ms": 0.1,
+        "contacts": 0,
+        "contact_ranges_s": [],
+        "min_gap_mm": 1.7856391229694675,
+        "min_gap_at_s": 10.5924
       },
-      "pairs": 62,
-      "looks": 177
+      "contacts_on": [
+        "act_L9"
+      ],
+      "sampling_ms": 0.01,
+      "window_s": [
+        10.5131,
+        10.6731
+      ],
+      "samples": 16001,
+      "contacts": 230,
+      "source_contacts_s": [
+        10.59181,
+        10.5941
+      ],
+      "source_duration_ms": 2.289999999998571,
+      "frames": [
+        58.45346731843577,
+        58.46694505586592
+      ],
+      "film_duration_ms": 0.5615723929229451,
+      "visible_exposures": [
+        {
+          "frame": 58,
+          "pair": [
+            "act_L9",
+            "deck_screw_L2"
+          ],
+          "min_gap_mm": 171.55563733110031,
+          "center_mm": 253.60478441186757,
+          "contacts": 0
+        },
+        {
+          "frame": 59,
+          "pair": [
+            "act_L9",
+            "deck_screw_L2"
+          ],
+          "min_gap_mm": 55.80116944315796,
+          "center_mm": 59.01954160594571,
+          "contacts": 0
+        }
+      ],
+      "first_clear_offset_minus_x_mm": 0.48,
+      "revised_displacement_mm": [
+        2.2872479388064675,
+        2.4513009650058564
+      ],
+      "revised_min_gap_mm": 1.785606921669502,
+      "revised_min_gap_at_s": 10.59241,
+      "home_mm": 59.01854605718563
     }
-  ],
-  "earlier_sha256": "d861e857c9ac9d6781317e2f193eb7ca57dc4b95512704d3ff1c6e7b194a4d97",
-  "current_sha256": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
-  "proof_before": "50cd54440e947b6e38a04df4051d1a9659059d41a6ce802552e2432ab1580625",
-  "faults": [
-    [
-      11.29,
-      "belt_panel_R",
-      "lte_ant"
-    ],
-    [
-      11.7773,
-      "strips_in_L",
-      "pack_floor_L"
-    ]
-  ],
-  "affected": [
-    "belt_panel_R",
-    "pack_floor_L"
   ]
 }

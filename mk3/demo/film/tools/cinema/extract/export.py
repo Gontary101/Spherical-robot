@@ -33,18 +33,11 @@ def verify_stage(stage):
     produce.check_inputs(stage, paths, {}, spec)
     original = REFERENCE["provenance"]
     model = {Path(k).name: v for k, v in paths.items() if k.startswith("robot/")}
-    extra = {"diagnostic.json", "trajectory-change.json", "choreography.json"}
+    require(model == original["files"] and len(model) == 10, "different assembly inputs")
+    proof = load(stage / "robot/robot_proof.json")
     require(
-        set(original["files"]) - set(model) == extra
-        and all(original["files"].get(n) == v for n, v in model.items()),
-        "different assembly inputs",
+        proof["build"]["touches"] == [] and proof["build"]["faults"] == [], "assembly trajectory contacts"
     )
-    # Three preparation records accompanied the source export but are not
-    # consumed by Blender. Preserve those historical fingerprints separately.
-    for name in extra:
-        path = stage / "robot" / name
-        if path.exists():
-            require(sha(path) == original["files"][name], f"unexpected {name}")
     raw = load(stage / "mk3/demo/film/film.json")
     guide = HERE.parent / "plan.json"
     chosen = load(guide)

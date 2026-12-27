@@ -92,7 +92,10 @@ def check(base, zipped=False):
     assert normal_error < 1e-5
     assert reports["witnesses"] == REFERENCE["witnesses"]
     groups = [o["group"] for o in M["objects"]]
-    for frame, digest in REFERENCE["witnesses"].items():
+    reverse = REFERENCE["reversedFrames"]
+    require(set(reverse) == {str(i) for i in range(55, 65)}, "incomplete reverse playback controls")
+    require(not set(reverse).intersection(REFERENCE["witnesses"]), "overlapping controls")
+    for frame, digest in (REFERENCE["witnesses"] | reverse).items():
         # The Blender import receipt covers all 1,491 matrices in studio coordinates.
         p = mat[int(frame), groups].astype(float)
         p[:, :3, 3] += M["studioOrigin"]
@@ -122,6 +125,7 @@ def check(base, zipped=False):
         "firstBounds": M["frameBounds"][0],
         "lastBounds": M["frameBounds"][-1],
         "originalWitnesses": True,
+        "reversePlaybackFrames": len(reverse),
     }
 
 

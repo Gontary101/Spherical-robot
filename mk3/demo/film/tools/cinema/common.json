@@ -1,0 +1,68 @@
+{
+  "note": "Compared nominal joint recordings and staged part selections for both builds. Earlier full geometry receipts belong to the initial build.",
+  "old_plan": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "new_plan": "8927570fa32d1a081d3fc554e74a6a64507d9c85b32879ea29646c71f907b238",
+  "identical": true,
+  "checks": {
+    "r_drive": {
+      "frames": 53,
+      "show": "d78d96a655aa14e61199a6b4fb9628be2857b4ba1290b8363e121bf8cf625332",
+      "take": "15bb3093af1ff4091f4c2667dab200e84569ea2116889b9803e5d29bd4642253",
+      "stage": null,
+      "selected": null,
+      "prior_coverage": {
+        "method": "meshes",
+        "frames": 53,
+        "shutter": 0.5
+      }
+    },
+    "r_arm": {
+      "frames": 62,
+      "show": "beebdc9679f78b4ce5e2824fdcf9f9df811cf6190885e1b4e757dec34cd75c88",
+      "take": "42df5c8466b965cf679d68d7eb5f23650eaa0474c9990535c8eea708708a4326",
+      "stage": "f9f99e91e045056eed6dd7ecc1139a6ade31cb6226e8ac5586b71bde7e92283b",
+      "selected": 363,
+      "prior_coverage": {
+        "method": "meshes",
+        "frames": 62,
+        "shutter": 0.5
+      }
+    },
+    "r_pack": {
+      "frames": 58,
+      "show": "0b4bef0c379393504bdb308a8ba815abf18cb06c46a99439c412501cfbbb20a3",
+      "take": "5f63ff63e5f20ec6b3744dd351272691dc323473152ce50d3bbedfd256f81eac",
+      "stage": "6f977ec705ff1dc669dc2c3b6220b7c77bdbfcf8c163079529fa4bf7a14f95e2",
+      "selected": 735,
+      "prior_coverage": {
+        "method": "meshes",
+        "frames": 58,
+        "shutter": 0.5
+      }
+    },
+    "r_clear": {
+      "frames": 86,
+      "show": "276a273a61f0908558169c28341de9bb00a68a9fdef58bd104c75731a23e8bc4",
+      "take": "eb261e74861ab6b45d0bd7ba491a4a1a63ef1d120aab6ecf7220b24a282764aa",
+      "stage": null,
+      "selected": null,
+      "prior_coverage": {
+        "method": "meshes",
+        "frames": 86,
+        "shutter": 0.5
+      }
+    },
+    "r_section": {
+      "frames": 60,
+      "show": "acee6ac022801aa9fcfdaa02c9f976d211bc9af7a218ffefe52fedbcd6803389",
+      "take": "502f31aa8b4e57a6e3f046cdf94b188a42f259ff808121d793127f51f28531c6",
+      "stage": null,
+      "selected": null,
+      "prior_coverage": {
+        "method": "meshes",
+        "frames": 60,
+        "shutter": 0.5
+      }
+    }
+  }
+}

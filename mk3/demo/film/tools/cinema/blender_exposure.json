@@ -1,5 +1,5 @@
 {
-  "plan_sha256": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "plan_sha256": "8927570fa32d1a081d3fc554e74a6a64507d9c85b32879ea29646c71f907b238",
   "engine": "5.0.1",
   "source": "82c91025fc432069cb1d16ca57869eeb48f3424547832e1d65ca8134c0e7a0f7",
   "mesh_sha256": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
@@ -109,11 +109,31 @@
     {
       "frame": 56,
       "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "min_gap_mm": 268.8571755979776,
+      "center_mm": 274.2710081404406,
+      "contacts": 0
+    },
+    {
+      "frame": 56,
+      "pair": [
         "belt_panel_R",
         "lte_ant"
       ],
       "min_gap_mm": 0.08264904318424258,
       "center_mm": 0.08264904318424258,
+      "contacts": 0
+    },
+    {
+      "frame": 57,
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "min_gap_mm": 514.0472307448729,
+      "center_mm": 569.3835922052788,
       "contacts": 0
     },
     {
@@ -132,8 +152,8 @@
         "act_L9",
         "deck_screw_L2"
       ],
-      "min_gap_mm": 171.55563733110031,
-      "center_mm": 253.60478441186757,
+      "min_gap_mm": 173.6030179533532,
+      "center_mm": 256.0434200295154,
       "contacts": 0
     },
     {
@@ -142,8 +162,48 @@
         "act_L9",
         "deck_screw_L2"
       ],
-      "min_gap_mm": 55.80116944315796,
+      "min_gap_mm": 55.769707038313115,
       "center_mm": 59.01954160594571,
+      "contacts": 0
+    },
+    {
+      "frame": 59,
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "min_gap_mm": 170.99856938614857,
+      "center_mm": 221.47314569330626,
+      "contacts": 0
+    },
+    {
+      "frame": 60,
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "min_gap_mm": 59.007610215883794,
+      "center_mm": 59.007610215883794,
+      "contacts": 0
+    },
+    {
+      "frame": 60,
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "min_gap_mm": 139.73318419192535,
+      "center_mm": 153.7458988945389,
+      "contacts": 0
+    },
+    {
+      "frame": 61,
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "min_gap_mm": 59.010848253348826,
+      "center_mm": 59.01854605718563,
       "contacts": 0
     },
     {
@@ -163,7 +223,27 @@
         "latch_shaft_R"
       ],
       "min_gap_mm": 0.29073734818788255,
-      "center_mm": 6.599919017687965,
+      "center_mm": 8.59351839277742,
+      "contacts": 0
+    },
+    {
+      "frame": 63,
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "min_gap_mm": 0.29073734818788255,
+      "center_mm": 0.2907373481878851,
+      "contacts": 0
+    },
+    {
+      "frame": 64,
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "min_gap_mm": 0.2907373481878851,
+      "center_mm": 0.2907373481878851,
       "contacts": 0
     }
   ]
