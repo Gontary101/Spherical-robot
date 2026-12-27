@@ -25,6 +25,7 @@ import shapely
 import shapely.affinity
 
 import iface as I
+from snout_joint import SnoutJoint
 from base import *
 
 RHO["epp20"], RHO["pa11"] = 0.02e-6, 1.05e-6
@@ -32,6 +33,7 @@ RHO["epp20"], RHO["pa11"] = 0.02e-6, 1.05e-6
 # ---- hub core, |y|
 Y0 = I.PL_OUT                          # 65
 FL_T, FL_R = 6.0, 59.0                 # snout flange
+SNOUT = SnoutJoint(length=16, flange=FL_T, plate=I.PL_OUT - I.PL_IN, max_engage=6.0, torque=2.9)
 Y_SH = 74.0                            # snout shoulder
 SHIM = 0.5                             # nominal shim, one behind the inner bearings (hub against shaft), one under the circlip (play)
 BRG = dict(d=50.0, D=72.0, B=12.0, C=14900.0, C0=11200.0)
@@ -567,6 +569,13 @@ def shapes():
 
 
 # ------------------------------------------------------------------------------------------------ assembly
+def snout_screw(side, index, seat, inward):
+    return Joint(f"snout_{side}{index}", SNOUT.diameter, seat, inward,
+                 [f"snout_{side}", f"plate_{side}", f"drive_{side}"],
+                 grade=SNOUT.grade, max_engage=SNOUT.max_engage, L=SNOUT.length, tool_len=130,
+                 T=SNOUT.torque, step="W5 snout (last, after the shaft): soft thread in the actuator")
+
+
 def build():
     P, J, L = [], [], []
     for sg, s in ((1, "L"), (-1, "R")):
@@ -636,7 +645,7 @@ def build():
             if k % 2:
                 J.append(Joint(f"act_{s}{k}", 4, t(P3(53.0, d, Y0)), n_in, [f"plate_{s}", f"drive_{s}"], head="FHCS", grade="8.8", max_engage=6.0, tool_len=60, step="W1 actuator to plate"))
             else:
-                J.append(Joint(f"snout_{s}{k}", 4, t(P3(53.0, d, Y0 + FL_T)), n_in, [f"snout_{s}", f"plate_{s}", f"drive_{s}"], grade="10.9", max_engage=6.0, L=16, tool_len=130, T=2.9, step="W5 snout (last, after the shaft): soft thread in the actuator"))
+                J.append(snout_screw(s, k, t(P3(53.0, d, Y0 + FL_T)), n_in))
         for k, d in enumerate(RS04_OUT):
             J.append(Joint(f"shaft_{s}{k}", 5, t(P3(18.0, d, Y_OUT + SH_FL)), n_in, [f"shaft_{s}", f"drive_{s}"], grade="10.9", max_engage=6.5, L=12, tool_len=140, step="W3 shaft to actuator"))
         for k in range(6):

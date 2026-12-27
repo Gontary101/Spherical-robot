@@ -60,11 +60,17 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
    And what tilting moment for the same time (78 N m again and again, 157 N m once; on a 61810 that is about its static rating of 4.15 kN)?
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
-- RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside
-  (countersunk: the snout flange covers them), output face at y = 60.5.
-- Full-floating hub, so the actuator sees torque only: a stationary snout (7075) bolted to the plate, two 6910-2RS
-  (50 x 72 x 12) as wide apart as fits, seal, hub shell with spoke flanges, and a drive shaft from the actuator output
-  (9 x M5, 3 dowels) through the snout to the hub's outer end.
+- The RS04 drive at |y| = 35 has its front face at 60 mm and output at 60.5 mm.
+  Five countersunk M4s fasten the housing to the plate. Five more M4s clamp
+  the stationary 7075 spindle through the plate into that housing. Both sets
+  use a 106 mm pitch circle. The [spindle screw calculation](SNOUT_THREADS.md)
+  uses the nominal 5 mm of W5 engagement and the same housing strength
+  at tightening and impact. Drop predictions below remain conditional on
+  effective engagement, material, preload, and load sharing.
+- The floating drive shaft connects the motor output (nine M5 screws and
+  three dowels) to the outer end of the hub. The stationary spindle carries
+  three sealed 6910 bearings (50 × 72 × 12 mm), an inner pair and an outer
+  single bearing. The shaft is assumed to transmit only torque.
 - Each wheel is a treaded hemisphere on the outline `S.wheel_profile()`: crown r 297 at |y| 68 ... 104, then the sphere
   R_SPHERE = 314.7 about the robot's centre. That outline is what makes the robot stand up by itself, so the tread tops must lie
   on it (run-out <= 0.5 mm radial). It is an open bowl: one disc (or spokes) from the outer end of the hub, |y| >= 150, to a stiff

@@ -11,6 +11,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 import iface as I
+from snout_joint import HOUSING_SHEAR, OUTPUT_SHEAR, TIGHTENING_FACTOR
 import tyre
 import wheel as W
 import wheel_fe
@@ -114,7 +115,8 @@ def core():
 
     # bolted joints, dry friction 0.15
     p4, p5 = preload(4, "8.8"), preload(5, "10.9")
-    row("LC4", "actuator on plate", "slip torque of 10 x M4 8.8 on PCD 106 (N m)", 10 * p4 * MU * 53e-3, T_PEAK, "N m", inverse=True)
+    ps = W.SNOUT.preload()
+    row("LC4", "actuator on plate", "slip torque of 10 x M4 on PCD 106 (N m)", 5 * (p4 + ps) * MU * 53e-3, T_PEAK, "N m", inverse=True)
     row("LC4", "shaft on output", "slip torque of 9 x M5 10.9 on PCD 36 (+ 3 dowels) (N m)", 9 * p5 * MU * 18e-3, T_PEAK, "N m", inverse=True)
     row("LC4", "shaft on output", "3 dowels d6 alone, shear", T_PEAK * 1e3 / 17.93 / 3 / (math.pi * 9), 400.0)
     row("LC4", "shaft on hub", "slip torque of 6 x M5 10.9 on PCD 81 (N m)", 6 * p5 * MU * W.R_PCD_HUB * 1e-3, T_PEAK, "N m", inverse=True)
@@ -122,12 +124,22 @@ def core():
         m = snout_moment(F, M, I.PL_OUT)
         ft = 2 * m / (5 * 53.0) + max(F[1], 0) / 5
         if ft > 1:
-            row(c, "snout on plate", "5 x M4: gapping at the most loaded screw", ft, p4, "N")
+            row(c, "snout on plate", "5 x M4: gapping at the most loaded screw", ft, ps, "N")
         q = math.hypot(F[0], F[2])
         if q > 1:
-            row(c, "snout on plate", "5 x M4: slip", q, MU * (5 * p4 - max(F[1], 0)), "N")
-    for d_, eng, name, sh, F in ((4, 5.0, "M4 in the RS04 housing", 0.6 * 170, p4), (5, 6.0, "M5 in the RS04 output", 0.6 * 276, p5), (5, 6.5, "M5 in the hub", 0.6 * SY["al7075"], p5)):
-        row("tightening", name, f"thread shear, {eng} mm", F / (math.pi * d_ * 0.75 * eng), sh, need=1.25)      # housings assumed 170 / 276 MPa yield, vendor gives none
+            row(c, "snout on plate", "5 x M4: slip", q, MU * (5 * ps - max(F[1], 0)), "N")
+    # The five shank screws (W5) and the five countersunk screws (W1)
+    # enter the same housing. The rotating M5 output has a different material.
+    row("tightening", "M4 snout in RS04", f"thread shear, {W.SNOUT.engagement:g} mm nominal",
+        ps / W.SNOUT.area(), HOUSING_SHEAR, need=TIGHTENING_FACTOR)
+    row("tightening", "M4 snout 10.9", "preload / proof", ps / AS[4] / PROOF[W.SNOUT.grade],
+        1.0, "-", 1.2)
+    for d_, eng, name, sh, F in (
+            (4, 5.0, "M4 FHCS in RS04", HOUSING_SHEAR, p4),
+            (5, 6.0, "M5 in RS04 output", OUTPUT_SHEAR, p5),
+            (5, 6.5, "M5 in the hub", 0.6 * SY["al7075"], p5)):
+        row("tightening", name, f"thread shear, {eng} mm", F / (math.pi * d_ * 0.75 * eng), sh,
+            need=TIGHTENING_FACTOR)
     row("tightening", "M4 8.8 / M5 10.9", "preload / proof", max(p4 / AS[4] / PROOF["8.8"], p5 / AS[5] / PROOF["10.9"]), 1.0, "-", 1.2)
     return dict(windup=math.degrees(T_PEAK * 1e3 * a / (26.9e3 * J)), GJ=26.9e3 * J / a / 1e3)
 
@@ -210,6 +222,13 @@ def pa11_e(N):
 BAD = 1.36 * 1.05 * 1.1
 
 
+def snout_drop(radial, axial, lever):
+    """Positive inward thrust reduces the opening moment on the five screws."""
+    moment = abs(radial * (I.PL_OUT - lever))
+    opening = max(2 * moment / (5 * 53.0) - axial / 5, 0)
+    return W.SNOUT.evaluate(opening)
+
+
 def hemisphere():
     H, HEIGHTS = hemi(), np.array([.05, .1, .15, .2, .25, .3, .35, .4, .5, .6])
     strap = lambda o, f, **q: [max((H.pair.stress(o["rim"][k] * f, **q)[i] for k in (0, 1, 4, 5, 9)), key=lambda v: v[0]) for i in (0, 1)]      # disc, star: (MPa, r); nearest to the contact and opposite
@@ -218,6 +237,8 @@ def hemisphere():
     cases += [(f"1500 N |y| {y:.0f}", y, tuple(F_FALL * c for c in normal(y)), off) for y in POINTS for off in (0.0, 18.0)]
     # an upright wheel stands on its crown and on both side pads' ribs: the load is somewhere between the crown's seat and the shell's shoulder, so both ends are checked
     cases += [(f"{n}, shoulder", RIB, F, off) for n, F, off in (("LC1", (-F1[2], 0.0), 0.0), ("LC2", (F2[0], 0.0), 18.0), ("LC3 in", (-F3[2], -F3[1]), 0.0), ("LC3 out", (-F3[2], F3[1]), 0.0), ("1500 N flat", (-F_FALL, 0.0), 0.0), ("1500 N flat", (-F_FALL, 0.0), 18.0))]
+    thread_key = f"snout M4 thread, {W.SNOUT.engagement:g} mm nominal in RS04 housing"
+    max_opening = 0.
     worst, soft, drop, h1, inner = {}, 1e9, {}, {}, {}
 
     def note(what, val, allow, case, unit="MPa", need=1.5, part="hemisphere", inverse=False):
@@ -271,15 +292,21 @@ def hemisphere():
             M = lambda yy: abs(Fr * (yy - lever))
             D_, d_ = W.BRG["d"], 2 * W.R_BORE
             it["snout, seat root, Kt 2.2"] = M(W.Y_SH) / (ring_I(D_, d_) / (D_ / 2)) * 2.2 + Fa / (math.pi / 4 * (D_ ** 2 - d_ ** 2)), SY["al7075"], "MPa"
-            t, q = max(2 * M(I.PL_OUT) / (5 * 53.0) - Fa / 5, 0), max(Fr - MU * Fa, 0) / 5
+            thread = snout_drop(Fr, Fa, lever)
+            max_opening = max(max_opening, thread.opening)
+            t, q = thread.opening, max(Fr - MU * Fa, 0) / 5
             it["5 snout screws M4 10.9, tension and shear"] = math.sqrt((t / AS[4]) ** 2 + 3 * (q / AS[4]) ** 2), 900.0, "MPa"
-            it["snout screws' thread, 6 mm in the RS04 (6061 assumed)"] = max(t, preload(4, "8.8")), .75 * math.pi * 4 * 6 * 186.0, "N"
+            it[thread_key] = thread.load, thread.capacity, "N"
             for n, (val, allow, unit) in it.items():
                 note(n, val, allow, d, unit, 1.0, "drop")
             note("1,000 landings: straps, rim, snout", max(*(v_ for v_, _ in top), *(it[n][0] for n in it if n.startswith(("rim", "snout, seat")))), LAND, d, need=1.0, part="drop")
             # height at which each of them begins to yield, without and with cargo; force and stress go together except in the straps
             curve = {M_: np.array([impact(y, stretch(o, flat), h, M_, flat)[0] for h in HEIGHTS]) for M_ in (I.M_ROBOT, M_FULL)}
-            lim = {n: P * allow / val for n, (val, allow, _) in it.items()}
+            lim = {n: P * allow / val for n, (val, allow, _) in it.items() if n != thread_key}
+            # Preload does not scale with the ground impulse. Omit a non-loading case.
+            threshold = thread.impact_limit(P)
+            if math.isfinite(threshold):
+                lim[thread_key] = threshold
             for i, n in enumerate(("straps of the disc", "straps of the star")):
                 lo, hi = 0.0, 3 * f
                 for _ in range(9):
@@ -296,6 +323,14 @@ def hemisphere():
             Q = rad(o["ends"][1]) * f
             note("hub tube between disc and star, shear", 2 * Q / (math.pi * (36.7 ** 2 - 34.2 ** 2)) * math.sqrt(3), SY["al7075"], d, need=1.0, part="drop")
             note("star on the shaft's pilot, bearing", max(Q - 12 * p5 * MU, 0) / (2 * 36.0 * W.SPIG), 1.5 * SY["al7075"], d, need=1.0, part="drop")
+    if max_opening > 0:
+        ref = W.SNOUT.evaluate(max_opening)
+        min_mm = W.SNOUT.engagement * max(ref.load, TIGHTENING_FACTOR * ref.preload) / ref.capacity
+        share = (ref.capacity - ref.preload) / max_opening
+        say.append(f"Snout M4 necessary screen only, peak opening {max_opening:.1f} N. "
+                   f"At least {min_mm:.3f} mm effective for tightening and drop at C=0. "
+                   f"At nominal engagement require C <= {share:.3f} before separation. "
+                   "Verify housing material, engagement, preload and joint stiffness.")
     # torque: strap ends in the plane of the disc, seat of the crown pad
     row("LC4", "disc straps", "in-plane bending at the hub", .632 * T_PEAK * 1e3 / 10 * .7 / (W.T_DISC * (2 * W.PL_D[0][1]) ** 2 / 6), SY["al7075"])
     T, N = ground(), M_FULL * G / 2
@@ -548,7 +583,7 @@ def main():
     print(f"largest force through disc and star, {DROP} m: " + ", ".join(f"|y| {y:.0f}: {v / 1e3:.1f} kN" for y, v in P.items()))
     for M_ in (I.M_ROBOT, M_FULL):
         q = sorted(((h, y, n) for (m, n), (h, y) in h1.items() if m == M_))
-        print(f"drop, {M_:.0f} kg{' with cargo (information)' if M_ == M_FULL else ''}: no yield in the load path up to {100 * q[0][0]:.1f} cm; first yield: " + ", ".join(f"{n} {100 * h:.0f} cm at |y| {y:.0f}" for h, y, n in q))
+        print(f"drop, {M_:.0f} kg{' with cargo (information)' if M_ == M_FULL else ''}: nominal load path screen to {100 * q[0][0]:.1f} cm; first yield: " + ", ".join(f"{n} {100 * h:.0f} cm at |y| {y:.0f}" for h, y, n in q))
     print("\n".join(say))
     print(f"{len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:4]))
     return bad
