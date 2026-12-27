@@ -1,0 +1,170 @@
+{
+  "plan_sha256": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "engine": "5.0.1",
+  "source": "82c91025fc432069cb1d16ca57869eeb48f3424547832e1d65ca8134c0e7a0f7",
+  "mesh_sha256": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
+  "samples_per_exposure": 51,
+  "shutter_frames": 0.5,
+  "records": [
+    {
+      "frame": 49,
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "min_gap_mm": 583.3268548121134,
+      "center_mm": 637.9829415876584,
+      "contacts": 0
+    },
+    {
+      "frame": 50,
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "min_gap_mm": 330.777290401796,
+      "center_mm": 380.21127593736315,
+      "contacts": 0
+    },
+    {
+      "frame": 51,
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "min_gap_mm": 7.950291852085102,
+      "center_mm": 66.0499407792078,
+      "contacts": 0
+    },
+    {
+      "frame": 52,
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "min_gap_mm": 371.18489723911955,
+      "center_mm": 488.15718046783377,
+      "contacts": 0
+    },
+    {
+      "frame": 52,
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "min_gap_mm": 107.79491523802788,
+      "center_mm": 132.73235781387112,
+      "contacts": 0
+    },
+    {
+      "frame": 53,
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "min_gap_mm": 35.751096986920764,
+      "center_mm": 72.57296692865616,
+      "contacts": 0
+    },
+    {
+      "frame": 53,
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "min_gap_mm": 23.929623907584944,
+      "center_mm": 37.40886688957295,
+      "contacts": 0
+    },
+    {
+      "frame": 54,
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "min_gap_mm": 0.14999881386756897,
+      "center_mm": 0.14999881386756897,
+      "contacts": 0
+    },
+    {
+      "frame": 54,
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "min_gap_mm": 1.3180971145629883,
+      "center_mm": 1.3361871242523193,
+      "contacts": 0
+    },
+    {
+      "frame": 55,
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "min_gap_mm": 0.08264904318424257,
+      "center_mm": 0.08264904318424258,
+      "contacts": 0
+    },
+    {
+      "frame": 56,
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "min_gap_mm": 0.08264904318424258,
+      "center_mm": 0.08264904318424258,
+      "contacts": 0
+    },
+    {
+      "frame": 57,
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "min_gap_mm": 0.08264904318424258,
+      "center_mm": 0.08264904318424258,
+      "contacts": 0
+    },
+    {
+      "frame": 58,
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "min_gap_mm": 171.55563733110031,
+      "center_mm": 253.60478441186757,
+      "contacts": 0
+    },
+    {
+      "frame": 59,
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "min_gap_mm": 55.80116944315796,
+      "center_mm": 59.01954160594571,
+      "contacts": 0
+    },
+    {
+      "frame": 61,
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "min_gap_mm": 46.150663501462255,
+      "center_mm": 91.66518748446397,
+      "contacts": 0
+    },
+    {
+      "frame": 62,
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "min_gap_mm": 0.29073734818788255,
+      "center_mm": 6.599919017687965,
+      "contacts": 0
+    }
+  ]
+}

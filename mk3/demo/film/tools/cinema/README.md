@@ -1,0 +1,98 @@
+# Gravité · Mk3
+
+This directory defines a complete, labelled engineering film. The 22 cuts use
+3,043 pictures at 24 Hz, corresponding to exactly 6,086,000 stereo PCM sample
+frames at 48 kHz. The [engineering notes](../../../../handoff/film_edition.md)
+describe the scope and limitations of each experiment.
+
+### Inputs
+
+Use the scripts in this directory with a clean checkout of commit
+`242e07efd1244ebfe97c86e984d2de5d39fcb8e9` for the base tree. It includes the
+updated batch handling in `robot_shots.py`. The table `inputs.sha256` names the
+expected paths and bytes. Extra material is required outside Git.
+
+* Supply the ten files listed in `robot.sha256` from the corrected layout and
+  second corrected assembly trajectory. The exact robot surface is shared by
+  all shots. The final sequence and assembly proof must match.
+* Provide the 14 takes in `edition.json` as `<name>.json` plus the original
+  `round_lane.json`. The shot builder loads the original timeline first. The
+  six seconds in the market then use `follow_leg4` and the selected camera.
+  `plan.json` records this selection for the score. Do not assign it to FILM.
+* Supply the matching campus and workshop Blender projects, the actor library
+  and gaits, plus the four Poppins fonts. See [assets](../../ASSETS.md) and
+  [credits](CREDITS.txt). A visually similar rebuild can have a different hash.
+  The programme checks deliberately reject changes to the edition.
+* Keep the original PCM master and journal together. An MP3 listening copy
+  discards data the verification uses.
+
+The render environment used Python 3.11, bpy 5.0.1, NumPy 1.26.4, SciPy,
+python-fcl, Rtree, trimesh, zstandard, Pillow, OpenEXR, OpenColorIO and
+opencv-python-headless 4.10.0.84. GNU patch, FFmpeg and ffprobe with libx264,
+AAC and the ebur128 filter must be on PATH. The image pass uses a GPU with
+OptiX or CUDA. Host-only preflight and postprocessing work without one. A
+CPU image render in this project uses reduced scenery and is unsuitable as
+a substitute for the GPU pass.
+
+### Rehearsal and rendering
+
+The commands below assume a shell in this directory, a fresh output directory,
+a complete checkout at the stated commit and absolute paths in shell variables.
+Use a trusted checkout. Input validation detects drift, while running third
+party Python or Blender files still requires normal trust in their origin.
+
+```sh
+python3.11 -B -m unittest -q test_delivery test_produce
+python3.11 -B produce.py stage "$ROOT" --checkout "$CHECKOUT" \
+    --robot "$ROBOT" --takes "$TAKES" --assets "$ASSETS"
+p=(--studio "$WORKSHOP" --campus "$CAMPUS" --python "$BPY")
+python3.11 -B produce.py check "$ROOT" "${p[@]}"
+python3.11 -B produce.py test "$ROOT" "${p[@]}"
+python3.11 -B produce.py all "$ROOT" "${p[@]}"
+```
+
+Staging copies files by default. Use `--link` to share local immutable data.
+The preflight loads each camera, time origin, record and quality preset and
+checks the assembly pass. It does not trace rays. The assembly program is
+made by applying `assembly.patch` to the exact picture script without fuzzy
+matching. Both resulting program digests are in the edition record. Geometry
+and playback code must agree with the static and moving assembly proofs.
+
+To distribute shots or retry interrupted work, give one or more shot IDs
+after the root. The following two commands render and grade one shot.
+
+```sh
+python3.11 -B produce.py render "$ROOT" stairs "${p[@]}"
+python3.11 -B produce.py edit "$ROOT" stairs "${p[@]}"
+```
+
+A single process owns each shot. Different shot IDs may run concurrently.
+A completed HDR sample has a frame receipt committed after both render
+passes have closed. The renderer reuses an existing sample only after
+checking its checksums and the common metadata. Isolate a corrupted frame
+and its receipt before restarting. Changing a camera, take, frame clock or
+preset requires a new output directory. Preserve the `out/raw/cinema`
+directory when migrating an unfinished shot. Completed shots need just
+their MP4, JSON and five-frame JPEG contact sheet from `out/cut` for conform.
+The editor tests all expected frame receipts, including the fog passes in
+visible spaces, and grades scene-linear HDR through the film response curve.
+It does not fill missing frames.
+
+### Conform and audit
+
+```sh
+d=("$ROOT/out/cut" "$ROOT/out/cut" "$JOURNAL" "$WAV")
+python3.11 -B deliver.py "${d[@]}" --check r_parts home stairs
+python3.11 -B deliver.py "${d[@]}" --assemble "$DEST/Gravite.mp4"
+python3.11 -B deliver.py "${d[@]}" --verify "$DEST/Gravite.mp4"
+```
+
+For distributed work the first argument can point to the receipts and JPEGs
+and the second to the videos. The output path must be new. Conform checks
+inventory, the exact source recordings and scene identifiers, camera motion,
+source times, per-image receipts, cut order and the matching score. It joins
+the H.264 pictures without another lossy video pass, encodes the 24-bit PCM
+master once to AAC, creates seven chapter marks, and decodes the final file
+to check timestamps, boundaries, audio length, loudness and peaks. Keep the
+resulting JSON and `CREDITS.txt` with the film. This verification makes no
+decision on release of the physical machine.

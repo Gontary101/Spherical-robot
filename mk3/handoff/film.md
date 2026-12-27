@@ -1,6 +1,10 @@
 # Film: how it is made and where it stands
 
-## Now
+## Engineering simulation edition
+
+See [Gravité](film_edition.md) for the 22-shot cut, the exact inputs and the scope of the trials. The notes below describe the separate release procedure and earlier work.
+
+## Release procedure
 Read [pre-render evidence](pre_render.md) first. Older release and timing notes below are historical. The current final verification checks every frame. Run `python mk3/demo/film/preflight.py` for the live inventory.
 
 **Verification branch.** Keep the existing takes for reference. Fresh force evidence and matching masses are required. The low-level recovery scene assumes open space despite a nearby bollard. See `mk3/handoff/verification.md`.

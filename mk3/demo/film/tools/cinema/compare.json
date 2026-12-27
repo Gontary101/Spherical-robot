@@ -1,0 +1,294 @@
+{
+  "shared_sha256": {
+    "robot.glb": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
+    "robot.json": "c61561c490bd9349e64742d0ac01899671eba27e85bc3733c704f48f83f86010",
+    "parts.json": "d27b6601ea97d51bd3bdefd015d33b79e5731ad1703ff669b9e55c8efa2578d9",
+    "robot_of.json": "db36e656c823ae0461ce74a0654d46c89fc3bc8f0c7c2d21cfeef256916cbda6",
+    "sequence.json": "4b72cb3abb1cc9e26600a23a7539fef81f0906ce0eba84378000bb520aec17b5",
+    "order.json": "a7b489f67fc0c1450e6e8bc12473d912f941b922a11a50512030178eeb125da2",
+    "robot_layout.json": "6a2425f23d01244d5487f8a72259eb9db96f6d0f9c8d6c756d4cf861d104514e",
+    "joined.json": "41691bc9ec355996a444c19050beb0041db7d07c03b577318e0aa82088acdd1a"
+  },
+  "old_plan": "d861e857c9ac9d6781317e2f193eb7ca57dc4b95512704d3ff1c6e7b194a4d97",
+  "new_plan": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "initial_and_final_poses_equal": true,
+  "unchanged_trajectories": 1036,
+  "patch": {
+    "belt_panel_R": {
+      "first": [
+        [
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          0.014199999999999999
+        ],
+        [
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          0.0133
+        ]
+      ]
+    },
+    "pack_floor_L": {
+      "by": [
+        [
+          0.4613,
+          -0.0346,
+          0.0
+        ],
+        [
+          0.4613,
+          -0.0746,
+          0.0
+        ]
+      ]
+    }
+  },
+  "camera_equal": true,
+  "assembly_clock_equal": true,
+  "old_inputs": {
+    "r_parts": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "a3842ae3caeee420"
+    },
+    "r_assembly": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "a31b8f298af80ba2"
+    },
+    "r_drive": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "2e9fdd3c67679cb2"
+    },
+    "r_arm": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "44e75657030c1e78"
+    },
+    "r_pack": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "85a3bda39b2be33d"
+    },
+    "r_clear": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "6a740940a88c7125"
+    },
+    "r_section": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "400aa1409d409c05",
+      "shot": "4d5969901b3afdeb"
+    }
+  },
+  "new_inputs": {
+    "r_parts": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "a3842ae3caeee420"
+    },
+    "r_assembly": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "a31b8f298af80ba2"
+    },
+    "r_drive": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "2e9fdd3c67679cb2"
+    },
+    "r_arm": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "44e75657030c1e78"
+    },
+    "r_pack": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "85a3bda39b2be33d"
+    },
+    "r_clear": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "6a740940a88c7125"
+    },
+    "r_section": {
+      "rec": "026d17531003fcaf",
+      "robot": "42b2f4c0b5b31d19",
+      "people": "789fd7ac2c445ac2",
+      "pads": "d577d8ac730927a3",
+      "blender_film.py": "d00cd5571f3b2ae0",
+      "people.py": "c2b240e55655673c",
+      "robot_materials.py": "5fd006bbeae62e17",
+      "touch.py": "51f62bf267ec5f59",
+      "wind": null,
+      "air": null,
+      "leaves": null,
+      "world": "17a3b40097feb108",
+      "section": "22e113562981e19f",
+      "shot": "4d5969901b3afdeb"
+    }
+  },
+  "unaffected_shots": [
+    "r_parts",
+    "r_drive",
+    "r_arm",
+    "r_pack",
+    "r_clear",
+    "r_section"
+  ],
+  "requires_new_render": [
+    "r_assembly"
+  ],
+  "scope": "Independent input comparison. The common section digest changes for all seven shots, so their geometry checks are run anew."
+}

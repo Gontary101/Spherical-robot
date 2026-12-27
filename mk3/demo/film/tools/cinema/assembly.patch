@@ -1,0 +1,17 @@
+--- reel.py
++++ assembly.py
+@@ -64,11 +64,13 @@
+ record=FS.shot_rec(s)
+ if FS.rec_time(F,s,0)<0 or FS.rec_time(F,s,s['n']-1)>record['t'][-1]+1/record['hz']:raise ValueError('recording interval')
+ if any(p.name=='standin' for p in (root,home)): raise ValueError('no proxy')
+-if 'layout' in s.get('show',{}):
++if {'layout','build'}.intersection(s.get('show',{})):
+  bad=RS.proof(s)
+  if bad: raise ValueError(bad)
+ for env in ('SCENE',):
+  if os.getenv(env):raise ValueError(env)
++if s['id']=='r_assembly':
++ print('Verified layout and build',hashlib.sha256((root/'robot/robot_proof.json').read_bytes()).hexdigest(),flush=True)
+ print('loading',s['id'],'n',s['n'],'t',s['from'],'rec',s['rec'],flush=True)
+ own,rub=BF.Actors,touch.Rubber
+ BF.Actors=lambda F,s,studio: (RS.Actors if 'show'in s else own)(F,s,studio)

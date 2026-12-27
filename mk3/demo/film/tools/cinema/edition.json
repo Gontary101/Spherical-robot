@@ -1,0 +1,287 @@
+{
+  "title": "GYRA Mk3 · Gravité",
+  "kind": "engineering simulation",
+  "fps": 24,
+  "frames": 3043,
+  "rate": 48000,
+  "parts": 1261,
+  "joints": 454,
+  "cables": 35,
+  "worlds": {
+    "studio": {
+      "sha1": "17a3b40097feb10819898ef13d55907b975cd39b",
+      "sha256": "4c004fe2ef19aafc8dcbdc8b97fbdd0754967aa6bcc7c72fd387d34089ea4711",
+      "bytes": 146775299
+    },
+    "campus": {
+      "sha1": "5b304bad76e7aa3b4e5448131c4190e0e158dc34",
+      "sha256": "2a188341f5823a24af3dc64e481dbbc499abf8d4a077b2fa339a9583b76a8cfa",
+      "bytes": 1994348635
+    }
+  },
+  "assembly": {
+    "film.json": "01d8a4b50b3b4d2cc28a59a1cb10eea46fd468027bd0ce973ed25e662c8f6022",
+    "film_robot.json": "9e7f7c0114b851fdfc055bbd0270b95cd97a05bb86e4232be128cd9c82a9f158",
+    "unfold.json": "c65a444202201001dd946bd52447c7d33516fcc297c693bc24ef42e680f86ba6",
+    "robot_build.json": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+    "robot.glb": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
+    "robot_proof.json": "5957274572705b25af226a01f8c302e716544c3cf482718b8e8342b7109d2509",
+    "filmspec.py": "59c1c845cf44aeb9cbaa970f163efa39ca27f7c3b88b0078c7b37ff248662d9d",
+    "robot_build.py": "7c7e7cb88b9fc4d61759ec79871f3a4fe9f64ba7501f8cd3e8eebbd9f2581a02",
+    "robot_shots.py": "82c91025fc432069cb1d16ca57869eeb48f3424547832e1d65ca8134c0e7a0f7",
+    "assembly_events.py": "c76b253cc4931b6a64bf9d2728e92b8a3a56f71adb15c863f549f6e3c65f2b17"
+  },
+  "sources": {
+    "joined.json": "41691bc9ec355996a444c19050beb0041db7d07c03b577318e0aa82088acdd1a",
+    "order.json": "a7b489f67fc0c1450e6e8bc12473d912f941b922a11a50512030178eeb125da2",
+    "parts.json": "d27b6601ea97d51bd3bdefd015d33b79e5731ad1703ff669b9e55c8efa2578d9",
+    "robot.json": "c61561c490bd9349e64742d0ac01899671eba27e85bc3733c704f48f83f86010",
+    "robot_build.json": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+    "robot_layout.json": "6a2425f23d01244d5487f8a72259eb9db96f6d0f9c8d6c756d4cf861d104514e",
+    "robot_of.json": "db36e656c823ae0461ce74a0654d46c89fc3bc8f0c7c2d21cfeef256916cbda6",
+    "robot_proof.json": "5957274572705b25af226a01f8c302e716544c3cf482718b8e8342b7109d2509",
+    "sequence.json": "4b72cb3abb1cc9e26600a23a7539fef81f0906ce0eba84378000bb520aec17b5"
+  },
+  "audio": "64dd06487a68050e29c6d42a63f5b9861bb59ce4af6cb79e716fc43e9515ec98",
+  "takes": {
+    "unfold": "c65a444202201001dd946bd52447c7d33516fcc297c693bc24ef42e680f86ba6",
+    "round_wide": "2d4256eac54a6f83330d812424aa77515f548aadc3aacea525efaa050f967419",
+    "round_zebra": "8f5100b5f5c92e1ec552f3b36f8de6e0eb114c1ec450708bcf7b23d8a9bac4b8",
+    "round_kerb_low": "9085ed8b59688f861cc3a409fbad7a132028c7e07f3efb08d3e62e53b3a359bc",
+    "round_people": "fc2204c89ac71b7b6b78378cb08a4ab65cf389490a36feb90739643377a106bb",
+    "round_sense": "0248b20e52775803c732bdb080efd938890ef02d67994267a499ee42c664e25e",
+    "rolling": "98ded68b0acef03086ab4d5247aeae15f45c19c5110a59459f5160aea404d075",
+    "ramp": "3a756d4864c7d5b23303023d64ea4be2307a3b4c15257af6b83731e652428eab",
+    "stairs": "a8b70ec92c77fd9a46a0db10f2b39e47eea7054cbaae3908e938641090172066",
+    "push": "22f120b33d18d179eb9ba592c66a03edbc04a0e94a027911d0cd327a07926e42",
+    "getup": "9cbedaf85a38d4d7f0613237c92fe0e04a58eae34453c8f473f61613bc1a9f28",
+    "round_cafe": "e8274c3ad70e138e70b62df87b53b19658f927f97cb13b801f1043973c5ad2a3",
+    "round_desk": "a93057e49ae21b0ef4422daa82841898b8b10aabe5a29a216129db4f3146b4f6",
+    "follow_leg4": "c06ee96753006a61d99b23050fe03de08b2d639fc7c24b7a9cc5cc9ef91ceac6"
+  },
+  "scripts": {
+    "picture": "67770c1623fafea5448a156619ac77f9be4e7fdc1f62d2a557f47efa65a48104",
+    "assembly": "31a866d4c89a0145ea6322299114a08fbec2482479274158a8a05b70cc6355d6",
+    "editor": "cfcd08fe6b49b0ced79f47dda7fd98af2e1a2b6e763913156802302db9212c34",
+    "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c"
+  },
+  "shots": {
+    "r_parts": {
+      "width": 1920,
+      "samples": 128,
+      "noise": 0.03,
+      "minimum": 20,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "r_assembly": {
+      "width": 1920,
+      "samples": 128,
+      "noise": 0.03,
+      "minimum": 20,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "r_drive": {
+      "width": 1920,
+      "samples": 120,
+      "noise": 0.031,
+      "minimum": 20,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "r_arm": {
+      "width": 1920,
+      "samples": 120,
+      "noise": 0.031,
+      "minimum": 20,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "r_pack": {
+      "width": 1920,
+      "samples": 120,
+      "noise": 0.031,
+      "minimum": 20,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "r_clear": {
+      "width": 1920,
+      "samples": 112,
+      "noise": 0.032,
+      "minimum": 18,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "r_section": {
+      "width": 1920,
+      "samples": 120,
+      "noise": 0.031,
+      "minimum": 20,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "home": {
+      "width": 1920,
+      "samples": 96,
+      "noise": 0.034,
+      "minimum": 16,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    },
+    "wide": {
+      "width": 1920,
+      "samples": 64,
+      "noise": 0.038,
+      "minimum": 12,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "zebra": {
+      "width": 1920,
+      "samples": 64,
+      "noise": 0.038,
+      "minimum": 12,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "kerb_low": {
+      "width": 1920,
+      "samples": 64,
+      "noise": 0.038,
+      "minimum": 12,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "people": {
+      "width": 1920,
+      "samples": 64,
+      "noise": 0.038,
+      "minimum": 12,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "sense": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "rolling": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 7,
+      "track": false,
+      "scene": "campus"
+    },
+    "ramp": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 7,
+      "track": false,
+      "scene": "campus"
+    },
+    "stairs": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 7,
+      "track": false,
+      "scene": "campus"
+    },
+    "push": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "getup": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "cafe": {
+      "width": 1920,
+      "samples": 64,
+      "noise": 0.038,
+      "minimum": 12,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "desk": {
+      "width": 1920,
+      "samples": 64,
+      "noise": 0.038,
+      "minimum": 12,
+      "threads": 5,
+      "track": false,
+      "scene": "campus"
+    },
+    "lane": {
+      "width": 1920,
+      "samples": 80,
+      "noise": 0.036,
+      "minimum": 16,
+      "threads": 5,
+      "track": true,
+      "scene": "campus"
+    },
+    "end": {
+      "width": 1920,
+      "samples": 96,
+      "noise": 0.034,
+      "minimum": 16,
+      "threads": 5,
+      "track": false,
+      "scene": "studio"
+    }
+  },
+  "sound_journal": "9c1185b448d2aac226b7e97d5e42d5eb66693bb3dfb41a5b9927378a12361a03",
+  "cad_id": "42b2f4c0b5b31d19",
+  "blender": "5.0.1",
+  "models": {
+    "camera_guide": "943ec548fccbabc601bc1953c0b7b7cfd7101cee2526d25ebcb044bf6617541c",
+    "camera_edit": "01d8a4b50b3b4d2cc28a59a1cb10eea46fd468027bd0ce973ed25e662c8f6022",
+    "bench": "9e7f7c0114b851fdfc055bbd0270b95cd97a05bb86e4232be128cd9c82a9f158",
+    "raw": "042a52e686e40382a711dad2edaff40be9a4186931ca82c71fa21eb56f7b6630"
+  },
+  "reference_pass": {
+    "geometry": "854c76f",
+    "inventory_rebuilt": "b30959c",
+    "recovery": "a4e7b93",
+    "studio": "08ce955"
+  },
+  "assets": {
+    "people.blend": "9a26e0fb4a85eb107e83d0764d48d2ae170e744788d9d93a1133b64533a14f90",
+    "gaits.npz": "3313fcb16480a544a7bec166ea67c5a20de8a0e4de2f42b945c872be61a45583"
+  }
+}

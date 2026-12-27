@@ -1,0 +1,205 @@
+{
+  "plan_sha256": "8999a8ce6362ef42a8785643973044fae8b9a1a4e0db1ffafbf101f72dcafe46",
+  "interpolation": "normalized linear quaternion interpolation at nominal scale",
+  "shutter_frames": 0.5,
+  "results": [
+    {
+      "pair": [
+        "drawer_R",
+        "latch_shaft_R"
+      ],
+      "source_step_ms": 0.05,
+      "source_span_s": [
+        9.9913,
+        10.1513
+      ],
+      "contact_frame": 61.50820929778934,
+      "source_contacts": [
+        [
+          61.50587756827047,
+          61.57524652145643
+        ]
+      ],
+      "exposures": [
+        {
+          "frame": 61,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 46.150640076077636,
+          "contacts": 0,
+          "center_mm": 91.66516921125324
+        },
+        {
+          "frame": 62,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.29076666891447067,
+          "contacts": 0,
+          "center_mm": 6.59996752209813
+        }
+      ]
+    },
+    {
+      "pair": [
+        "act_L9",
+        "deck_screw_L2"
+      ],
+      "source_step_ms": 0.05,
+      "source_span_s": [
+        10.5131,
+        10.6731
+      ],
+      "contact_frame": 58.4593527932961,
+      "source_contacts": [
+        [
+          58.45346731843577,
+          58.46670963687152
+        ]
+      ],
+      "exposures": [
+        {
+          "frame": 58,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 171.55565281923617,
+          "contacts": 0,
+          "center_mm": 253.60542602587182
+        },
+        {
+          "frame": 59,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 55.801630412844965,
+          "contacts": 0,
+          "center_mm": 59.01954161242559
+        }
+      ]
+    },
+    {
+      "pair": [
+        "belt_panel_R",
+        "lte_ant"
+      ],
+      "source_step_ms": 0.05,
+      "source_span_s": [
+        11.209999999999999,
+        11.37
+      ],
+      "contact_frame": 54.26776863183225,
+      "source_contacts": [],
+      "exposures": [
+        {
+          "frame": 52,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 371.1850475853323,
+          "contacts": 0,
+          "center_mm": 488.1589224042088
+        },
+        {
+          "frame": 53,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 35.75018404730251,
+          "contacts": 0,
+          "center_mm": 72.57246692718394
+        },
+        {
+          "frame": 54,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.15000043511392835,
+          "contacts": 0,
+          "center_mm": 0.15000043511392835
+        },
+        {
+          "frame": 55,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.08264904318424257,
+          "contacts": 0,
+          "center_mm": 0.08264904318424257
+        },
+        {
+          "frame": 56,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.08264904318424258,
+          "contacts": 0,
+          "center_mm": 0.08264904318424258
+        },
+        {
+          "frame": 57,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 0.08264904318424258,
+          "contacts": 0,
+          "center_mm": 0.08264904318424258
+        }
+      ]
+    },
+    {
+      "pair": [
+        "strips_in_L",
+        "pack_floor_L"
+      ],
+      "source_step_ms": 0.05,
+      "source_span_s": [
+        11.6973,
+        11.8573
+      ],
+      "contact_frame": 51.13626252804787,
+      "source_contacts": [],
+      "exposures": [
+        {
+          "frame": 49,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 583.3264778443404,
+          "contacts": 0,
+          "center_mm": 637.9829696231158
+        },
+        {
+          "frame": 50,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 330.77867078980006,
+          "contacts": 0,
+          "center_mm": 380.2128057580019
+        },
+        {
+          "frame": 51,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 7.912427827529548,
+          "contacts": 0,
+          "center_mm": 66.05204750377068
+        },
+        {
+          "frame": 52,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 107.7950227774626,
+          "contacts": 0,
+          "center_mm": 132.73237117406552
+        },
+        {
+          "frame": 53,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 23.929621767304052,
+          "contacts": 0,
+          "center_mm": 37.408866617612915
+        },
+        {
+          "frame": 54,
+          "keys": 3,
+          "samples": 501,
+          "min_gap_mm": 1.318099760520386,
+          "contacts": 0,
+          "center_mm": 1.3361924161671284
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "guide",
+  "rec": "follow_leg4",
+  "scene": "campus",
+  "speed": 1.0,
+  "dur": 6.0,
+  "wind_at": 24.0,
+  "camera": {
+    "pos": [
+      12.4,
+      26.8,
+      5.25
+    ],
+    "off": [
+      1.32,
+      0.1,
+      0.38
+    ],
+    "aim": "robot",
+    "lens": 28,
+    "fstop": 9,
+    "hand": 0.2,
+    "shutter": 0.3
+  },
+  "controller": "campus23",
+  "title": "Suivi d’un guide",
+  "exposure": 1.6,
+  "from": 3.0,
+  "note": "G42B • Suivi coopératif dans la ruelle du marché. Prise distincte de la tournée."
+}
