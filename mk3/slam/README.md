@@ -12,6 +12,7 @@
 | `odom.py`, `score.py` | run it over a recording; score it. score.py is the only file that opens the truth |
 | `cast.py`, `drives.py`, `alike.py` | scans with glass, mixed points and wheel angles; other routes; streets of equal houses |
 | `together.py`, `joint.sh` | this folder and autonomy/ at work together in the town; not yet seen to the end with version 3 |
+| [Shared sweeps](SWEEPS.md) | optional common acquisition for the filter and planner, paired tilt residuals and latched monitoring |
 | `test_slam.py` | quick checks, about a minute |
 
 ## Ready-made parts and their licences

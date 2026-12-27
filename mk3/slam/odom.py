@@ -102,7 +102,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
             extra["level_at"].append(f.t)
         T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost()), extra["roll"].append(f.k), extra["sure"].append(f.sure()), extra["refused"].append(f.refused), extra["pull"].append(f.pull), extra["share"].append(f.info.get("inliers", 0) / max(f.info.get("n", 1), 1))
         extra["mount"].append(LOG3(f.C))
-        if kf and not off and f.info.get("ok", True) and (last is None or np.linalg.norm(T[-1][:3, 3] - T[last][:3, 3]) > kf or np.linalg.norm(LOG3(T[-1][:3, :3].T @ T[last][:3, :3])) > 0.26):
+        if kf and not off and f.cloud is not None and f.info.get("ok", True) and (last is None or np.linalg.norm(T[-1][:3, 3] - T[last][:3, 3]) > kf or np.linalg.norm(LOG3(T[-1][:3, :3].T @ T[last][:3, :3])) > 0.26):
             last = len(T) - 1
             y = f.cloud + f.at
             keys.append(last), clouds.append(y[np.unique(np.floor(y / 0.12).astype(np.int64) @ [1, 4096, 4096 ** 2], return_index=True)[1]].astype(np.float32))

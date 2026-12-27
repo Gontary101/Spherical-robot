@@ -531,8 +531,12 @@ class Sim:
         z, ok = self.glass(front, np.where(ok, dist / L, 9.0), T @ s["R"].T * L[:, None], s)
         return D[ok] * (z * L)[ok, None] + o
 
-    def sense(self):
-        """Everything the autonomy gets, 10 times a second."""
+    def sense(self, *, timed_lidar=None):
+        """Everything the autonomy gets, 10 times a second.
+
+        A supplied scan already has its own acquisition and error model.
+        Do not cast other rays or apply the surrogate LiDAR rotation again.
+        """
         s = self.s
         self.odo.scan_noise()
         p = self.odo.pose()
@@ -543,11 +547,11 @@ class Sim:
         loc = None
         if self.w.prior is not None and (self.odo.mode == "lio" or self.k == 0):    # LiDAR odometry lost: only the start is known
             loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
-        L = self.lidar()
-        if self.k % 100 == 0 and len(L) and self.odo.way is None:
+        L = self.lidar() if timed_lidar is None else timed_lidar
+        if timed_lidar is None and self.k % 100 == 0 and len(L) and self.odo.way is None:
             self.odo.loose = holding(L @ s["R"].T)
         return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"], v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
-                    lidar=(L - eye) @ E.T + eye, depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
+                    lidar=(L - eye) @ E.T + eye if timed_lidar is None else L, depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
                     mast=self.mast, mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode,
                     stands=not any(self.ll.wbc.air) and getattr(self.ll, "blocked", None) != "fallen")       # both wheels carry load, as the low level knows it
 

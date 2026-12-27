@@ -32,10 +32,10 @@ wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
 def calibrated_packet(p):
     """Apply a ready LiDAR-to-IMU rotation about the optical centre to a private view of the scan."""
-    if p.get("mount") is None or not p.get("mount_ok", False):
+    if p.get("mount_applied", False) or p.get("mount") is None or not p.get("mount_ok", False):
         return p
     centre = np.array([0.0, 0.0, LIDAR_Z])
-    return dict(p, lidar=(p["lidar"] - centre) @ np.asarray(p["mount"]).T + centre)
+    return dict(p, lidar=(p["lidar"] - centre) @ np.asarray(p["mount"]).T + centre, mount_applied=True)
 
 
 def mode_climb(p):
@@ -67,7 +67,7 @@ class Autonomy:
         self.state, self.why = "idle", {}
         self.ms = {}
         self.t_far = self.t_near = -9.0
-        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0), arms_free=False, around=0.0, rooms=(0.0,) * 16, climb_to=self.ROLL)
+        self.cmd = self._stand_blind()
         self.people_seen = self.people_near = -1e9
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
@@ -268,15 +268,26 @@ class Autonomy:
         return self.why
 
     # ---------------------------------------------------------------- one tick
+    def _stand_blind(self):
+        """Without a trusted scan no clearance, route or reversal can be authorized."""
+        return dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0),
+                    arms_free=False, around=0.0, rooms=(0.0,) * 16, climb_to=self.ROLL)
+
     def step(self, p):
         t0 = time.process_time()
         self.t = t = p["t"]
         p = calibrated_packet(p)
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
-        if p.get("lost") and self.map is not None:                  # slam/lio.py: no scan fits any more, or in somebody's hands, or falling
+        if p.get("mast_suspect") or (p.get("lost") and self.map is not None):
             self.pos, self.yaw, self.v, self.w, self.sure, self.adrift, self.view = pos, yaw, 0.0, 0.0, False, True, None
             self.people, self.movers = [], []
+            if p.get("mast_suspect"):
+                # Active back-off, per-tick slew limits and rim recovery in
+                # _out must not turn a latched refusal into a motion command.
+                self._say("lost", "LiDAR mounting inconsistent: standing")
+                self.cmd = self._stand_blind()
+                return self.cmd
             self._say("lost", "carried, or nothing fits what it has seen: standing")
             self._out(0.0, 0.0, hold=True)
             return self.cmd

@@ -1,0 +1,196 @@
+# One acquisition for registration and local navigation
+
+The **optional** shared path in `together.py` couples a simulated scanner to
+the odometry filter, pose graph and planner. Existing film takes retain the
+sensor and motion models under which they were recorded. This experiment
+does not modify the film. Use Python with the dependencies in the
+[SLAM notes](README.md) and [the autonomy study](../autonomy/).
+
+## Measurement model
+
+At 10 Hz one sweep has 20,000 emitted rays. The navigation budget of
+6,000 is a deterministic subset of emitted indices, independent of which
+rays return. The two paths share all of the ranges, noise, blind sectors,
+dropouts and illumination times on that subset. Navigation uses a 25 m
+limit. Registration applies its own range and density selection. The
+simulator alone rotates actual emitted directions by the prescribed mounting.
+Its reported angles remain nominal. A change during a sweep affects only rays
+at or after the change. The simulator samples physics at 500 Hz, IMU at
+200 Hz and wheels at 100 Hz. Each interpolated body quaternion is normalized.
+The same approximate scene is used for each 5 ms ray group. Within the group
+the beam angles and the first-order range adjustment include the scanner
+motion. Moving objects, glass, multipath, range mixtures and real scanner
+timing need separate characterization. This path refuses simulated mirrors
+and spurious returns. It discards the sweep if the mast was out of its raised
+position by over 3 mm.
+
+Let $a$ be the IMU position in body coordinates, $c$ the LiDAR centre,
+$x_i$ a reported point and $C$ the recovered mounting matrix. If $(R_i,p_i)$
+is the propagated IMU pose and $e$ denotes sweep end, navigation receives
+
+$$
+x_{i,e}=a + R_e^T [R_i (C(x_i-c) + c-a) + p_i-p_e].
+$$
+
+The mounting rotation must occur about the optical centre at ray time. A
+rotation after motion compensation can displace an old echo even on a static
+wall. A test with a rotating and translating sensor finds over 1 cm error from
+reversing these operations, with the direct expression accurate to 2 pm in
+the noiseless analytic example. The delivered body origin is $p_e-R_e a$.
+Registration uses the pre-update mounting estimate, while planner projection
+uses the updated estimate once released. Its trajectory remains the
+pre-correction propagation used by registration. The packet flag
+`mount_applied` prevents double rotation. The controller still has its original
+low-level sensing model. The first map pose uses the scenario's known starting
+position and heading.
+
+## Two different questions
+
+The filter may have centimetre position error while its mounting estimate
+is wrong. To isolate mounting error, `paired_sweeps.py` looks **after** packet
+construction. It de-skews each range three times using the same inertial
+trajectory and noise, changing only the mounting. Projecting each difference
+onto the estimated vertical isolates the contribution from this extrinsic
+rotation. Only navigation echoes after calibration release are included.
+Neither the true pose nor the reference scan goes into the estimator through
+this check. Absolute ground height, alignment of a completed map and success
+on an unknown route require separate checks.
+
+On the first 18 s of `daily_round`, seed 6, the fixed rotation vector was
+(+0.45, −0.30, 0) degrees. Of 2,474,996 returns over 179 sweeps, the planner
+subset contained 741,615. The mounting gate opened at 12.3 s. Through 17.9 s
+the 57 calibrated scans contained 236,064 planner echoes. The paired run
+reproduced the motion and scan logs exactly. Errors below use absolute
+vertical differences in millimetres. A second run with its own closed loop
+and `--raw-navigation` drove 4.7 m versus 4.8 m. Its poses subsequently
+diverge, so it cannot substitute for the paired comparison.
+
+| Condition | Returns | P95 raw | P95 corrected | Above 15 mm, raw | Above 15 mm, corrected |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed tilt, up to 3 m | 161,466 | 21.77 | 1.16 | 40,765 | 0 |
+| Fixed tilt, further than 3 m | 74,598 | 67.78 | 3.52 | 58,479 | 0 |
+| Zero mounting error, up to 3 m | 160,374 | 0.00 | 0.43 | 0 | 0 |
+| After a +1° pitch change at 13 s, passive monitor, up to 3 m | 138,510 | 35.31 | 40.52 | 64,652 | 81,190 |
+
+Echoes share a trajectory and are correlated. There is one drive per row
+condition. In the last row the final position error rounds to 0.01 m even
+though the post-change pitch error approaches one degree. Continuing to
+apply that estimate worsens the height estimate. Hence the separate question
+of **whether to keep using the measurement**.
+
+## A latched conflict detector
+
+The experiment reads the 6D innovation $z$, covariance $V=JPJ^T+S$ and two
+tilt columns $A$ of the observation Jacobian before the odometry update.
+Use $L L^T=V$, $L^{-1}A=U D W^T$ and $y=L^{-1}z$. The tilt that minimizes
+the whitened residual is $d=W D^{-1} U^T y$. Its explained squared residual is
+$T=\|U^T y\|^2$. The full residual is logged. It contains effects in
+directions outside the tilt subspace. The threshold $-2\log(10^{-4})=18.42$
+is a two-dimensional Gaussian reference **per eligible observation**.
+Correlations, map approximations and covariance errors preclude a mission
+false-alarm guarantee. There is no diagnosis of which sensor failed.
+
+For a second, geometric check allocate 15 mm, half the 30 mm
+`Caps.step_no` threshold, to this source of apparent height. At a chosen
+distance $r=3$ m this corresponds to roughly 0.286° of tilt. Requiring
+$r/\sigma_{min}\leq 0.015$ m screens out views too weak to resolve this
+allowance even at one nominal standard deviation. For each tilt $d$, the
+change in height of a horizontal unit ray is its dot product with
+
+$$
+h(d)=\frac{\sin\|d\|}{\|d\|}(-d_y,d_x).
+$$
+
+For two successive resolved scans let $p$ be the closest point of the
+segment joining their $h$ vectors to the origin. Maximizing the smaller
+of the two apparent height changes over horizontal unit rays gives
+$r\|p\|$. The projection onto any unit ray is bounded by the projection
+of this convex combination for the lesser of the two projections. The
+ray $p/\|p\|$ attains the bound. If $p=0$, a normal to the segment gives
+zero. Both tilt vectors use scanner-body axes. This compares possible
+effects on the same body-relative direction, without implying an actual
+echo exists there. It is not a measurement of a particular kerb.
+
+Both tests require at least 30% registration overlap and the existing
+`Mounting` release (heading span above 170° followed by more than 6 s, or over
+60 s, or a retained calibration). With `--watch-mast --edge-watch 3` either
+the one-sweep statistical threshold or persistent height of 15 mm raises
+a latch. Two scans must be 100 ms apart for the second criterion. A missing
+scan breaks the pair. The latch withholds LiDAR navigation and new map
+keyframes and requests zero speed, zero turn and hold. It bypasses stale
+reverse and steering requests, even before a local map exists. Odometry
+continues to log. Recovery needs an independent inspection and a fresh run.
+This does not prove a stop is safe in every low-level motion mode.
+
+The development set uses seeds 0 through 6. The seven 18 s fixed-mount
+controls generated no alarms. Seven applied roll, pitch or diagonal changes
+of 0.5° to 1° after release tripped in 100 to 250 ms. Three used the
+statistical condition and four the geometric condition. Both a −0.35° roll
+change and a +1° yaw change went undetected. The decision is specialized to
+tilt. Maximum sampled displacement after the alarm was 108.29 mm and maximum
+sampled path length was 115.87 mm. These measurements start at the alarm,
+exclude the detection delay and use 10 Hz position samples. The largest
+observed speed on all short trials was 0.526 m/s rounded up. Automatic
+navigation on uncertified ground retains the 0.5 m/s command cap described
+in `control/lowlevel.py`. The 2 m/s rolling trial uses a separate surveyed,
+closed course. No emergency stopping claim follows from these runs.
+
+## Longer drives
+
+Four follow-up runs use the same calibration offset and active two-part
+monitor. Position error is the planar distance from the reported map position
+to the centre in the simulator, at each 100 ms sample with a map pose. The
+first 27 samples in each run lack that position. Distance driven comes from
+the simulation log, rounded to the nearest 0.1 m.
+
+| Recording | Scenario and seed | Duration (s) | Distance (m) | Goals | Peak position error (mm) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| passage | daily_round 6 | 125.0 | 55.5 | 1/20 | 18.60 |
+| market | no_stairs 1 | 81.4 | 27.3 | 2/2 | 27.67 |
+| night | night_watch 2 | 125.0 | 56.0 | 1/5 | 86.08 |
+| turn | daily_round 6 | 38.0 | 14.6 | 1/20 | 13.83 |
+
+The market mission ended normally. The other three reached their requested
+time limits. No run recorded a fall, touch or mast alarm. Two cautions follow.
+
+* On the night run three place matches led to one graph correction. None
+  breached the historical 0.5 m or 5° outlier rule. Small errors inside
+  that rule can still degrade navigation. The old summary compares the
+  last map sample with a different epoch, the last odometry keyframe.
+  Compare identical timestamps before attributing the shift to an edge.
+* At 4.7 s in the turn test a +1° roll change occurs before calibration
+  release. The detector is gated off during that manoeuvre. The estimator
+  subsequently learns most of the new offset. At 37.9 s it reports
+  (+1.330, −0.411, +0.047)° against an initial (+0.45, −0.30, 0)°.
+  This is a missed change even with small position errors.
+
+The monitor is a development instrument. None of these trials establishes
+field reliability, a stopping distance or a safe operating speed.
+
+## Reproduction
+
+Run in `mk3`. Preserve the original pre-change reference log in the data
+package. It was generated by the unmodified odometry, seed 6, 18 s, full
+physics and filter, without shared acquisition. The seven legacy arrays
+match byte for byte, and only wall and CPU timings vary in the scalar
+results. Exact replay depends on the same input data, numeric libraries
+and single-thread settings. No released driver or assembly edits are needed.
+
+~~~bash
+python slam/run_sweeps.py new_output --list --extended
+python slam/run_sweeps.py new_output --original archive/original.npz
+python slam/audit_sweeps.py archive --out replay.json
+(cd slam && python -m unittest -q test_audit_sweeps test_timed_sweep)
+(cd autonomy && python -m unittest -q test_mount_gate test_follow_age)
+~~~
+
+The acquisition driver requires an unused target directory. Add `--extended`
+to run and audit four longer trials. The offline audit needs only NumPy. It
+recomputes decision logic, timing, echo counts and distances from the recorded
+arrays, while paired distribution checks require the simulation rerun.
+The runtime and offline tests use independent formulae for the distance to the segment. `rows` includes
+the previous v,w command at indices 7,8. Therefore a command issued on tick
+k first appears in row k+1. `scans` logs returns, subset, calibration flag
+and estimated rotation vector in degrees. Its count includes projected
+echoes even when withheld downstream. `innovations` stores pre-fit estimates
+and `height` stores geometric eligibility, pairing and common height.

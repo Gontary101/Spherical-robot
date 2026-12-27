@@ -218,7 +218,7 @@ class LIO:
         s = math.sqrt(max(np.linalg.eigvalsh(N @ self.P[15:18, 15:18] @ N)[-1], 0)) / G
         return math.degrees(math.atan2(math.hypot(u[0], u[1]), u[2])), math.degrees(s)
 
-    def __call__(self, x, s, I, W=None):
+    def __call__(self, x, s, I, W=None, *, save_motion=False):
         """One scan (points in the body frame as the mounting is believed, their times; or None) and the IMU rows since the last one. W: angles of the main
         wheels since the last scan (time, left, right). Returns the pose at self.t (the last IMU stamp)."""
         self.levelled = None
@@ -229,6 +229,12 @@ class LIO:
         self.t, self.p, self.v, self.R, self.P, T, X, Q = propagate(I, self.t, self.p, self.v, self.R, self.ba, self.bg, self.g, self.P, self.q, self.at)
         if W is not None and not self.up_:
             self._wheels(W, I)
+        # Save only the linearisation used to de-skew this sweep. Never
+        # hand a previous point cloud to a reader when this scan was lost.
+        self.sweep_motion = self.innovation = self.cloud = None
+        if save_motion:
+            from timed_sweep import SweepMotion
+            self.sweep_motion = SweepMotion(T, X, Q, self.p.copy(), self.R.copy())
         if x is None or len(x) < 500:
             self.bad += x is not None
             self._lifted(I, p0)
@@ -349,7 +355,12 @@ class LIO:
         J = np.zeros((6, NS))
         J[:3, 6:9], J[3:, :3] = np.eye(3), self.R.T
         J[:3, 18:21], J[3:, 18:21] = np.eye(3), skew(self.l)
-        if share < 0.3 or z @ np.linalg.solve(J @ self.P @ J.T + S + np.diag([1e-4] * 3 + [1e-3] * 3), z) > 60:
+        V = J @ self.P @ J.T + S
+        if getattr(self, "sweep_motion", None) is not None:
+            # Record the pre-fit residual and covariance. The independent
+            # monitor must see rejected innovations too, before any reset.
+            self.innovation = (z, V, J[:, 18:20].copy(), share)
+        if share < 0.3 or z @ np.linalg.solve(V + np.diag([1e-4] * 3 + [1e-3] * 3), z) > 60:
             return False
         self.pulls.append((self.t, self.R @ z[3:], z[:3], self.R @ np.linalg.solve(np.eye(3) + S[3:, 3:] / 0.05 ** 2, z[3:])))
         E = self._correct(z, J, S)

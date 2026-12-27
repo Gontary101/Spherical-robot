@@ -3,6 +3,12 @@
 What the robot gets beforehand: where it starts, where the places are, and the rules that people have drawn (roads, stairs, closed). No wall, no kerb, no tree.
 --wrong    way,shift,back: a false loop put in by hand: at so many metres of way the map says for the next `back` metres, and says it is sure, that the robot stands `shift` m further on than it does
 --full     the robot in full physics (else autonomy's kinematic stand-in)
+--shared   one timed LiDAR acquisition, with --full --filter. Reported separately from the historical two-scan experiment.
+--mount-deg x,y,z   rotation vector sensor-to-body in degrees in the simulator, with --shared
+--bend s,x,y,z      additional rotation at time s. The filter is not informed of the change.
+--watch-mast        withhold navigation and latch lost on a large tilt innovation. Experimental.
+--edge-watch R      also check persistent common height at R metres with --watch-mast
+--raw-navigation    suppress the mounting correction only in the local planner, still de-skew each ray
 --filter   its pose comes from lio.py on 200 000 rays a second, IMU and wheels (needs --full); else from simworld.Odometry, which has the errors measured in the README, and the keyframes are its thin scans
 The truth is read for the figures at the end only: how far the place on the map is off, loops wrong by more than 0.5 m or 5 deg, how much of the map is right, and whether a corrected map jolts the drive.
 AUT, GYRA_MK3_SNAPSHOT: other folders of autonomy/ and of control/ + sim/ (a frozen state)."""
@@ -24,7 +30,8 @@ import scans as S  # noqa: E402
 import simworld  # noqa: E402
 sys.path.append(HERE)
 import loops as L  # noqa: E402
-from lio import LIO, log3  # noqa: E402
+from lio import LIO, exp3, log3  # noqa: E402
+from timed_sweep import MastWatch, ray_frame, sample_mask  # noqa: E402
 from mapper import Mapper, Mounting  # noqa: E402
 from slam import heading  # noqa: E402
 
@@ -41,7 +48,17 @@ def pose(p, R):
 class Senses:
     """The raw data of the last 0.1 s, made as scans.py makes them from a recording (no glass, no mixed points), and the filter that reads them."""
 
-    def __init__(self, sim, seed):
+    def __init__(self, sim, seed, *, shared=False, mount=None, bend=None):
+        self.shared, self.bend = shared, bend
+        self.physical_mount = exp3(np.radians(np.zeros(3) if mount is None else mount))
+        if shared:
+            for a, n in ((mount, 3), (bend, 4)):
+                if a is not None and (np.shape(a) != (n,) or not np.isfinite(a).all()):
+                    raise ValueError('bad rotation or time')
+            if bend is not None and bend[0] < 0:
+                raise ValueError('negative change time')
+        self.view, self.returns, self.stats = None, None, []
+        self.ready_mast = True
         self.sim, self.m, self.k = sim, sim.r.m.__copy__(), 0
         self.m.geom_margin[:] = 0
         self.d, self.rows, self.scene = mujoco.MjData(self.m), [], []
@@ -78,6 +95,8 @@ class Senses:
             self.last = np.zeros(6)
         self.t, self.v0 = t, v.copy()
         self.rows.append(np.r_[t, d.qpos[:7]])
+        if self.shared:
+            self.ready_mast &= abs(sim.mast - simworld.S.MAST_TRAVEL * .001) <= .003
         if sim.k % 5 == 0:
             self.wheels.append(np.r_[t, np.floor(d.qpos[7:9] / (2 * math.pi / 4096)) * 2 * math.pi / 4096])
             self.scene.append((t, d.qpos.copy(), d.mocap_pos.copy()))
@@ -85,17 +104,34 @@ class Senses:
     def scan(self):
         """The 0.1 s that have just ended: points in the body frame, each at its own time."""
         t, az, el = S.rays(self.k)
+        if self.shared:
+            if abs(self.rows[0][0] - t[0]) > 1e-8 or abs(self.sim.t - (t[0] + S.FRAME)) > 1e-8:
+                raise ValueError('out-of-order LiDAR and simulation clocks')
+            faults = self.sim.w.faults
+            if faults.get('mirror') or faults.get('lidar_spurious', 0.) > 0:
+                raise ValueError('the timed scanner does not model reflected or spurious rays')
         n, z = len(t), np.array(self.rows)
         D = np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], 1)
         E = D + math.radians(0.15) * self.r.normal(size=D.shape)
         E = E / np.linalg.norm(E, axis=1, keepdims=True) * [1.0, -1.0, -1.0]
+        if self.shared:
+            # Perturb the actual rays in the simulator. The reported ray
+            # directions remain nominal. No angle truth reaches the filter.
+            E = E @ self.physical_mount.T
+            if self.bend is not None:
+                mask = t >= self.bend[0]
+                E[mask] = E[mask] @ exp3(np.radians(self.bend[1:])).T
         dist, ok = np.zeros(n), np.zeros(n, bool)
         q = z[:, 4:8] * np.sign((z[:, 4:8] * z[0, 4:8]).sum(1))[:, None]
         for s in np.array_split(np.arange(n), S.SLICES):           # turned and shifted beam by beam, the scene stands for 5 ms
             u = t[s]
             p = np.stack([np.interp(u, z[:, 0], z[:, i]) for i in (1, 2, 3)], 1)
-            w, x, y, k = (np.stack([np.interp(u, z[:, 0], q[:, i]) for i in range(4)], 1) / np.linalg.norm(q[0])).T
-            R = np.stack([1 - 2 * (y * y + k * k), 2 * (x * y - w * k), 2 * (x * k + w * y), 2 * (x * y + w * k), 1 - 2 * (x * x + k * k), 2 * (y * k - w * x), 2 * (x * k - w * y), 2 * (y * k + w * x), 1 - 2 * (x * x + y * y)], 1).reshape(-1, 3, 3)
+            interp = np.stack([np.interp(u, z[:, 0], q[:, i]) for i in range(4)], 1)
+            if self.shared:
+                R = ray_frame(interp)
+            else:
+                w, x, y, k = (interp / np.linalg.norm(q[0])).T
+                R = np.stack([1 - 2 * (y * y + k * k), 2 * (x * y - w * k), 2 * (x * k + w * y), 2 * (x * y + w * k), 1 - 2 * (x * x + k * k), 2 * (y * k - w * x), 2 * (x * k - w * y), 2 * (y * k + w * x), 1 - 2 * (x * x + y * y)], 1).reshape(-1, 3, 3)
             o, G = p + R[:, :, 2] * simworld.LIDAR_Z, np.einsum("nij,nj->ni", R, E[s])
             c = o[len(s) // 2]
             _, self.d.qpos[:], self.d.mocap_pos[:] = min(self.scene, key=lambda a: abs(a[0] - u[len(s) // 2]))
@@ -105,6 +141,13 @@ class Senses:
             ok[s] = (g >= 0) & (a > 0) & (self.sim.kind[g] != 3)
             dist[s] = a - ((o - c) * G).sum(1)
         ok &= (dist > 0.1) & (self.r.random(n) > 0.02)
+        if self.shared:
+            if not self.ready_mast:
+                ok[:] = False
+            if faults.get('lidar_sector') is not None:
+                middle, width = faults['lidar_sector']
+                ok &= np.abs((-az - middle + np.pi) % (2*np.pi) - np.pi) >= width / 2
+            self.view = sample_mask(n, self.sim.N_LIDAR)[ok]
         x = D[ok] * (dist[ok] + self.r.normal(0, 0.02, ok.sum()))[:, None] * [1.0, -1.0, -1.0] + [0, 0, simworld.LIDAR_Z]
         self.k += 1
         return x, t[ok]
@@ -116,20 +159,48 @@ class Senses:
         x, s = self.scan()
         I, W = np.array(self.imu), np.array(self.wheels)
         a = time.perf_counter()
-        self.f(x, s, I, W[-12:] if len(W) >= 10 else None)
+        self.f(x, s, I, W[-12:] if len(W) >= 10 else None, save_motion=self.shared)
+        if self.shared:
+            self.returns = (x, s)
+            eye = self.f.at + self.f.l
+            self.view &= np.linalg.norm(x - eye, axis=1) <= 25.
+            self.ready_mast = abs(self.sim.mast - simworld.S.MAST_TRAVEL * .001) <= .003
         self.ms.append(1e3 * (time.perf_counter() - a))
         self.imu, self.rows, self.scene, self.wheels = [], self.rows[-1:], self.scene[-1:], self.wheels[-14:]
         return True
 
+    def local_points(self, calibrated):
+        if self.returns is None:
+            return np.empty((0, 3))
+        x, s = self.returns
+        f = self.f
+        result = f.sweep_motion.project(x[self.view], s[self.view], f.at, f.at + f.l,
+                                        f.C if calibrated else np.eye(3))
+        self.stats.append((f.t, len(x), len(result), int(calibrated), *np.degrees(log3(f.C))))
+        return result
+
 
 class Together:
-    def __init__(self, P, filtered, seed, wrong=None):
+    def __init__(self, P, filtered, seed, wrong=None, *, shared=False, mount=None, bend=None, raw_navigation=False, watch_mast=False, edge_watch=None):
+        if shared and (not filtered or not P.full):
+            raise ValueError('--shared requires --filter and --full')
+        if not shared and (mount is not None or bend is not None or raw_navigation or watch_mast):
+            raise ValueError('timed LiDAR settings require --shared')
+        self.shared, self.raw_navigation = shared, raw_navigation
+        if edge_watch is not None:
+            from planner import Caps
+            if not watch_mast or not 0.35 <= edge_watch <= 25.:
+                raise ValueError('--edge-watch requires --watch-mast and a distance in [0.35, 25] m')
+            self.monitor = MastWatch(distance=edge_watch, height=Caps.step_no/2.)
+        else:
+            self.monitor = MastWatch()
+        self.watch_mast = watch_mast
         prior, sim = P.w.prior, P.sim
         self.P, self.sim, self.nav, self.see = P, sim, P.nav, sim.sense
         rules = {k: prior[k] for k in ("closed", "stairs", "roads", "cell", "origin") if k in prior}
         c, s = math.cos(sim.s["yaw"]), math.sin(sim.s["yaw"])
         start = pose([*sim.s["pos"]], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]))
-        self.M, self.S, self.mounting = Mapper(rules, start), Senses(sim, seed) if filtered else None, Mounting()
+        self.M, self.S, self.mounting = Mapper(rules, start), Senses(sim, seed, shared=shared, mount=mount, bend=bend) if filtered else None, Mounting()
         empty = {k: np.zeros_like(prior[k]) if k == "occ" or k == "step" else prior[k] for k in prior}
         self.nav.prior, self.nav.learner = empty, self.M.learn     # the first tick draws with it
         self.last, self.sent, self.number, self.cuts, self.told = None, -9.0, -1, 0, None
@@ -156,20 +227,36 @@ class Together:
         return True
 
     def sense(self):
-        p, M, nav = self.see(), self.M, self.nav
+        M, nav = self.M, self.nav
+        if self.shared:
+            present = self.S()
+            mounting, ready = self.mounting(self.S.f) if present else (np.eye(3), False)
+            if present:
+                self.monitor.observe(self.S.f.t, self.S.f.innovation, ready)
+            hold = self.watch_mast and self.monitor.tripped is not None
+            use = ready and not (self.raw_navigation or hold)
+            p = self.see(timed_lidar=self.S.local_points(use))
+            p.update(mount=mounting, mount_ok=use, mount_applied=use, odom="lio")
+        else:
+            p = self.see()
+            present = self.S is not None and self.S()
         s = self.sim.s
         p["map_pose"] = None
         if self.S is not None:
             f = self.S.f
-            if self.S():
-                p["pos"], p["R"] = f.p.copy(), f.R.copy()
+            if present:
+                p["pos"] = f.pose()[:3, 3].copy() if self.shared else f.p.copy()
+                p["R"] = f.R.copy()
                 p["yaw"], p["lost"] = math.atan2(f.R[1, 0], f.R[0, 0]), f.lost()
-                p["mount"], p["mount_ok"] = self.mounting(f)
+                if self.shared and hold:
+                    p.update(lost=True, mast_suspect=True, lidar=np.empty((0, 3)))
+                if not self.shared:
+                    p["mount"], p["mount_ok"] = self.mounting(f)
                 if len(f.anew) > self.cuts:
                     self.cuts = len(f.anew)
                     M.gap(*f.anew[-1][2:4])
                     self.last = None
-                x = (f.cloud + f.at) if f.info.get("ok", True) else None
+                x = (f.cloud + f.at) if f.cloud is not None and f.info.get("ok", True) else None
             else:
                 p["pos"], p["yaw"], p["R"], x = np.zeros(3), 0.0, np.eye(3), None
         else:
@@ -206,10 +293,13 @@ class Together:
             A = L.inv(x["D"]) @ L.inv(true[x["t"]]) @ true[x["q"]]
             wrong += np.linalg.norm(A[:3, 3]) > 0.5 or abs(heading(A)) > math.radians(5)
             taken += 1
-        out = dict(loops=taken, false_loops=int(wrong), end_off=round(float(off[-1]), 2), off_median=round(float(np.nanmedian(off)), 2), off_max=round(float(np.nanmax(off)), 2), keyframes=len(true),
+        seen = off[np.isfinite(off)]
+        out = dict(loops=taken, false_loops=int(wrong), end_off=round(float(off[-1]), 2) if np.isfinite(off[-1]) else None,
+                   off_median=round(float(np.median(seen)), 2) if len(seen) else None,
+                   off_max=round(float(np.max(seen)), 2) if len(seen) else None, keyframes=len(true),
                    maps=len(self.maps), corrected=sum(bool(a[3]) for a in self.maps), cuts=self.cuts, map_ms=[round(float(v), 1) for v in (np.mean(self.ms), np.percentile(self.ms, 99), np.max(self.ms))])
         if self.S is not None:
-            out["filter_ms"] = [round(float(v)) for v in (np.median(self.S.ms), np.percentile(self.S.ms, 99))]
+            out["filter_ms"] = [round(float(v)) for v in (np.median(self.S.ms), np.percentile(self.S.ms, 99))] if self.S.ms else None
         for k, a in enumerate(self.lies):                          # what a map did that was wrong while it said that it was sure
             b = self.lies[k + 1] if k + 1 < len(self.lies) else np.inf
             m, go = (z[:, 0] >= a) & (z[:, 0] < b), z[(z[:, 0] >= a) & (np.abs(z[:, 5]) > 0.1), 0]
@@ -219,16 +309,21 @@ class Together:
                                                      doing={w: round(0.1 * sum(x[1] == w for x in q), 1) for w in sorted({x[1] for x in q})}, ramps=any(x[4] for x in q),
                                                      touches=[(c["t"], c["thing"], c["kind"]) for c in self.sim.touches if a <= c["t"] < b], rims=[(c["t"], c["obstacle"], round(float(c["speed"]), 2)) for c in self.sim.hits if a <= c["t"] < b])
         n = len(G.odo) - 1
-        out["end_off_without_loops"] = round(float(np.linalg.norm((L.flat(true[0]) @ L.inv(L.flat(G.odo[0])) @ G.odo[n])[:2, 3] - true[n][:2, 3])), 2) if not self.cuts else None
+        out["end_off_without_loops"] = round(float(np.linalg.norm((L.flat(true[0]) @ L.inv(L.flat(G.odo[0])) @ G.odo[n])[:2, 3] - true[n][:2, 3])), 2) if true and not self.cuts else None
         # does a corrected map jolt the drive? change of the command in one tick, at the ticks after a new map and at all others
         new = np.r_[False, np.diff(z[:, 9]) != 0]
-        near = new | np.r_[False, new[:-1]] | np.r_[False, False, new[:-2]]
+        near = new.copy()
+        near[1:] |= new[:-1]
+        near[2:] |= new[:-2]
         for i, k in ((7, "dv"), (8, "dw")):
             q = np.abs(np.r_[0, np.diff(z[:, i])])
             out[k] = {w: [round(float(v), 3) for v in (np.percentile(q[m], 50), np.percentile(q[m], 99), q[m].max())] if m.any() else None for w, m in (("after_map", near), ("else", ~near))}
         # the map against the true one: closed cells that lie at a true wall within 0.2 m, true walls beside the way that are closed in it
         from scipy.ndimage import distance_transform_edt
-        m, t = M.prior(), self.P.w.prior
+        t = self.P.w.prior
+        # The observer can start blind. No fabricated free-space cells and
+        # no comparison to a true wall until at least one tile exists.
+        m = M.prior() if M.tiles else dict(occ=np.zeros((0, 0), bool), origin=t["origin"], cell=t["cell"])
         i, j = np.nonzero(m["occ"])
         x, y = m["origin"][0] + (j + 0.5) * m["cell"], m["origin"][1] + (i + 0.5) * m["cell"]
         solid = t["occ"] | (t["step"] > 0.06) if "step" in t else t["occ"]
@@ -245,9 +340,20 @@ def main():
     ap.add_argument("--full", action="store_true"), ap.add_argument("--filter", action="store_true")
     ap.add_argument("--leg"), ap.add_argument("--until", type=float, default=1e9), ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--wrong", type=lambda q: [float(v) for v in q.split(",")])
+    ap.add_argument("--shared", action="store_true")
+    ap.add_argument("--raw-navigation", action="store_true")
+    ap.add_argument("--watch-mast", action="store_true")
+    ap.add_argument("--edge-watch", type=float)
+    ap.add_argument("--mount-deg", type=lambda q: [float(v) for v in q.split(",")])
+    ap.add_argument("--bend", type=lambda q: [float(v) for v in q.split(",")])
     a = ap.parse_args()
+    for setting, n in [(a.mount_deg, 3), (a.bend, 4)]:
+        if setting is not None and (len(setting) != n or not np.isfinite(setting).all()):
+            ap.error('bad rotation or time')
     P = play.Play(a.mission, a.full, a.seed, leg=a.leg and a.leg.split(","))
-    W, wall, kept = Together(P, a.filter, a.seed, a.wrong), 0.0, 0
+    W = Together(P, a.filter, a.seed, a.wrong, shared=a.shared, mount=a.mount_deg, bend=a.bend,
+                 raw_navigation=a.raw_navigation, watch_mast=a.watch_mast, edge_watch=a.edge_watch)
+    wall, kept = 0.0, 0
     while True:
         r = P.run(min(P.sim.t + 10, a.until))
         wall, bad = wall + r["wall"], [e for e in P.done if not e["ok"]]
@@ -261,6 +367,14 @@ def main():
     out, keep = W.result()
     out = dict(mission=a.mission, seed=a.seed, physics=r["physics"], pose="filter" if a.filter else "model", finished=r["finished"], seconds=r["seconds"], driven=r["driven"], shortest=r["shortest_way"], falls=r["falls"], touches=len(r["touches"]),
                robot_moved_people=r["people"]["robot_moved"], steps=f"{sum(e['ok'] for e in r['steps'])}/{len(P.steps)}", arrived_off=[e["off"] for e in r["steps"]], wall=round(wall), **out)
+    if a.shared:
+        out.update(timed_sweep=True, use_mount=not a.raw_navigation, simulated_mount_deg=a.mount_deg, simulated_bend=a.bend)
+        out.update(watch_mast=a.watch_mast, tilt_alarm_s=W.monitor.tripped)
+        if a.edge_watch is not None:
+            out.update(edge_range_m=a.edge_watch, edge_budget_m=W.monitor.height, tilt_alarm_reason=W.monitor.reason)
+            keep.update(height=np.asarray(W.monitor.geometry, dtype=float).reshape(-1, 4))
+        keep.update(scans=np.asarray(W.S.stats, dtype=float).reshape(-1, 7),
+                    innovations=np.asarray(W.monitor.rows, dtype=float).reshape(-1, 10))
     print(json.dumps(out))
     np.savez_compressed(a.out, **keep, out=json.dumps(out))
 
