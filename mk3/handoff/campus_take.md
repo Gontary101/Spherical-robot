@@ -734,3 +734,15 @@ done
 ```
 
 As in G45, the local analysis recorded the uncut run without extracting clips. The local runs did not retain periodic checkpoints. The independent camera variants have a separate diagnostic flag in the initial settings and the final scenario events. A host should preserve each launcher status, including a failure, and report the full set of attempted seeds.
+
+### Campus30 guide checks on AMD EPYC 9V74
+
+The three 60 s prefixes from rest with depth seeds 0, 1 and 2 agreed with the prototype on logged decisions, identity checks and loads. Their 3,601 recorded poses and associated channels each agreed with the corresponding start of a subsequent full run. Each prefix is an incomplete mission. The geometric, swept-clearance and actor-cadence checks passed for all three prefixes and all three full runs. No full mission passed.
+
+| Depth seed | Reached | Clock (s) | Fresh scans | Last confirmation (s) | Failure |
+|---|---:|---:|---:|---:|---|
+| 0 | 1/4 | 230.0 | 2265/2300 | 229.9 | Failed to leave the ramp in time. Regression from campus28 on this host. |
+| 1 | 3/4 | 226.9 | 1959/2269 | 201.7 | Lost the guide for 25.1 s. Filtered front longitudinal load of 602.23 N at 101.152 s exceeded 600 N. |
+| 2 | 3/4 | 209.4 | 1806/2094 | 184.2 | Lost the guide for 25.1 s. One front impact counted, below the absolute limit. |
+
+There were no stale, ambiguous or incorrect confirmations in these six runs. Measurements of the same target are correlated. The three seeds are development cases and provide no independent estimate of generalization. In the nominal case both the robot and its guide paused prior to the new turn proposal. In the perturbed cases one lane walker overlapped the guide in plan for all 1,512 poses after the last confirmation in each recording. In 497 and 1,508 poses respectively this overlap covered the guide's entire bearing interval. This is a geometric proxy from the robot centre, ignoring heights and mast offset. It does not reconstruct the detector's line of sight. The GYRA-Suivi archive retains these failures and the uncut trajectories. The campus28 demonstration and the sealed film remain separate.
