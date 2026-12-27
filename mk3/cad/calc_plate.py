@@ -371,6 +371,35 @@ def field(pl, V_):
     return out
 
 
+class _BentGeometry:
+    """Lazy FCL bodies for one solution of Scene.bend, never for a whole arm angle.
+
+    Only the unloaded distances in Scene.worst depend on the angle alone.
+    A new force, bearing stiffness or play requires a new instance. Keep the
+    two roles separate: the arm moves rigidly first, the supports do not.
+    """
+    def __init__(self, scene, v, R0, t0, move):
+        self.scene, self.v = scene, v
+        self.R0, self.t0, self.move = R0, t0, move
+        self._motions, self._supports, self._arms = {}, {}, {}
+
+    def moves(self, name):
+        if name not in self._motions:
+            self._motions[name] = self.scene.moves(name, self.v)
+        return self._motions[name]
+
+    def support(self, b):
+        if b not in self._supports:
+            self._supports[b] = self.scene.bent(b, self.v)
+        return self._supports[b]
+
+    def gap(self, a, b):
+        if a not in self._arms:
+            X = a.V @ self.R0.T + self.t0
+            self._arms[a] = W.Body(a.name, X + self.move(X), a.F, a.err)
+        return W.dist(self._arms[a], fcl.Transform(), self.support(b))
+
+
 class Scene:
     """One arm (sd 1: front, -1: rear) with everything near it. The front one is turned half a turn about z: it then stands where the rear one is, on a plate like plate_L."""
     def __init__(self, pl, sd, all_, P, m):
@@ -440,27 +469,29 @@ class Scene:
         return v, uB, np.array(T0.getRotation()), np.array(T0.getTranslation()), move, Fr
 
     def gap(self, a, b, v, R0, t0, move):
-        X = a.V @ R0.T + t0
-        return W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), self.bent(b, v))
+        # A bench trial in touch() solves a fresh load for each pair.
+        return _BentGeometry(self, v, R0, t0, move).gap(a, b)
 
     def worst(self, name, k):
         """-> largest motions of plate, hub, arm's end (mm), largest force on the rest (N), smallest distance of every pair."""
         free, best, big = {}, {}, np.zeros(4)
         for F, at, tag, l0 in self.loads(name):
             v, uB, R0, t0, move, Fr = self.bend(F, at, tag[0], l0, k)
+            state = _BentGeometry(self, v, R0, t0, move)
             if tag[0] not in free:
                 T0 = fcl.Transform(R0, t0)
                 free[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in self.pairs) if r[0] < 14]
-            big = np.maximum(big, (self.moves(self.far, v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * axes(tag[0])[0])[None])), abs(Fr)))
+            big = np.maximum(big, (state.moves(self.far), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * axes(tag[0])[0])[None])), abs(Fr)))
             reach = {}
             for d0, a, b in free[tag[0]]:
                 if a.name not in reach:
                     reach[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
-                if d0 - reach[a.name] - self.moves(b.name, v) <= min(3.0, best.get((a.name, b.name), (9,))[0]):
-                    best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (self.gap(a, b, v, R0, t0, move), d0, tag))
+                if d0 - reach[a.name] - state.moves(b.name) <= min(3.0, best.get((a.name, b.name), (9,))[0]):
+                    best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (state.gap(a, b), d0, tag))
             for d0, w, b in self.wheels:
-                if self.moves(b.name, v) > .05 and d0 - self.moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
-                    best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), self.bent(b, v)), d0, tag))
+                motion = state.moves(b.name)
+                if motion > .05 and d0 - motion < min(3.0, best.get((w.name, b.name), (9,))[0]):
+                    best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), state.support(b)), d0, tag))
         return big, sorted((*x, *n) for n, x in best.items())
 
     def touch(self, name, tag, a, b):
