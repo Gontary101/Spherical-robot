@@ -1,0 +1,661 @@
+{
+  "schema": "gyra-audio-rehearsal/1",
+  "scope": "audio_only_no_film",
+  "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "numpy": "2.5.3",
+  "script_sha256": "d0c978821f1d71bdf0e7d11c1afefdbeee7d30b20fcb672fc9bba87123f70198",
+  "audioqa_sha256": "b18d7708bb3e30f3fa7db867b2630002bb88eb262eeda6759d34c29a6b03320f",
+  "wave_sha256": "64dd06487a68050e29c6d42a63f5b9861bb59ce4af6cb79e716fc43e9515ec98",
+  "journal_sha256": "18badde49b04bb07fefd0f2508a365e7846afa04ce4af16e790718bd407cd166",
+  "master_levels": {
+    "integrated_LUFS": -16.0,
+    "range_LU": 18.7,
+    "peak_dBTP": -2.9
+  },
+  "cases": {
+    "control": {
+      "change": {},
+      "audio": {
+        "packets": 5945,
+        "priming_pairs": 1024,
+        "final_pairs": 368,
+        "pairs": 6086000,
+        "rate": 48000,
+        "packets_sha256": "03f1fc7af9aa3c9fbdbd84b1cf59eb13765fb6bf0da1d2ead53ebb92dc3609be",
+        "matches_control": true
+      },
+      "issues": [],
+      "levels": {
+        "integrated_LUFS": -16.0,
+        "range_LU": 18.6,
+        "peak_dBTP": -2.9
+      },
+      "channels": {
+        "gain_dB": [
+          -0.013150737725489137,
+          -0.010505395116986449
+        ],
+        "snr_dB": [
+          37.26632281444389,
+          38.83455044026698
+        ],
+        "cosine": [
+          0.999907174845277,
+          0.9999352617371913
+        ]
+      },
+      "continuity": {
+        "width": 240,
+        "stride": 120,
+        "windows": 50716,
+        "active_per_channel": [
+          50596,
+          50582
+        ],
+        "failures": {},
+        "lowest_snr": {
+          "pair": 359880,
+          "channel": "R",
+          "reference_dBFS": -39.37210850289881,
+          "gain_dB": -0.17082340393795903,
+          "snr_dB": 10.674776019305085
+        },
+        "lowest_gain": {
+          "pair": 504600,
+          "channel": "R",
+          "reference_dBFS": -41.30053916928773,
+          "gain_dB": -0.6498561382769807,
+          "snr_dB": 18.398856245217416
+        },
+        "highest_gain": {
+          "pair": 971400,
+          "channel": "L",
+          "reference_dBFS": -26.2126235020839,
+          "gain_dB": 0.3603447298714073,
+          "snr_dB": 23.02181528357832
+        }
+      },
+      "synchronization": {
+        "width": 12000,
+        "stride": 6000,
+        "radius": 2048,
+        "windows": 1034,
+        "active": 1034,
+        "lowest_zero": {
+          "pair": 506048,
+          "lag": 0,
+          "zero": 0.9980806797987355,
+          "best": 0.9980806797987355
+        },
+        "largest_advantage": {
+          "pair": 2048,
+          "lag": 0,
+          "zero": 0.99973126296761,
+          "best": 0.99973126296761
+        },
+        "nonzero_maxima": 0,
+        "failed": 0,
+        "disputed_lags": 0,
+        "weak_zero": 0,
+        "examples": [],
+        "joins_checked": 21,
+        "getup_cut": {
+          "pair": 4736000,
+          "lag": 0,
+          "zero": 0.9997079382230856,
+          "best": 0.9997079382230856
+        }
+      },
+      "expected": true
+    },
+    "one_frame": {
+      "change": {
+        "start": 0,
+        "end": 6086000,
+        "lag": 2000
+      },
+      "audio": {
+        "packets": 5945,
+        "priming_pairs": 1024,
+        "final_pairs": 368,
+        "pairs": 6086000,
+        "rate": 48000,
+        "packets_sha256": "677aef6b0faa92beee104c267f8bb4148d0d731c3a36d08d057ab72a910a17fc",
+        "matches_control": false
+      },
+      "issues": [
+        "channel_fidelity",
+        "hole",
+        "level",
+        "residual",
+        "intrusion",
+        "sync",
+        "correlation"
+      ],
+      "levels": {
+        "integrated_LUFS": -16.0,
+        "range_LU": 18.7,
+        "peak_dBTP": -2.9
+      },
+      "channels": {
+        "gain_dB": [
+          -0.013030157661539477,
+          -0.01020220041205988
+        ],
+        "snr_dB": [
+          -2.896451108286442,
+          -2.8496702675914207
+        ],
+        "cosine": [
+          0.02441273589952176,
+          0.035178815626563616
+        ]
+      },
+      "continuity": {
+        "width": 240,
+        "stride": 120,
+        "windows": 50716,
+        "active_per_channel": [
+          50596,
+          50582
+        ],
+        "failures": {
+          "hole": {
+            "count": 849,
+            "first": {
+              "pair": 15120,
+              "channel": "R",
+              "reference_dBFS": -54.44805077468786,
+              "gain_dB": -13.873987016754143,
+              "snr_dB": 0.9449131179728525
+            },
+            "last": {
+              "pair": 5947560,
+              "channel": "L",
+              "reference_dBFS": -38.85935798710837,
+              "gain_dB": -12.389240174520658,
+              "snr_dB": -1.143065993462244
+            }
+          },
+          "level": {
+            "count": 27288,
+            "first": {
+              "pair": 4200,
+              "channel": "L",
+              "reference_dBFS": -59.85348761457779,
+              "gain_dB": -6.711156999437392,
+              "snr_dB": -0.5271738625486506
+            },
+            "last": {
+              "pair": 6078720,
+              "channel": "L",
+              "reference_dBFS": -59.14432929896138,
+              "gain_dB": 6.795980818983821,
+              "snr_dB": -6.96105717176026
+            }
+          },
+          "residual": {
+            "count": 98760,
+            "first": {
+              "pair": 4200,
+              "channel": "L",
+              "reference_dBFS": -59.85348761457779,
+              "gain_dB": -6.711156999437392,
+              "snr_dB": -0.5271738625486506
+            },
+            "last": {
+              "pair": 6078960,
+              "channel": "L",
+              "reference_dBFS": -58.80655372156812,
+              "gain_dB": 2.001883066314875,
+              "snr_dB": -5.576672977153692
+            }
+          },
+          "intrusion": {
+            "count": 7,
+            "first": {
+              "pair": 10920,
+              "channel": "R",
+              "reference_dBFS": -62.45810861475125,
+              "gain_dB": 9.049011776149413,
+              "snr_dB": -8.899444230572918
+            },
+            "last": {
+              "pair": 6078600,
+              "channel": "L",
+              "reference_dBFS": -61.43581625039709,
+              "gain_dB": 7.616299386393656,
+              "snr_dB": -8.139062011207336
+            }
+          }
+        },
+        "lowest_snr": {
+          "pair": 5938200,
+          "channel": "R",
+          "reference_dBFS": -48.01655870857586,
+          "gain_dB": 25.142766161035322,
+          "snr_dB": -25.439888795679753
+        },
+        "lowest_gain": {
+          "pair": 17520,
+          "channel": "R",
+          "reference_dBFS": -23.500020509061983,
+          "gain_dB": -38.848876755053496,
+          "snr_dB": 0.01299098822573086
+        },
+        "highest_gain": {
+          "pair": 5938200,
+          "channel": "R",
+          "reference_dBFS": -48.01655870857586,
+          "gain_dB": 25.142766161035322,
+          "snr_dB": -25.439888795679753
+        }
+      },
+      "synchronization": {
+        "width": 12000,
+        "stride": 6000,
+        "radius": 2048,
+        "windows": 1034,
+        "active": 1034,
+        "lowest_zero": {
+          "pair": 2390048,
+          "lag": 2000,
+          "zero": -0.8062634826825116,
+          "best": 0.9999627498360151
+        },
+        "largest_advantage": {
+          "pair": 2390048,
+          "lag": 2000,
+          "zero": -0.8062634826825116,
+          "best": 0.9999627498360151
+        },
+        "nonzero_maxima": 1034,
+        "failed": 1034,
+        "disputed_lags": 1034,
+        "weak_zero": 1034,
+        "examples": [
+          {
+            "pair": 2048,
+            "lag": 2000,
+            "zero": 0.001407675380499048,
+            "best": 0.9996651119115829
+          },
+          {
+            "pair": 8048,
+            "lag": 2000,
+            "zero": 0.6099755446763999,
+            "best": 0.9999970552356073
+          },
+          {
+            "pair": 14048,
+            "lag": 2000,
+            "zero": -0.11506181199858506,
+            "best": 0.9999985687517616
+          },
+          {
+            "pair": 20048,
+            "lag": 2000,
+            "zero": -0.5137542776801995,
+            "best": 0.9999991784287805
+          },
+          {
+            "pair": 26048,
+            "lag": 2000,
+            "zero": 0.017399234408813077,
+            "best": 0.9999917871720462
+          }
+        ],
+        "joins_checked": 21,
+        "getup_cut": {
+          "pair": 4736000,
+          "lag": 2000,
+          "zero": -0.033969778430721194,
+          "best": 0.9997271085835981
+        }
+      },
+      "expected": true
+    },
+    "local_5ms": {
+      "change": {
+        "start": 4730000,
+        "end": 4754000,
+        "lag": 240
+      },
+      "audio": {
+        "packets": 5945,
+        "priming_pairs": 1024,
+        "final_pairs": 368,
+        "pairs": 6086000,
+        "rate": 48000,
+        "packets_sha256": "13f53844189901c05dfe36100dfca81202353f19ced8e09205277f403e8ca3df",
+        "matches_control": false
+      },
+      "issues": [
+        "level",
+        "residual",
+        "sync",
+        "correlation"
+      ],
+      "levels": {
+        "integrated_LUFS": -16.0,
+        "range_LU": 18.6,
+        "peak_dBTP": -2.9
+      },
+      "channels": {
+        "gain_dB": [
+          -0.013150824245570902,
+          -0.010505302089498514
+        ],
+        "snr_dB": [
+          36.3288804709588,
+          37.679085477347634
+        ],
+        "cosine": [
+          0.9998845351714309,
+          0.9999153060649044
+        ]
+      },
+      "continuity": {
+        "width": 240,
+        "stride": 120,
+        "windows": 50716,
+        "active_per_channel": [
+          50596,
+          50582
+        ],
+        "failures": {
+          "level": {
+            "count": 62,
+            "first": {
+              "pair": 4732440,
+              "channel": "R",
+              "reference_dBFS": -38.978023134129394,
+              "gain_dB": -4.253849053969731,
+              "snr_dB": -3.66410664040869
+            },
+            "last": {
+              "pair": 4753320,
+              "channel": "R",
+              "reference_dBFS": -39.85823389794374,
+              "gain_dB": -6.033303099649416,
+              "snr_dB": -0.5836422577442235
+            }
+          },
+          "residual": {
+            "count": 401,
+            "first": {
+              "pair": 4729800,
+              "channel": "L",
+              "reference_dBFS": -40.093114435824894,
+              "gain_dB": -0.19887522431543658,
+              "snr_dB": 2.6607265716227815
+            },
+            "last": {
+              "pair": 4753800,
+              "channel": "R",
+              "reference_dBFS": -39.292957619814565,
+              "gain_dB": 0.17516595262175372,
+              "snr_dB": 2.250358051150208
+            }
+          }
+        },
+        "lowest_snr": {
+          "pair": 4733520,
+          "channel": "R",
+          "reference_dBFS": -47.02587763958196,
+          "gain_dB": 7.544769305066872,
+          "snr_dB": -9.490851900392457
+        },
+        "lowest_gain": {
+          "pair": 4743960,
+          "channel": "R",
+          "reference_dBFS": -40.272325683088475,
+          "gain_dB": -8.781597668903949,
+          "snr_dB": 1.3710966082117082
+        },
+        "highest_gain": {
+          "pair": 4746720,
+          "channel": "L",
+          "reference_dBFS": -46.95228237380262,
+          "gain_dB": 8.389501862478987,
+          "snr_dB": -7.9752168909173236
+        }
+      },
+      "synchronization": {
+        "width": 12000,
+        "stride": 6000,
+        "radius": 2048,
+        "windows": 1034,
+        "active": 1034,
+        "lowest_zero": {
+          "pair": 4730048,
+          "lag": 240,
+          "zero": -0.5976253528508828,
+          "best": 0.9996793145609824
+        },
+        "largest_advantage": {
+          "pair": 4730048,
+          "lag": 240,
+          "zero": -0.5976253528508828,
+          "best": 0.9996793145609824
+        },
+        "nonzero_maxima": 6,
+        "failed": 6,
+        "disputed_lags": 6,
+        "weak_zero": 6,
+        "examples": [
+          {
+            "pair": 4724048,
+            "lag": -1324,
+            "zero": 0.28120303815545367,
+            "best": 0.3298872888119441
+          },
+          {
+            "pair": 4730048,
+            "lag": 240,
+            "zero": -0.5976253528508828,
+            "best": 0.9996793145609824
+          },
+          {
+            "pair": 4736000,
+            "lag": 240,
+            "zero": -0.07971575482061141,
+            "best": 0.999722634062519
+          },
+          {
+            "pair": 4736048,
+            "lag": 240,
+            "zero": -0.08067893448419924,
+            "best": 0.9997232600554119
+          },
+          {
+            "pair": 4742048,
+            "lag": 240,
+            "zero": 0.2739345661401222,
+            "best": 0.9696509405813927
+          }
+        ],
+        "joins_checked": 21,
+        "getup_cut": {
+          "pair": 4736000,
+          "lag": 240,
+          "zero": -0.07971575482061141,
+          "best": 0.999722634062519
+        }
+      },
+      "expected": true
+    },
+    "right_gap_20ms": {
+      "change": {
+        "start": 3302000,
+        "end": 3302960,
+        "channel": "R",
+        "gain": 0
+      },
+      "audio": {
+        "packets": 5945,
+        "priming_pairs": 1024,
+        "final_pairs": 368,
+        "pairs": 6086000,
+        "rate": 48000,
+        "packets_sha256": "0fedac4f67d81aec32a93b1abe57ab49160ff973bb3d5ccdce3fa1ed991f26b0",
+        "matches_control": false
+      },
+      "issues": [
+        "hole",
+        "level",
+        "residual",
+        "correlation"
+      ],
+      "levels": {
+        "integrated_LUFS": -16.0,
+        "range_LU": 18.6,
+        "peak_dBTP": -2.9
+      },
+      "channels": {
+        "gain_dB": [
+          -0.01248298117663893,
+          -0.01171552584295199
+        ],
+        "snr_dB": [
+          37.525470872465036,
+          33.25467608479509
+        ],
+        "cosine": [
+          0.9999125115554818,
+          0.9997642696220881
+        ]
+      },
+      "continuity": {
+        "width": 240,
+        "stride": 120,
+        "windows": 50716,
+        "active_per_channel": [
+          50596,
+          50582
+        ],
+        "failures": {
+          "hole": {
+            "count": 6,
+            "first": {
+              "pair": 3302040,
+              "channel": "R",
+              "reference_dBFS": -15.77015532825931,
+              "gain_dB": -60.73393807521744,
+              "snr_dB": -5.4607481381196976e-05
+            },
+            "last": {
+              "pair": 3302640,
+              "channel": "R",
+              "reference_dBFS": -14.958546184411844,
+              "gain_dB": -39.77487325355573,
+              "snr_dB": -0.005113604725734078
+            }
+          },
+          "level": {
+            "count": 8,
+            "first": {
+              "pair": 3301920,
+              "channel": "R",
+              "reference_dBFS": -16.756713989946945,
+              "gain_dB": -9.933851679737472,
+              "snr_dB": 0.4649609170090727
+            },
+            "last": {
+              "pair": 3302760,
+              "channel": "R",
+              "reference_dBFS": -14.780324260940358,
+              "gain_dB": -9.369689315833025,
+              "snr_dB": 0.5734230618323082
+            }
+          },
+          "residual": {
+            "count": 9,
+            "first": {
+              "pair": 3301800,
+              "channel": "R",
+              "reference_dBFS": -20.419100020256515,
+              "gain_dB": -2.0113089495716707,
+              "snr_dB": 4.323137568577746
+            },
+            "last": {
+              "pair": 3302760,
+              "channel": "R",
+              "reference_dBFS": -14.780324260940358,
+              "gain_dB": -9.369689315833025,
+              "snr_dB": 0.5734230618323082
+            }
+          }
+        },
+        "lowest_snr": {
+          "pair": 3302640,
+          "channel": "R",
+          "reference_dBFS": -14.958546184411844,
+          "gain_dB": -39.77487325355573,
+          "snr_dB": -0.005113604725734078
+        },
+        "lowest_gain": {
+          "pair": 3302400,
+          "channel": "R",
+          "reference_dBFS": -14.316993824861692,
+          "gain_dB": -165.6830061751383,
+          "snr_dB": 0.0
+        },
+        "highest_gain": {
+          "pair": 971400,
+          "channel": "L",
+          "reference_dBFS": -26.2126235020839,
+          "gain_dB": 0.3603447298714073,
+          "snr_dB": 23.02181528357832
+        }
+      },
+      "synchronization": {
+        "width": 12000,
+        "stride": 6000,
+        "radius": 2048,
+        "windows": 1034,
+        "active": 1034,
+        "lowest_zero": {
+          "pair": 3296048,
+          "lag": 0,
+          "zero": 0.971681833859694,
+          "best": 0.971681833859694
+        },
+        "largest_advantage": {
+          "pair": 2048,
+          "lag": 0,
+          "zero": 0.99973126296761,
+          "best": 0.99973126296761
+        },
+        "nonzero_maxima": 0,
+        "failed": 2,
+        "disputed_lags": 0,
+        "weak_zero": 2,
+        "examples": [
+          {
+            "pair": 3296048,
+            "lag": 0,
+            "zero": 0.971681833859694,
+            "best": 0.971681833859694
+          },
+          {
+            "pair": 3302048,
+            "lag": 0,
+            "zero": 0.9719611396924548,
+            "best": 0.9719611396924548
+          }
+        ],
+        "joins_checked": 21,
+        "getup_cut": {
+          "pair": 4736000,
+          "lag": 0,
+          "zero": 0.9996947502994467,
+          "best": 0.9996947502994467
+        }
+      },
+      "expected": true
+    }
+  },
+  "all_meet_meter": true,
+  "passed": true
+}

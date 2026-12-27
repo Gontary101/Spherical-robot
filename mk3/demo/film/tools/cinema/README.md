@@ -108,5 +108,16 @@ possible visual defects separately. It also detects an incorrect splice whose
 duration, stream properties and chapter positions still match the contract.
 
 ```bash
-python3.11 -B pictureqa/pictureqa.py "$SEGMENTS" --final "$DEST/Gravite.mp4" --report "$DEST/pictures.json"
+python3.11 -B pictureqa/pictureqa.py "$ROOT/out/cut" --final "$DEST/Gravite.mp4" --report "$DEST/pictures.json"
+```
+
+The [audio comparison](audioqa/) uses the original WAV and its journal.
+It checks both channels on the film clock, at each cut and in overlapping
+windows. The independent [codec rehearsal](audioqa/rehearsal.json) includes
+a shifted channel, a local timing error and a dropout. The comparison
+does not rate the artistic synchronisation of the source recording.
+
+```bash
+python3.11 -B audioqa/audioqa.py "$WAV" "$DEST/Gravite.mp4" \
+    --journal "$JOURNAL" --report "$DEST/audio.json"
 ```
