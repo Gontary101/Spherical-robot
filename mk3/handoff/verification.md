@@ -47,7 +47,7 @@ The printed rim passed all four calculation criteria at `6cbfab2`. In the simula
 
 In `calc_room.py` the resultant of a radial normal passes through the sphere centre, so its moment there must vanish. The bearing reaction now uses the actual radius at the load. A rigid axial translation remains axial as the wheel turns. A failed contact solve invalidates the load case. Synthetic checks also compare the batched and individual solves. **No full loaded clearance result follows from these tests.**
 
-In `freeze.py`, use a fresh work directory. There are 27 steps counting the build. Rerunning a prerequisite invalidates dependent passes. Input files and evidence are fingerprinted, and incomplete or changed evidence, a working-tree rehearsal, or a mass beyond the analysis basis prevents release. Standalone results cannot be combined into a freeze. Only copy a successful run. Review every unexpected line and all low margins.
+In `freeze.py`, use a fresh work directory. The current scheduler has 28 steps counting the build. Rerunning a prerequisite invalidates dependent passes. Input files and evidence are fingerprinted, and incomplete or changed evidence, a working-tree rehearsal, or a mass beyond the analysis basis prevents release. Standalone results cannot be combined into a freeze. Only copy a successful run. Review every unexpected line and all low margins.
 
 ### Recordings and sensitivity
 

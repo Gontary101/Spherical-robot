@@ -1,7 +1,9 @@
 # Final freeze run: every check, calculation and output on one commit (`mk3/cad/freeze.py`)
 
 ## Now
-**Verification branch.** Start in a new directory with the current script. 27 steps including the build. Old work directories lack evidence fingerprints. See `mk3/handoff/verification.md`.
+**Verification branch.** Start in a new directory with the current script. 28 steps including the build. The current scheduler counts the 27 entries in `STEPS` and the separate build. Old work directories lack evidence fingerprints. See `mk3/handoff/verification.md`.
+
+At `b30959c` the saved run passed 26 steps. It did not include either the loaded plate or the arm calculation. At `2e7f77c`, a targeted repeat returned eight passes, one failure and 19 steps left out. It checked the loaded plate and the arm on the rebuilt assembly. The body check included nine more rows than the older run and exposed the unrestricted [peak-power shortfall](../cad/POWER.md). Combining the two records cannot establish a release. The [command study](../cad/DISPATCH.md) leaves that hardware verdict in place.
 
 Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December on the rented machine, body of 20:55** (mechanics, not results): commit out of git, build (1,055 parts, 35.23 kg), test_motion, wiring, bom, to_sim, packing, drawings, mesh passed;
@@ -23,7 +25,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
      with `exit 0` when all steps passed, and names the folder with the results. After two hours the machine stops the job: call it again, it goes on.
 3. A step failed: its log is in `<work>/log/`. A fault in the robot or a tool: repair, commit, start again at 1 with the new commit, because all steps must pass on **one** commit. To repeat a single
    step on the same commit: `--only "fea body"`.
-4. Look at `<work>/tree/mk3/out/freeze.md`: 27 passed including the build, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
+4. Look at `<work>/tree/mk3/out/freeze.md`: 28 passed including the build, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
    of lines without a reason: section "Accepted lines" below.
 5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`. The loose STEP, STL and DXF files stay in `<work>`: git gets the zips.
 6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
