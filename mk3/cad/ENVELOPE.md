@@ -182,3 +182,7 @@ Le rapport doit être créé à un chemin neuf. **La commande d’audit termine 
 Les 14 tests propres à cette étude incluent 8 000 cas de comparaison avec une résolution indépendante par itération des quatre tensions, 1 400 comparaisons à la décharge analytique de `supply`, et la comparaison de la tension moteur à la courbe inverse de `spec`. Ces tests numériques ne remplacent pas les données du fournisseur.
 
 Le rapport contient les empreintes des fichiers, le détail des hypothèses et les résultats pour chaque prise. Dans `records`, la clé `"2"` ou `"1"` indique le nombre de packs. `published` reproduit `audit_power`. Pour les quatre hypothèses, `root_refused` regroupe les violations du point de fonctionnement, du couple ou des phases, `peak_refused` y ajoute la garde fixe. `outside_sustained` utilise les valeurs soutenues. Les motifs de refus peuvent se recouvrir. `rejected_intervals_index` contient les intervalles d’indices de pointe, à partir de zéro, borne de fin exclue. `worst_scale_witness` conserve la demande qui nécessiterait le plus grand changement relatif. Les nombres de l’étude ne qualifient ni une mission complète ni un autre jeu d’inerties.
+
+## Étude complémentaire
+
+[Répartition du couple à deux packs](DISPATCH.md) décrit le calcul des commandes avant retard, les essais en boucle fermée, les limites de recharge et les budgets impulsionnels à qualifier.
