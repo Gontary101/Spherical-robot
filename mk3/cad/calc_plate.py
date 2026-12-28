@@ -417,10 +417,32 @@ class Scene:
         arm, base, _, wheel, mast, ok = all_
         self.pl, self.sd, h = pl, sd, np.array((-sd, -sd, 1.0))
         turned = lambda b: b if sd < 0 else W.Body(b.name, b.V * h, b.F, b.err)
-        base, self.arm, t, far, near = [turned(b) for b in base + mast], [turned(b) for b in arm[sd]], A.TAG[sd], A.FAR[sd], A.NEAR[sd]
+        t, far, near = A.TAG[sd], A.FAR[sd], A.NEAR[sd]
+        if sum(b.name == near for b in base + mast) != 1:
+            raise RuntimeError(f"expected exactly one near plate {near}")
+
+        def obstacle(b):
+            # The near plate is stationary. Refine before turning the front
+            # scene (which loses the solid) and before the radial prune.
+            # Leave the original mesh and OCC cache for the other arm's solve.
+            if b.name != near:
+                return turned(b)
+            if not math.isfinite(b.err) or b.err < 0:
+                raise RuntimeError(f"invalid mesh allowance for {near}")
+            if b.err <= W.TOL:
+                return turned(b)
+            if b.shape is None:
+                raise RuntimeError(f"missing solid for plate refinement: {near}")
+            vertices, faces = W.tri(b.shape.copy(), W.TOL)
+            print(f"refined {near} (near): {b.err:.5f} mm to {W.TOL:.5f} mm", flush=True)
+            return W.Body(near, vertices * h if sd > 0 else vertices, faces, W.TOL)
+
+        base, self.arm = [obstacle(b) for b in base + mast], [turned(b) for b in arm[sd]]
         has = lambda n: {next(iter(p - {n})) for p in ok if n in p and len(p) == 2}
         self.N = {b.name: b for b in base}
         self.rides = ({far} | has(far) | {x for n in has(far) if n.startswith((f"arm_act_{t}", f"arm_ring_{t}")) for x in has(n)}) & set(self.N) - (has(near) - {far})
+        if near in self.rides:
+            raise RuntimeError(f"near plate {near} moves in this load model")
         self.U = {n: field(pl, self.N[n].V) for n in self.rides}
         self.few = {n: u[:, ::max(1, u.shape[1] // 400)] for n, u in self.U.items()}
         self.far, c = far, (C0[0], 0, 0)
