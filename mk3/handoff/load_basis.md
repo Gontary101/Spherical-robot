@@ -106,3 +106,54 @@ uniform stress model. At nominal overlap an adverse longitudinal offset of
 about 0.116 mm already uses the remaining torque margin. A larger clutch
 rating by itself cannot improve this bond. No release for manufacture follows
 from the nominal calculation.
+
+### Stow retention and release
+
+The **nominal stow detent misses the 5 g target**. The original maximum used an
+ideal sharp edge at the 3.7 mm radius, multiplied a single plunger peak by the
+sum of the two levers, included 0.8 N·m of pivot friction, and used the front
+arm without its fasteners. The new [contact model](../cad/arm_detent.py) evaluates
+both levers at the same angle and follows the actual turned pin specification.
+
+Combining the drilled, fastened bodies gives first moments of 0.302592 and
+0.304322 kg·m for the front and rear. The transverse load case is governed by
+the latter, 5 × 9.81 × 0.304322 = **14.927 N·m**. The assembly test recovers these
+moments from 33 and 39 moving parts. Each pin has radius 4 mm. The turned nose
+has a 0.30 mm, 45° chamfer. The modelled stock cylinder is retained as a second
+case, since the mesh in the film has no chamfer.
+
+For a plunger at radius d = 64 or 76 mm, pin offset o = 6.45330 mm and angle q
+from the folded stop, the axes are separated by
+
+    D = hypot(d (cos q − 1), o − d sin q).
+
+Let B denote pin radius, c chamfer width, R ball radius and j axial depth along
+the chamfer. The active point maximises the lift of the ball. Writing
+r = max(0, D − B + c − j), maximise √(R² − r²) − j on 0 ≤ j ≤ c. The solution
+is j = clamp(D − B + c − R/√2, 0, c). The two endpoints cover the flat nose
+and the cylindrical edge. Differentiate along the real path to transform
+the 57–104 N spring law into torque. With zero friction this torque is the
+angular derivative of the spring energy. With sliding friction, the contact
+normal and the full slip direction give different opening and closing torques.
+
+| Pin case | Holding torque at stow, no friction | Opening peak, μ = 0.12 | Minimum closing factor |
+|---|---:|---:|---:|
+| Unchamfered Ø8 in the film | 12.865 N·m | 16.820 N·m | 1.166 |
+| Turned Ø8 with 0.30 mm chamfer | 11.463 N·m | 14.986 N·m | 1.446 |
+
+Even adding the former 0.8 N·m contribution leaves both cases below the target.
+A fictitious sharp edge at 3.7 mm starts unloaded and peaks only after the arm
+moves. The calculation now reports the initial resistance and samples one
+simultaneous path every 0.0002° to 13°. It checks separation at the far end.
+[Tests](../cad/test_arm_detent.py) independently sample the chamfer, verify
+virtual work by finite differences and repeat the extrema at half the grid
+spacing. The opening and folding margins are quasistatic estimates. The 5 g
+equivalent torque alone cannot predict escape under a timed impact.
+
+This is a new adverse result on unchanged nominal geometry. The earlier
+110-line calculation and the separate geometry checks predate the change.
+There are now 111 rows with the added boss process check. Two existing LC7
+exceptions remain, and the detent is a third shortfall with **no exception**.
+The candidate in `GYRA-Verrouillage-52.zip` needs a separately tested spring,
+indexed pin profile and measured gaps. Keep it out of the committed stock assembly
+until opening, closing and retention have been measured under load.

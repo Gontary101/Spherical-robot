@@ -11,6 +11,7 @@ import sys
 import numpy as np
 
 import arm as A
+import arm_detent as latch
 import iface as I
 from base import *
 
@@ -54,14 +55,17 @@ def twist(yw):
 
 @functools.lru_cache
 def moving():
-    """First and second mass moments (kg m, kg m2) of the front and rear arm about the pivot, and their mass."""
-    P, J, _, _ = (A.build()[k] for k in ("parts", "joints", "links", "cutouts"))
+    """Mass, transverse first moment and inertia about the pivot, including fasteners."""
+    from assemble import build
+    parts, _, _ = build(["arm"], verbose=False)
     out = {}
-    for sd, t in A.TAG.items():
-        q = [p for p in P if p.body in (f"arm{t}", f"tip{t}")]
-        mp = [mass_props(p) for p in q]
-        d = [(m["mass"], math.hypot(m["com_mm"][0] - sd * S.PIVOT_X, m["com_mm"][2]) / 1e3) for m in mp]
-        out[t] = (sum(m for m, _ in d), sum(m * r for m, r in d), sum(m * r * r for m, r in d))
+    for sd, tag in A.TAG.items():
+        group = [mass_props(p) for p in parts if p.body in (f"arm{tag}", f"tip{tag}")]
+        body = kernel.combine(group)
+        x, _, z = body["com_mm"]
+        radius = math.hypot(x - sd * S.PIVOT_X, z) / 1000
+        m = body["mass"]
+        out[tag] = (m, m * radius, body["I_com_kgm2"][1][1] + m * radius**2)
     return out
 
 
@@ -443,48 +447,60 @@ def rest():
     return 1 / c
 
 
-def detent():
+def stow_pin():
     c = A.COTS["plunger"]
-    m, M1, M2 = moving()["F"]
-    R = c["ball"] / 2
-    h = A.DET_Y - (A.PLG_Y + 19.0 + c["stroke"] - R)                # ball's centre to the pin's edge, axially
-    lat = max((c["F1"] + (c["F2"] - c["F1"]) * u / c["stroke"]) * math.sqrt(R * R - (h + u) ** 2) / (h + u) for u in np.arange(0, R - h, 0.05))
-    hold = lat * sum(A.DET_S) / 1e3
-    row("5 g bump", "stow detent", "holding torque of 2 plungers, no friction, against 5 g across the arm", hold + 0.8, 5 * G * M1, "N m", 1.0, inverse=True)
-    mu = 0.12
-    th = math.atan2(h, math.sqrt(R * R - h * h))
-    rel = hold * (math.cos(th) + mu * math.sin(th)) / (math.sin(th) - mu * math.cos(th)) / (math.cos(th) / math.sin(th))
-    row("release", "stow detent", "motor's rated torque against the torque that opens it, friction 0.12", S.RS04["T_rated"], rel, "N m", 1.5, inverse=True)
-    return hold, rel, m, M1, M2
+    return latch.Pin(A.detent_offset(), A.DET_Y - A.PLG_Y - 19, c["ball"] / 2,
+                     c["stroke"], c["F1"], c["F2"], A.DET_PIN_R, A.DET_CHAMFER)
+
+
+@functools.lru_cache
+def stow_path(mu=0.12):
+    # Bound the end of contact geometrically. Both noses must be clear
+    # after this interval. Sample the opening path every 0.0002 degrees.
+    pin = stow_pin()
+    q = np.linspace(0, 13, 65001)
+    for d in A.DET_S:
+        if d * math.sin(math.radians(q[-1])) - pin.offset < pin.pin_radius + pin.ball_radius:
+            raise ValueError("extend the detent analysis grid")
+    hold, opening, closing = latch.pair(np.radians(q), A.DET_S, pin, mu)
+    return q, hold, opening, closing
+
+
+def detent():
+    m, M1, M2 = max(moving().values(), key=lambda values: values[1])
+    _, hold, opening, _ = stow_path()
+    # Do not add a nominal 0.8 N m of pivot friction to a guaranteed capacity.
+    # An unseated arm must first move to reach a peak away from zero.
+    start, release = float(hold[0]), float(opening.max())
+    row("5 g bump", "stow detent", "holding torque at stow, two plungers, no pivot friction",
+        start, 5 * G * M1, "N m", 1.0, inverse=True)
+    row("release", "stow detent", "motor rated torque against opening, sliding friction 0.12",
+        S.RS04["T_rated"], release, "N m", 1.5, inverse=True)
+    return start, release, m, M1, M2
 
 
 def folding(mu=0.12, mu_t=0.5):
-    """Last degrees of folding, the robot stands still: torque that the plungers and the tongue of the rest ask for, against what the controller gives there (control/lowlevel.py:
-    90 N m per rad that is missing, 40 at most; it carries the arm's weight besides). Plungers: ball on the pin's edge as in detent(): they resist, slide over the pin, then
-    push the arm home. Tongue: from where its crest is level with the tube, the arm leaning sideways with 1 g, as if the robot lay on its side."""
-    c = A.COTS["plunger"]
-    R, off, (a, b, H), x = c["ball"] / 2, A.detent_offset(), A.TONGUE, A.STOP_S[1]
-    h = A.DET_Y - (A.PLG_Y + 19.0 + c["stroke"] - R)
+    """Quasistatic command reserve against the two sliding contacts and the stow tongue."""
+    (a, b, H), x = A.TONGUE, A.STOP_S[1]
     Fl = G * max(moving()[t][1] for t in "FR") * 1e3 / x
     side = 0.25 + 3e-3 * x + Fl / 150.0                              # mm: tolerance of the arm's place, play of the actuator's bearing as in calc_plate.py, spring of bearing and tube
     row("folding", "rest of the folded arm", "tongue finds the slot: room beside its crest against the arm's offset", a + A.REST_GAP - b, side, "mm", inverse=True)
-    slope, out = (a - b) / (H - 1), []
+    slope = (a - b) / (H - 1)
     for e in np.radians(np.linspace(0, 2, 41)):                     # seen from the tube, the rest comes along this path: the tongue stays inside the slot's straight sides and above its floor
         u, v = x * math.cos(e) - (A.HW + A.STOP_R) * math.sin(e) - x, x * math.sin(e) + (A.HW + A.STOP_R) * math.cos(e) - A.HW - 0.5      # 0.5: rubber pressed in at 120 N m
         chord = math.sqrt(max(0.0, (A.STOP_R + H) ** 2 - v * v))
         assert abs(u) + chord < A.SLOT[0] - a - A.REST_GAP and v - A.STOP_R - H > -A.SLOT[1]
-    for e in np.arange(12.0, 0.1, -0.02):                           # 0.1 deg short of the end the balls are past the pins and 3.5 of the tongue's 4 mm are in: home
-        t = 0.0
-        for d in A.DET_S:
-            z = off - math.radians(e) * d                           # ball's centre from the pin's axis, + is home
-            r = max(0.0, abs(z) - 3.7)
-            if r * r < R * R - h * h:
-                g = math.sqrt(R * R - r * r)
-                F, tan = c["F1"] + (c["F2"] - c["F1"]) * min(1.0, (g - h) / c["stroke"]), r / g
-                t += F * ((tan + mu) / (1 - mu * tan) if z < 0 else (mu - tan) / (1 + mu * tan)) * d / 1e3
-        rest_ = Fl * (slope + mu_t) / (1 - mu_t * slope) * x / 1e3 if math.radians(e) * x < H else 0.0
-        out.append((e, t, rest_, min(40.0, 90.0 * math.radians(e))))
-    e, t, r_, have = min((q for q in out if q[1] + q[2] > 0.3), key=lambda q: q[3] / (q[1] + q[2]))
+    # At 0.1 degree the balls have passed the pins and 3.5 mm of the
+    # tongue's 4 mm are seated. Evaluate both springs at the same angle.
+    q, _, _, closing = stow_path(mu)
+    use = q >= 0.1
+    e = q[use][::-1]
+    t = closing[use][::-1]
+    r_ = np.where(np.radians(e) * x < H, Fl * (slope + mu_t) / (1 - mu_t * slope) * x / 1000, 0.)
+    have = np.minimum(S.RS04["T_rated"], 90 * np.radians(e))
+    out = np.column_stack((e, t, r_, have))
+    active = out[t + r_ > 0.3]
+    e, t, r_, have = active[np.argmin(active[:, 3] / (active[:, 1] + active[:, 2]))]
     row("folding", "stow detent and rest", f"controller's torque against what they ask for, least {e:.1f} deg before the end", have, t + r_, "N m", 1.1, inverse=True)
     return out
 
@@ -587,7 +603,8 @@ def main():
     for a, (v, f) in sorted(x["land"].items()):
         print(f"landing of the {'front' if a == 'F' else 'rear'} tip, limits for the controller: {v[0]:.2f} m/s towards the stair at the touch ({v[1]}, from {v[2]}), {f[0]:.0f} N along the arm at 100 Hz in the simulation ({f[1]}, from {f[2]})")
     h, r, m, M1, M2 = x["det"]
-    print(f"detent: holds {h:.1f} N m without friction, opens at about {r:.0f} N m; front arm {m:.2f} kg without screws, {M1:.3f} kg m, {M2:.3f} kg m2 about the pivot")
+    print(f"detent at stow {h:.3f} N m without friction, opening peak {r:.3f} N m. "
+          f"Larger first moment including screws, {m:.3f} kg, {M1:.6f} kg m, {M2:.6f} kg m2 about the pivot.")
     below = sum(sf < need for *_, sf, need in ROWS)
     print(f"{len(ROWS)} checks, {below} below their minimum ({below-bad} accepted exceptions, {bad} unresolved), {len(BEYOND)} outside scope. Five lowest factors by fraction of requirement  " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:5]))
     return bad

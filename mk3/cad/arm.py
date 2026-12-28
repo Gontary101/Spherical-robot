@@ -47,6 +47,7 @@ TONGUE = (4.0, 2.5, 4.0)               # ridge around the cup of the rest: half 
 REST_GAP, SLOT = 0.4, (17.0, 5.0)      # play of the tongue in the slot, each side; half length and depth of the slot
 YT = (Y0 + Y1) / 2
 STOP_Q = {1: S.STOW_DEG, -1: S.MIN_DEG - 2.0}      # deg at first contact: MIN_DEG itself stays free
+DET_PIN_R, DET_CHAMFER = 4.0, 0.30      # turned pin, 45 degree chamfer in the process sheet
 DET_S, DET_Y = (64.0, 76.0), 57.2      # detents: distances from the pivot, inner end of the pins
 PLG_Y = DET_Y - 0.4 - 19.0             # rear end of the plungers (set with a 0.4 mm feeler: their bodies must not reach the pins)
 FAR = {1: "plate_R", -1: "plate_L"}
@@ -309,10 +310,10 @@ def plunger(d):
 
 
 def detent_offset():
-    """Distance pin axis - plunger axis at stow: the ball (3 mm) just touches the pin's edge."""
+    """Tangential axis offset at stow. The chamfer produces a small initial lift."""
     c = COTS["plunger"]
     yc = PLG_Y + 19.0 + c["stroke"] - c["ball"] / 2
-    return 3.7 + math.sqrt((c["ball"] / 2) ** 2 - (DET_Y - yc) ** 2) + 0.1
+    return DET_PIN_R - DET_CHAMFER + math.sqrt((c["ball"] / 2) ** 2 - (DET_Y - yc) ** 2) + 0.1
 
 
 # ------------------------------------------------------------------------------------------------ assembly
@@ -384,7 +385,7 @@ def build():
         for k, d in enumerate(DET_S):
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
             add(pg, W(plunger(d)), A, key="plunger", render="steel", mass=0.0067, kind="cots")
-            add(dp, W(cyl(4.0, (d, DET_Y, -detent_offset()), (d, I.PL_OUT - 0.1, -detent_offset()))), "base", key="arm_detent_pin", render="steel", rho="steel")
+            add(dp, W(cyl(DET_PIN_R, (d, DET_Y, -detent_offset()), (d, I.PL_OUT - 0.1, -detent_offset()))), "base", key="arm_detent_pin", render="steel", rho="steel")
             K += [(pg, hb, "thread M10, tapped through tube and hub in one go"), (pg, tb, "thread M10, tapped through tube and hub in one go"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
             cut[near].append(P[-1].shape.copy())
         # ---- tip
