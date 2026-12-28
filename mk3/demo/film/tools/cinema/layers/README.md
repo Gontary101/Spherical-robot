@@ -20,6 +20,20 @@ Run all preflight checks from the [production guide](../README.md) first.
 | rolling | 384 | 178 | 0, 2, 278 |
 | zebra | 192 | 97 | 0, 2, 130 |
 
+The schedule contains 497 layers. The CPU supplies 496 of these. Cycles on
+the beauty GPU renders the final `rolling` layer at index 354 directly.
+The three control samples for each shot are extra renders. The older consumer
+from d0b7796 is accepted only for `lane` and `desk`, which were already
+running with the same settings and CPU assignments.
+
+At index 354 the angular weight for the square falls to 6.444 × 10⁻⁶.
+The scattering density is 7.089 × 10⁻⁹ m⁻¹. The reference CPU EXR contains
+269,755 nonzero depths and a zero direct-light channel in half precision.
+The CPU producer rejects that channel. Retain the reference separately as
+`f0354.ref.exr` with its original digest. Do not assign a CPU receipt for it.
+The GPU renders the depth and volume with the original camera, seed and
+sample count. At 355 the angular weight reaches zero and no layer is due.
+
 ## Procedure
 
 1. Place `atmosphere.py` and `cadence.json` in one immediate child of the
@@ -31,8 +45,9 @@ Run all preflight checks from the [production guide](../README.md) first.
    camera and actors for each due frame. On restart it checks the recipe and
    completed EXR fingerprints before continuing. Never transfer incomplete
    frames to the renderer.
-2. Transfer the complete `root/out/raw/atmosphere/SHOT` directory as regular
-   files to the corresponding location on the beauty worker. Inventory and
+2. Transfer the header, metadata and exactly the completed pairs enumerated
+   by `cpu_due(SHOT)` under `root/out/raw/atmosphere/SHOT` as regular files to
+   the corresponding location on the beauty worker. Inventory and
    checksums are checked again there. Preserve the CPU manifest as
    `SHOT.render.json`. Its keys are `meta` (preflight), `layers` (the complete
    job header), `recipe` (SHA-256 of that header's canonical bytes), `count`
@@ -48,7 +63,8 @@ Run all preflight checks from the [production guide](../README.md) first.
    scene directory or an orphan layer requires inspection before a restart.
 4. Save the original beauty images, receipts and attached CPU layers under
    `ROOT/out/raw/cinema/SHOT`. Save `out/raw/layer-audit/SHOT` separately. It
-   contains a JSON record at **every** volume sample and three GPU EXRs.
+   contains a JSON record at each CPU volume sample and three GPU EXRs.
+   The standard frame receipt records the native GPU volume at 354.
    The raw comparison uses identical beauty pixels and the actual mist
    attenuation, exposure, grade and grain. The comparison is made before
    titles or video compression.
@@ -56,12 +72,17 @@ Run all preflight checks from the [production guide](../README.md) first.
    `archive` record with `shot`, `files`, `sha`, `consumer` and `witnesses`.
    The archive digest is taken over the transport tar of records and control
    EXRs. Run the checks below. Retain the three JSON reports independently
-   of temporary HDR files. Run the final reconciliation before assembly.
+   of temporary HDR files. For `rolling`, also retain the supplementary
+   `rolling.fade.json` report. Before releasing the EXRs, export `ROOT`,
+   `CAMPUS` and `WORKSHOP` and run the fade check with the production
+   Blender Python. It compares the final composites at 353 and 354 with
+   both candidate layers. Run the final reconciliation before assembly.
 
 ```sh
 python audit.py ROOT SHOT PATH_TO_CONTROL_DIRECTORY SHOT.render.json SHOT.audit.json
-python seal.py CUT_DIRECTORY DIRECTORY_WITH_THE_THREE_REPORTS_PER_SHOT
-python -m unittest -v test_combine test_seal
+"$BPY" -B check_fade.py f0354.ref.exr "$ROOT/out/raw/cinema/rolling/f0354_mist.exr" > rolling.fade.json
+python seal.py CUT_DIRECTORY REPORT_DIRECTORY
+python -m unittest -v test_combine test_seal test_native
 ```
 
 The raw audit requires the verified compositor environment. The final

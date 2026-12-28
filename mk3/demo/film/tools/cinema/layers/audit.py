@@ -45,17 +45,19 @@ def compare(rgb, split, alternate, config, post, air, fade):
 
 
 def review(data, frames, base, audit, sid, expected):
-    m.need(data["count"] == len(data["items"]) == len(m.due(sid)), "incomplete CPU manifest")
+    m.need(data["count"] == len(data["items"]) == len(m.cpu_due(sid)), "incomplete CPU manifest")
     m.verify_recipe(sid, expected, data["layers"], data["meta"])
-    m.need([item["k"] for item in data["items"]] == m.due(sid), "cadence")
+    m.need([item["k"] for item in data["items"]] == m.cpu_due(sid), "cadence")
     m.need(set(frames) == set(m.WITNESSES[sid]), "missing witness")
+    consumer = m.read(audit / "f0000.json")["consumer"]
+    m.need(m.consumer_hash(sid, consumer), "consumer identity")
     largest = [0., 0.]
     for i, item in enumerate(data["items"]):
-        k = m.due(sid)[i]
+        k = m.cpu_due(sid)[i]
         m.verify_receipt(sid, expected, data["recipe"], item, k)
         record = m.read(audit / f"f{k:04d}.json")
         note = m.read(base / f"f{k:04d}.json")
-        m.need(record["producer"] == m.PRODUCER and record["consumer"] == m.sha(HERE / "combine.py")
+        m.need(record["producer"] == m.PRODUCER and record["consumer"] == consumer
                and record["pass_script"] == expected["pass_script"] and record["recipe"] == data["recipe"],
                "phase signature")
         m.need(record["k"] == record["seed"] == note["k"] == note["seed"] == k and
@@ -113,7 +115,7 @@ def run(root, sid, audit, manifest):
     result = all(not v["fail"] for x in measurements.values() for v in x["scores"].values())
     return dict(shot=sid, passed=result, limits=metrics.limits, cadence=m.due(sid), witnesses=measurements,
                 pose_error_max=largest[0], optical_error_max=largest[1], recipe=data["recipe"], manifest=m.sha(manifest),
-                limits_sha256=LIMIT_HASH, edition=m.EDITION, producer=m.PRODUCER, consumer=m.sha(HERE / "combine.py"),
+                limits_sha256=LIMIT_HASH, edition=m.EDITION, producer=m.PRODUCER, consumer=m.read(audit / "f0000.json")["consumer"],
                 validator=m.sha(__file__), metric_code=m.sha(HERE / "metrics.py"))
 
 

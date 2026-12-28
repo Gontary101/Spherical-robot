@@ -41,6 +41,7 @@ def metric_check(row, movement):
 
 def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
     schedule = m.due(sid)
+    cached = m.cpu_due(sid)
     picked = m.WITNESSES[sid]
     meta = clip["source"]
     m.need(clip["shot"] == sid and clip["frames"] == len(clip["images"]) == m.COUNTS[sid], "clip")
@@ -48,13 +49,14 @@ def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
     m.verify_recipe(sid, meta, cpu["layers"], cpu["meta"])
     m.need(cpu["recipe"] == fingerprint(cpu["layers"]) and cpu["layers"]["threads"] == 8,
            "recipe fingerprint")
-    m.need(cpu["count"] == len(schedule) and [x["k"] for x in cpu["items"]] == schedule, "CPU cadence")
-    m.need([x["k"] for x in pair["images"]] == schedule, "GPU cadence")
+    m.need(cpu["count"] == len(cached) and [x["k"] for x in cpu["items"]] == cached, "CPU cadence")
+    m.need([x["k"] for x in pair["images"]] == cached, "GPU cadence")
     archive = pair["archive"]
-    consumer = m.sha(HERE / "combine.py")
+    consumer = archive["consumer"]
+    m.need(m.consumer_hash(sid, consumer), "consumer fingerprint")
     m.need(archive["shot"] == sid and archive["consumer"] == consumer and valid_hash(archive["sha"])
            and list(archive["witnesses"]) == list(picked)
-           and archive["files"] == len(schedule) + len(picked), "pair manifest")
+           and archive["files"] == len(cached) + len(picked), "pair manifest")
     m.need(evaluation["shot"] == sid and evaluation["passed"] is True
            and evaluation["cadence"] == schedule and evaluation["manifest"] == source_hash
            and evaluation["recipe"] == cpu["recipe"], "audit provenance")
@@ -70,7 +72,7 @@ def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
            "volume layer mismatch")
     maximum = [0.0, 0.0]
     scores = []
-    for k, item, rec in zip(schedule, cpu["items"], pair["images"], strict=True):
+    for k, item, rec in zip(cached, cpu["items"], pair["images"], strict=True):
         m.verify_receipt(sid, meta, cpu["recipe"], item, k)
         image = clip["images"][k]
         m.need(rec["k"] == rec["seed"] == image["frame"] == image["seed"] == k, "frame or seed")
@@ -100,9 +102,37 @@ def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
     m.need(maximum == [evaluation["pose_error_max"], evaluation["optical_error_max"]],
            "pose statistics")
     return dict(shot=sid, frames=clip["frames"], layers=len(schedule), compared=list(picked),
+                cpu_layers=len(cached), native_gpu=[k for k in schedule if k not in cached],
+                consumer=consumer,
                 mp4=clip["sha256"], minimum_ssim=min(x["ssim"] for x in scores),
                 maxima={f: max(x[f] for x in scores if f in x) for f in (*FIELDS[1:], *TEMPORAL)},
                 maximum_pose_error=maximum[0], maximum_optics_error=maximum[1])
+
+
+def check_native(clip, result):
+    """The native pass must agree with the captured CPU output before and during the fade."""
+    m.need(clip["shot"] == result["shot"] == "rolling" and result["within_limits"] is True and
+           result["scope"] == "supplementary_rolling_fade_only" and result["temporal_pair"] == [353, 354]
+           and result["limits"] == LIMITS and result["cpu_reference_matches_sha256"] is True and
+           result["native_gpu_matches_staged_receipt"] is True and result["native_gpu_file_also_present"] is True,
+           "native comparison")
+    m.need(result["cpu"]["sha256"] == "fddca8910b9a6a16845724e80d2e0d240ffb7f8b62d170796583c40935add3a0"
+           and result["cpu"]["light_nonzero"] == 0 and result["cpu"]["z_nonzero"] == 269755
+           and result["checker_sha256"] == m.sha(HERE / "check_fade.py")
+           and result["pins"]["edition"] == m.EDITION and result["pins"]["limits"] == LIMIT_HASH
+           and result["pins"]["air"] == m.AIR, "native reference")
+    gpu = result["gpu"]
+    m.need(gpu["sha256"] == clip["images"][354]["sha256"]["_mist.exr"] and valid_hash(gpu["sha256"])
+           and gpu["z_nonzero"] > 0 and 0 <= gpu["z_m"][0] < gpu["z_m"][1] <= 101, "native layer")
+    for k in (353, 354):
+        sample = result["measurements"][str(k)]
+        m.need(sample["frame"] == clip["first"] + k and sample["seed"] == k and
+               sample["beauty_sha256"] == clip["images"][k]["sha256"][".exr"] and
+               set(sample["scores"]) == set(LIMITS["zones"]), "native frame")
+        for score in sample["scores"].values():
+            metric_check(score, k == 354)
+    return dict(cpu=result["cpu"]["sha256"], gpu=gpu["sha256"], frames=[353, 354],
+                changed_pixels=[result["measurements"][str(k)]["changed_pixels"] for k in (353, 354)])
 
 
 def seal(cuts, proofs, shots):
@@ -116,10 +146,16 @@ def seal(cuts, proofs, shots):
         render, pairs, report = [proofs / (sid + "." + k + ".json") for k in ("render", "witnesses", "audit")]
         paths = (cut, render, pairs, report)
         row = reconcile(sid, *(m.read(p) for p in paths), m.sha(render))
+        if sid == "rolling":
+            fade = proofs / "rolling.fade.json"
+            row["fade"] = check_native(m.read(cut), m.read(fade))
+            paths += (fade,)
         row["reports"] = {p.name: m.sha(p) for p in paths}
         results.append(row)
     return dict(edition=m.EDITION, shots=results, full_set=set(shots) == set(m.COUNTS),
                 complete_layers=sum(r["layers"] for r in results),
+                cpu_layers=sum(r["cpu_layers"] for r in results),
+                gpu_layers=sum(len(r["native_gpu"]) for r in results),
                 measured_pairs=sum(len(r["compared"]) for r in results))
 
 
@@ -131,7 +167,8 @@ def main():
     opts = parser.parse_args()
     result = seal(opts.cuts, opts.proofs, opts.shot or list(m.COUNTS))
     if not opts.shot:
-        m.need(result["full_set"] and result["complete_layers"] == 497 and result["measured_pairs"] == 12,
+        m.need(result["full_set"] and result["complete_layers"] == 497 and result["measured_pairs"] == 12
+               and result["cpu_layers"] == 496 and result["gpu_layers"] == 1,
                "full split inventory")
     print(json.dumps(result, indent=2, allow_nan=False))
 
