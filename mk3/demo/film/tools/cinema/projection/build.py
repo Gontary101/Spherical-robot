@@ -30,6 +30,44 @@ def read(path, expected=None):
     return raw
 
 
+VTT = {
+    "fr": "c4b07a1acf7d36efbbf2bdcc1bc599a06ec623577057d2557e5e188e4ec5920f",
+    "en": "923ec0db1f827d44e15f6e0625a011922390f9c462826edf581511ebef5e173d",
+}
+
+
+def captions(cinema, shots, count):
+    """Read only the two approved sidecars. Restore their half-open 24 fps spans."""
+    def stamp(t):
+        hh, mm, ss = t.split(":")
+        return (int(hh) * 60 + int(mm)) * 60000 + int(ss.replace(".", ""))
+
+    pairs = []
+    for lang, digest in VTT.items():
+        path = cinema / "subtitles" / "tracks" / f"GYRA-Mk3-Gravite.{lang}.vtt"
+        header, *blocks = read(path, digest).decode("utf8").strip().split("\n\n")
+        require(header == "WEBVTT" and len(blocks) == 33, "caption count")
+        for i, block in enumerate(blocks):
+            index, timing, text = block.split("\n", 2)
+            a, arrow, b, *_ = timing.split()
+            require(int(index) == i + 1 and arrow == "-->", "caption order")
+            start, end = stamp(a), stamp(b)
+            # The source builder rounds inwards to milliseconds at both ends.
+            lo, hi = start * 24 // 1000, (end * 24 + 999) // 1000
+            require((lo * 1000 + 23) // 24 == start and hi * 1000 // 24 == end,
+                    "caption clock")
+            if lang == "fr":
+                require(any(s["start"] <= lo < hi <= s["start"] + s["frames"]
+                            for s in shots), "caption crosses a cut")
+                require(not pairs or pairs[-1]["end"] <= lo, "overlapping captions")
+                pairs.append({"start": lo, "end": hi})
+            require((pairs[i]["start"], pairs[i]["end"]) == (lo, hi), "track mismatch")
+            pairs[i][lang] = text
+    selected = [q for q in pairs if q["end"] <= count]
+    require(len(selected) == (9 if count == 727 else 33), "caption coverage")
+    return selected
+
+
 def contract(cinema, journal):
     # Reuse the shipped timing and sheet checks. Never run rendering or delivery.
     edition = json.loads(read(cinema / "edition.json", EDITION))
@@ -129,6 +167,7 @@ def pack(cinema, journal, sheets, out, atelier=False, draft=False, poster=False)
         "height": 1080,
         "chapters": chapters,
         "plans": plans,
+        "captions": captions(cinema, score["shots"], count),
         "filename": "GYRA-Atelier.mp4" if atelier else "GYRA-Mk3-Gravite.mp4",
         "atelier": atelier,
         "draft": bool(missing),
@@ -162,6 +201,8 @@ def pack(cinema, journal, sheets, out, atelier=False, draft=False, poster=False)
         "frames": count,
         "chapters": chapters,
         "poster": poster,
+        "captionsPerLanguage": len(payload["captions"]),
+        "vttSources": VTT,
         "htmlBytes": len(data),
         "htmlSHA256": sha(data),
         "missing": missing,
@@ -174,7 +215,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "cinema", type=Path, help="directory containing deliver.py and edition.json"
     )
-    cli.add_argument("journal", type=Path, help="GYRA-Gravite-Film.json")
+    cli.add_argument("journal", type=Path, help="GYRA-Gravite-Master.json")
     cli.add_argument("sheets", type=Path, help="paired .jpg/.json segment records")
     cli.add_argument("out", type=Path)
     cli.add_argument(

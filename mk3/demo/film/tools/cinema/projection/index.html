@@ -44,6 +44,7 @@
     <button id="start" title="Lire le film" data-icon="play" hidden></button>
     <div id="busy" hidden>Chargement…</div>
    </div>
+   <div id="captions" aria-live="polite" aria-atomic="true" hidden></div>
    <div id="transport">
     <div id="rail">
      <div id="bars"></div>
@@ -67,6 +68,14 @@
        <option value="0.25">× 0,25</option><option value="0.5">× 0,5</option><option value="0.75">× 0,75</option>
        <option selected value="1">× 1</option><option value="1.25">× 1,25</option><option value="1.5">× 1,5</option><option value="2">× 2</option>
       </select>
+      <label id="subtitlePicker">
+       <span id="subtitleBadge" aria-hidden="true">CC</span>
+       <select id="subtitle" aria-label="Sous-titres descriptifs" aria-keyshortcuts="S" autocomplete="off">
+        <option value="" selected>Sans sous-titres</option>
+        <option value="fr">Français</option>
+        <option value="en" lang="en">English</option>
+       </select>
+      </label>
       <button id="screen" data-icon="expand" title="Plein écran"></button>
      </div>
     </div>
@@ -119,8 +128,10 @@
    <dt>Alt + ← &nbsp; →</dt><dd>Changer de chapitre</dd>
    <dt>Début · Fin</dt><dd>Première ou dernière image</dd>
    <dt>C &nbsp; F &nbsp; M</dt><dd>Carnet, plein écran, son</dd>
+   <dt>S</dt><dd>Sous-titres en français, en anglais ou sans texte</dd>
    <dt>?</dt><dd>Ouvrir ce guide</dd>
   </dl>
+  <p>Le sélecteur CC affiche les sous-titres descriptifs sous l’image. Les deux langues sont disponibles hors ligne. Le téléchargement MP4 conserve le film original.</p>
   <h3>Portée de la simulation</h3>
   <p id="limits"></p>
   <p>Les repères suivent les coupes du montage à 24 images par seconde. Le lecteur vérifie les dimensions et la durée annoncées par le navigateur. Ces indications ne certifient ni l’identité du fichier ni la conformité du robot.</p>

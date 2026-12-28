@@ -107,6 +107,90 @@ def frame(page, n, counter):
     return data
 
 
+def captions(page, end, mobile, real, click, shot):
+    """Check all cue edges, controls and letterboxing, including landscape touch."""
+    require(page.evaluate("selector.value==='' && strip.hidden"), "captions default off")
+    entries = page.evaluate("film.captions")
+    require(len(entries) == (9 if end==726 else 33), "caption count")
+    q = entries[0]
+    page.evaluate("n=>jump(n)", q["start"])
+    frame(page, q["start"], not real)
+    page.keyboard.press("s")
+    require(page.text_content("#captions")==q["fr"] and page.is_visible("#captions"), "S French")
+    page.keyboard.press("s")
+    require(page.text_content("#captions")==q["en"], "S English")
+    page.keyboard.press("s")
+    require(page.is_hidden("#captions"), "S off")
+    page.locator("#subtitle").select_option("fr")
+    click("#back")
+    frame(page, q["start"]-1, not real)
+    require(not page.text_content("#captions"), "empty before cue")
+    click("#forward")
+    frame(page, q["start"], not real)
+    require(page.text_content("#captions") == q["fr"], "frame step into cue")
+    shot("captions")
+    check = """() => {
+      const area = x=>x.getBoundingClientRect();
+      const bounds=area(strip), controls=area($('transport')), picture=area(video);
+      const screen=area($('screen')), picker=area(selector);
+      const issues=[];
+      if(bounds.top < picture.bottom-.5 || bounds.bottom>controls.top+.5 ||
+         screen.right>area(player).right+.5 || picker.width<28 || bounds.height<20)
+        issues.push([picture.bottom,bounds.top,bounds.bottom,controls.top,screen.right,picker.width]);
+      const prev=state.frame;
+      for (const q of film.captions){
+        for (const n of [q.start-1,q.start,q.end-1,q.end]){
+          display(n);
+          const expected=n>=q.start&&n<q.end?q[selector.value]:'';
+          const r=document.createRange(); r.selectNodeContents(strip);
+          const box=r.getBoundingClientRect();
+          if(strip.textContent!==expected || strip.hidden ||
+             (expected && (box.left<bounds.left || box.right>bounds.right ||
+              box.bottom>bounds.bottom+.5 || box.top<bounds.top-.5)) ||
+             Math.abs(area(strip).height-bounds.height)>.5)
+            issues.push([n,strip.textContent,box.left,box.top,box.right,box.bottom]);
+        }
+      }
+      display(prev);
+      return issues;
+    }"""
+    layouts = []
+    view = page.viewport_size
+
+    def inspect():
+        for lang in ("fr", "en"):
+            page.locator("#subtitle").select_option(lang)
+            faults = page.evaluate(check)
+            require(not faults, (lang, page.viewport_size, faults[:3]))
+        layouts.append([*page.viewport_size.values(), page.evaluate("full()")])
+
+    inspect()
+    click("#screen")
+    wait(page, "full()")
+    inspect()
+    shot("captions-full")
+    if mobile:
+        page.set_viewport_size({"width":844,"height":390})
+        inspect()
+        page.set_viewport_size(view)
+    click("#screen")
+    wait(page, "!full()")
+    for w,h in ([(320,666),(360,740),(412,920),(768,1024)] if mobile else
+                [(881,700),(1024,720),(1100,800),(1920,1080)]):
+        page.set_viewport_size({"width":w,"height":h})
+        inspect()
+    page.set_viewport_size(view)
+    target=entries[-2]
+    page.evaluate("n=>jump(n)",target["start"])
+    frame(page,target["start"],not real)
+    require(page.text_content("#captions")==target["en"],"late English cue")
+    page.locator("#subtitle").select_option("")
+    require(page.is_hidden("#captions") and not page.text_content("#captions"), "captions off")
+    page.evaluate("jump(0)")
+    frame(page,0,not real)
+    return {"captions":len(entries), "layouts":layouts}
+
+
 def visit(browser, html, mp4, mobile, real, captures, short, muted_start=False):
     tag = "mobile" if mobile else "desktop"
     page = browser.new_page(
@@ -288,6 +372,8 @@ def visit(browser, html, mp4, mobile, real, captures, short, muted_start=False):
     click("#screen")
     wait(page, "!full()")
     controls.append("full screen switch")
+    caption_report = captions(page, end, mobile, real, click, shot)
+    controls.append("FR / EN / off, each caption edge, full screen")
     click("#about")
     page.wait_for_selector("#modal[open]")
     click("summary")
@@ -352,6 +438,7 @@ def visit(browser, html, mp4, mobile, real, captures, short, muted_start=False):
     return {
         "viewport": tag,
         "manual": manual,
+        "subtitleCheck":caption_report,
         "checked": checked,
         "controls": controls,
         "missing": [p["id"] for p in shots if not p["hasThumb"]],

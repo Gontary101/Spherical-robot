@@ -100,9 +100,34 @@ function setup(){
   $('sourceName').textContent='Fichier attendu · '+film.filename;
   display(0);
 }
+// A dedicated strip keeps captions outside the picture, even in full screen.
+const selector=$('subtitle'), strip=$('captions');
+selector.value='';
+function showCaption(f){
+  const lang=selector.value;
+  const enabled=state.ready && !!lang;
+  if(strip.hidden===enabled){
+    strip.hidden=!enabled;
+    player.classList.toggle('captioned',enabled);
+  }
+  const cue=enabled && film.captions.find(q=>q.start<=f && f<q.end);
+  const text=cue?cue[lang]:'';
+  if(strip.textContent!==text)strip.textContent=text;
+}
+function chooseCaption(){
+  const lang=selector.value;
+  strip.lang=lang||'fr';
+  $('subtitleBadge').textContent=lang?lang.toUpperCase():'CC';
+  selector.title='Sous-titres · '+selector.selectedOptions[0].text+' (S)';
+  showCaption(state.frame);
+}
+selector.onchange=()=>{chooseCaption();wake();};
+chooseCaption();
+
 function display(f){
   f=clamp(Math.round(f),0,END);
   state.frame=f;
+  showCaption(f);
   const i=indexAt(f), p=cuts[i];
   $('now').value=state.number?'Image '+num(f+1):clock(f);
   $('duration').textContent=state.number?num(film.frames):clock(film.frames);
@@ -127,11 +152,11 @@ function display(f){
   }
 }
 function waiting(reason){
-  video.pause();state.ready=false;
+  video.pause();state.ready=false;showCaption(0);
   $('cover').hidden=false;$('start').hidden=true;$('busy').hidden=true;
   $('download').hidden=true;$('download').removeAttribute('href');
   $('message').textContent=reason;
-  for(const id of ['seek','play','back','forward','rate','mute','level'])$(id).disabled=true;
+  for(const id of ['seek','play','back','forward','rate','mute','level','subtitle'])$(id).disabled=true;
   $('sourceName').textContent='Fichier attendu · '+film.filename;
 }
 function load(file){
@@ -153,7 +178,7 @@ function connected(){
   $('cover').hidden=true;$('start').hidden=state.frame!==0;
   $('download').href=video.src;$('download').hidden=false;
   $('sourceName').textContent='Fichier ouvert · '+state.source;
-  for(const id of ['seek','play','back','forward','rate','mute','level'])$(id).disabled=false;
+  for(const id of ['seek','play','back','forward','rate','mute','level','subtitle'])$(id).disabled=false;
   video.playbackRate=+$('rate').value;
   if(state.frame!==0)jump(state.frame,false);
   else display(0);
@@ -283,7 +308,8 @@ async function toggleScreen(){
       document.body.classList.remove('wide');fullscreenChanged();return;
     }
     if(document.fullscreenEnabled&&player.requestFullscreen){await player.requestFullscreen();return;}
-    if(state.ready&&video.webkitEnterFullscreen){video.webkitEnterFullscreen();return;}
+    // The video-only native player cannot display our external caption strip.
+    // Keep the entire player in the full-window fallback on those devices.
   }catch{ /* Keep the controls available in an in-page fallback. */ }
   if(!document.fullscreenElement){
     player.classList.add('theater');document.body.classList.add('wide');fullscreenChanged();
@@ -316,14 +342,23 @@ function tooltip(e){
 $('rail').onpointermove=tooltip;
 $('rail').onpointerleave=()=>{$('tip').hidden=true;};
 document.addEventListener('keydown',e=>{
-  if($('modal').open||e.metaKey||e.ctrlKey||e.target.matches('select'))return;
+  if($('modal').open||e.metaKey||e.ctrlKey)return;
   const key=e.key.toLowerCase();
+  if(e.target.matches('select') && !(e.target===selector && key==='s'))return;
   if(key==='escape'&&player.classList.contains('theater')){
     toggleScreen();return;
   }
   if(key==='?' && !full()){e.preventDefault();help();return;}
   if(key==='f'){e.preventDefault();if(!e.repeat)toggleScreen();return;}
   if(key==='c'&&!full()){e.preventDefault();if(!e.repeat)toggleShelf();return;}
+  if(key==='s'&&!e.altKey&&state.ready){
+    e.preventDefault();
+    if(!e.repeat){
+      selector.selectedIndex=(selector.selectedIndex+1)%selector.length;
+      chooseCaption();wake();
+    }
+    return;
+  }
   if(key==='m'){e.preventDefault();if(!e.repeat)silence();return;}
   if(key===' '||key==='k'){
     if(key===' ' && e.target.matches('button,a') && e.target!==$('play'))return;

@@ -13,6 +13,12 @@ L’extrait Atelier se termine après le déploiement. La fin de la conception �
 
 Pour regarder le film, placer le MP4 et son HTML dans un même dossier, puis ouvrir le HTML dans un navigateur récent compatible H.264. Si une règle de sécurité empêche la lecture du fichier voisin, utiliser « Ouvrir le MP4 ». Si la page entière est bloquée, ouvrir le fichier avec un navigateur qui autorise les documents HTML locaux. Le lecteur garde la vidéo en pause au démarrage. L’action MP4 permet d’enregistrer le film séparément lorsque le navigateur l’autorise.
 
+## Sous-titres descriptifs
+
+La lecture démarre sans sous-titres. Touchez ou ouvrez le bouton **CC** pour choisir « Français », « English » ou « Sans sous-titres ». La touche **S** parcourt ces trois réglages. La langue choisie apparaît sur le bouton. Une bande réservée sous l’image affiche le texte, y compris en plein écran. Elle garde les légendes du film, les compteurs et le robot visibles. Elle disparaît quand les sous-titres sont désactivés.
+
+Les deux pistes sont intégrées au HTML. Il n’y a aucun fichier de sous-titres à installer pour ce lecteur. Le MP4 téléchargé reste inchangé.
+
 ## Construction
 
 Les dix fichiers sources sont le présent document, build.py, index.html, style.css, player.js, poster.css, poster.js, notices.json et les deux tests fixture.py et check.py. Les fichiers de données originaux restent séparés. En cas d’intégration dans le dépôt, ne pas versionner les pages produites, les captures ni la mire.
@@ -21,7 +27,7 @@ Le constructeur utilise la bibliothèque standard de Python 3.11 ou plus récent
 
 ```bash
 cinema=/chemin/vers/mk3/demo/film/tools/cinema
-journal=/chemin/vers/GYRA-Gravite-Film.json
+journal=/chemin/vers/GYRA-Gravite-Master.json
 sheets=/chemin/vers/segments
 python build.py "$cinema" "$journal" "$sheets" Gravite.html --poster > gravite-build.json
 python build.py "$cinema" "$journal" "$sheets" Atelier.html --atelier --poster > atelier-build.json
@@ -33,13 +39,15 @@ L’option `--draft` autorise des paires de fichiers absentes pour vérifier la 
 
 Le constructeur vérifie les empreintes de `edition.json`, `deliver.py`, `CREDITS.txt` et du journal. Les contrôles de `deliver.timing` fixent les images de début et les longueurs des plans. Le programme appelle `deliver.compare` pour chaque reçu disponible, vérifie les empreintes des planches JPEG et les cinq indices d’aperçu. Les planches sont intégrées octet pour octet. La carte d’un plan montre une seule des cinq vues. Au survol du curseur, la vue la plus proche parmi ces cinq images accompagne le temps pointé.
 
+Les deux fichiers approuvés `subtitles/tracks/GYRA-Mk3-Gravite.fr.vtt` et `subtitles/tracks/GYRA-Mk3-Gravite.en.vtt` doivent être présents dans le dossier cinéma, y compris en mode brouillon. Le constructeur vérifie leur SHA-256, rétablit les indices d’image à partir des millisecondes et vérifie que les langues suivent les mêmes repères et respectent les coupes. Il conserve les textes et les retours à la ligne des 33 entrées de chaque piste pour Gravité, ou des 9 premières pour Atelier.
+
 Le fichier HTML ne certifie pas le MP4. Il vérifie seulement les dimensions et la durée transmises au navigateur, à une demi-image près. Les procédures de production et de contrôle audiovisuel du montage restent nécessaires. Le lecteur ne lit aucun enregistrement de capteur en direct. Les notices s’appuient sur les légendes de `words.py`, les prises identifiées par `edition.json` et les limites décrites dans `mk3/handoff/film_edition.md`.
 
 ## Commandes
 
 Le compteur indique minutes, secondes et indice de l’image dans la seconde, de 00 à 23. Le toucher permet d’afficher un numéro absolu à partir de 1. La sélection d’un chapitre, d’un plan ou d’une position utilise l’indice entier du montage. Un déplacement d’une image met toujours la lecture en pause. Le temps de recherche vise le premier quart de l’intervalle de présentation de l’image demandée pour éviter les ambiguïtés aux frontières.
 
-Le bouton Carnet masque ou rappelle la liste et les notices. La barre d’espace commande la lecture hors des boutons, et K la commande depuis le clavier. Les flèches gauche et droite changent d’image. Maintenir Maj pour changer de plan, ou Alt pour changer de chapitre. M coupe le son, F commande le plein écran et C le carnet. Le bouton d’aide contient les crédits et les conditions des essais. Si l’appareil ne permet pas le plein écran du lecteur, la vidéo native ou la fenêtre disponible prend le relais.
+Le bouton Carnet masque ou rappelle la liste et les notices. La barre d’espace commande la lecture hors des boutons, et K la commande depuis le clavier. Les flèches gauche et droite changent d’image. Maintenir Maj pour changer de plan, ou Alt pour changer de chapitre. M coupe le son, F commande le plein écran et C le carnet. Le bouton d’aide contient les crédits et les conditions des essais. Si l’appareil ne permet pas le plein écran du lecteur, le lecteur occupe la fenêtre disponible pour préserver les commandes et les sous-titres.
 
 ## Vérification hors ligne
 
@@ -53,6 +61,8 @@ python check.py Gravite.html mire.mp4 --shots controles > controle.json
 Pour tester Atelier, générer une nouvelle mire avec `python fixture.py mire-atelier.mp4 --atelier` et donner à `check.py` le HTML de cet extrait ainsi que la mire courte.
 
 Le contexte Chromium est hors ligne. Le test fournit les octets du document à une adresse locale interceptée en mémoire, sans ouvrir de port. L’ordinateur simulé reçoit le MP4 voisin. L’émulation tactile vérifie la sélection manuelle après les cas « fichier absent » et « fichier illisible ». Le test visite les débuts et fins des plans, les chapitres, les commandes clavier et tactiles, le carnet et le plein écran. Avec la mire, il vérifie aussi la lecture à ×0,5 et ×1,5, la cible du lien MP4, puis le SHA-256 d’une copie téléchargée du fichier sélectionné localement. Un téléchargement direct de l’origine fictive est extérieur aux réponses interceptées dans ce contexte hors ligne. L’option `--quick` omet ce dernier contrôle. L’option `--chromium` permet d’indiquer un navigateur local différent.
+
+Le test vérifie aussi le réglage initial sans texte, la touche S, le sélecteur bilingue et la bascule en plein écran. Il vérifie les textes aux quatre indices autour des deux extrémités de chaque entrée en appelant la fonction d’affichage, ainsi que l’espace entre la vidéo, le texte et les commandes sur plusieurs formats d’écran. Des déplacements réels dans le média contrôlent le premier sous-titre et une entrée proche de la fin.
 
 L’option `--real` utilise le sélecteur de fichiers local pour le MP4 de production dans les deux configurations. Par défaut, la vidéo reste en pause, sans copie du téléchargement et sans extraction de son. Pour tester aussi le clic sur l’affiche, ajouter `--muted-start`. Le navigateur et la vidéo sont alors muets. Le test vérifie l’avancement des images, le retrait de l’affiche et l’absence de commandes superposées sur une grille de 25 points avant de mettre la vidéo en pause. Ce contrôle compare les heures de présentation du navigateur au montage, sans décoder de code binaire. Les captures sont facultatives.
 

@@ -200,3 +200,62 @@ body.wide{overflow:hidden}
  #summary{padding-top:10px}
  #name{margin-top:0}
 }
+
+/* Captions occupy a stable two-line area outside the 16:9 picture. */
+#player{container-type:inline-size}
+#subtitlePicker{
+ display:grid;place-items:center;position:relative;width:40px;height:40px;flex-shrink:0;
+ color:var(--ink);border-radius:6px;
+}
+#subtitlePicker:hover{background:#ffffff0d}
+#subtitlePicker:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+#subtitlePicker:has(select:disabled){opacity:.42}
+#subtitle{
+ position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;
+}
+#subtitle option{background:#1d2023}
+#subtitleBadge{
+ display:grid;place-items:center;width:25px;height:18px;border:1.55px solid currentColor;
+ border-radius:4px;font:bold 11px/1 Arial,sans-serif;letter-spacing:.02em;
+}
+#player.captioned #subtitleBadge{background:var(--accent);border-color:var(--accent);color:#171717}
+#captions{
+ display:grid;place-items:center;text-align:center;white-space:pre-line;
+ padding:.35em .6em .2em;min-height:3.1em;background:#090a0b;
+ color:#fff;font:500 clamp(14px,2.4cqw,34px)/1.26 Arial,Helvetica,sans-serif;
+}
+#player.captioned:is(:fullscreen,.theater){
+ display:grid;
+ /* Centre the image and captions together in portrait. Keep controls at the foot. */
+ grid-template-rows:1fr minmax(0,56.25vw) max-content 1fr max-content;
+}
+#player.captioned:is(:fullscreen,.theater) #stage{grid-row:2;min-height:0;container-type:size}
+#player.captioned:is(:fullscreen,.theater) #captions{grid-row:3;font-size:clamp(14px,min(2.4cqw,4.2dvh),34px)}
+#player.captioned:is(:fullscreen,.theater) #transport{
+ grid-row:5;position:relative;inset:auto;padding:0 3% max(8px,env(safe-area-inset-bottom));background:#090a0b;
+}
+#player.captioned:is(:fullscreen,.theater) #start.poster{width:min(100%,177.7778cqh)}
+@container(max-width:610px){
+ #clock span{display:none}
+ #level{display:none}
+ #rate{margin-left:0}
+ .tools,.tools .right{gap:1px}
+ #subtitlePicker{width:34px}
+}
+@container(max-width:414px){
+ #level{display:none}
+ #clock{padding:0 2px;font-size:12px}
+ #rate{width:47px;font-size:12px}
+ #back,#forward,#mute,#screen{min-width:31px}
+ #subtitlePicker{width:33px}
+ #play{min-width:35px;margin-right:0}
+}
+@container(max-width:350px){
+ #transport{padding-inline:6px}
+ .tools,.tools .right{gap:0}
+ #clock{font-size:11px;padding-inline:0}
+ #back,#forward,#mute,#screen{min-width:29px}
+ #rate{width:43px}
+ #subtitlePicker{width:31px}
+ #captions{font-size:13px}
+}
