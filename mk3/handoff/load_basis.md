@@ -16,6 +16,47 @@ At `5fb922b` the limits combine **predicted loads**, **component calculations** 
 
 **The margin depends on the load combination.** In `calc_arm.weight()`, the LC7 trunnion factor is 2,240 / 1,528.7 = 1.465 against 1.50 required. Changing only the lateral input from 80 to 90 N gives 1.354. A single clutch gives 1.213 against 1.30. The code accepts both original exceptions. LC7b generally requires 1.20. LC8 uses 1.20 for several structural checks and 1.00 against static bearing ratings. Three [overloaded landings](load_path.md) are excluded from the passing rows.
 
+### Exact envelope for the trunnion and tip clutches
+
+The current sizing point uses 35.7 kg plus 4.0 kg of cargo. At 9.81 m/s² this gives
+**389.457 N**. The earlier 383 N target in the controller remains a separate use case.
+Two supports carry the rigid shaft in the hand calculation. The RS04 reaction centre
+is assumed at 27 mm, the middle of the 7 mm trunnion at 62 mm. The separation is
+35 mm. Wheel centre coordinates of 46 and −20 mm give a maximum offset of 47 mm.
+
+Let P denote force in the arm plane, H the magnitude of the side force, L the
+arm length and R the tip radius. The moment normal to the shaft has a fixed
+term of magnitude HL and a rotating term of magnitude |P(y−27) ± HR|. Its
+upper bound is attained with the in-plane load along the arm and the
+adverse lateral sign. The actuator torque about the shaft is then zero.
+At the inner wheel the exact maximum trunnion reaction in this model is
+
+    F_max = (47 P + 440 H) / 35
+
+with lengths in millimetres. This bound holds for every permitted angle.
+The [unit tests](../cad/test_arm_envelope.py) reconstruct the contact moment from
+the three-dimensional vectors and compare both signs and the axial endpoint.
+Other checks, such as tube stress, retain their own angle sampling.
+
+| Quantity | Current combination | Consequence at the specified factor |
+|---|---:|---|
+| Trunnion at P = 389.457 N and H = 80 N | 1,528.699 N | C₀ ≥ 2,293.05 N for 1.50, versus 2,240 N listed |
+| Maximum H at P = 389.457 N | 77.187 N | Existing C₀ and 1.50 |
+| Maximum P at H = 80 N | 363.121 N | Existing C₀ and 1.50 |
+| Friction torque at μ = 0.9 and R = 40 mm | 14.02045 N·m | 18.22659 N·m per clutch if either alone must give 1.30 |
+| Two nominal 17 N·m clutches | 2.425 at equal split | At 2.00 the more loaded clutch can carry at most 60.626% |
+
+The single-clutch friction coefficient at factor 1.00 is **1.09126** and at
+1.30 it is **0.83943**. Rounding the former upward to 1.1 overstates capacity.
+The 2.47 value in the old diagnostic was based on an earlier load. The calculation
+now reports the limits from the same forces as the check.
+
+Both exceptions are still recorded. The inequalities above give conditional
+sizing boundaries. No new controller limit follows from them. Verify the support
+reaction centre, installed clearance, grip and engagement of both freewheels on
+a test rig before relying on the two-bearing model or on equal sharing.
+The bearing model for LC8 includes different transient assumptions.
+
 ## Main wheels and printed rim
 
 The [wheel specification](../cad/README.md) distinguishes 20,000 applications from one exceptional contact per upright wheel. It permits up to 3 ms of smoothing. A nominal recalculation with [`calc_wheel.ground()`](../cad/calc_wheel.py), calling [`sink(load, kind)` then `stress()`](../cad/tyre.py) at each load, gives the following.

@@ -1,6 +1,6 @@
 """
 Hand calculations of the arm module for iface.LOADS.   python3 mk3/cad/calc_arm.py
-Prints case, part, value, allowable, safety factor; exits non-zero if a factor is below its minimum. fea_cases() hands the made
+Prints case, part, value, allowable and safety factor. Exits non-zero for an unaccepted shortfall. fea_cases() hands the made
 parts to fea.py. Units N, mm, MPa; moments N mm unless stated. The front arm stands for both (the rear one has the same parts, and
 bearings instead of clutches).
 """
@@ -26,8 +26,8 @@ MU_TYRE = 0.9                                                       # polyuretha
 LC7 = I.LOADS["LC7 whole weight on one wheel of one tip"]
 W1, W1L, W1B = LC7["F"], LC7["F_lateral"], 515.0                   # LC7b: see weight()
 ACCEPTED = {                                                        # below the minimum by decision of the project
-    ("LC7", "one-way clutches", "one alone"): "both clutches sit on one shaft and hold together (2.47); alone, one still holds up to mu 1.1",
-    ("LC7", "61902 trunnion", "static load"): "largest weight and largest side force taken at once; in the simulated climbs they never came together"}
+    ("LC7", "one-way clutches", "one alone"): "two clutches share the shaft. Check engagement and torque sharing on the bench",
+    ("LC7", "61902 trunnion", "static load"): "simultaneous full weight and side force is a design combination. Check the installed bearing reactions"}
 ROWS, BEYOND = [], []
 
 
@@ -213,6 +213,41 @@ def output_bearing():
         row(lc, "61810 in the RS04", f"{P:.0f} N and {H:.0f} N sideways on a tip: static load, {r:.0f} N across, {a:.0f} N along, {M:.0f} N m of tilting; C0 of a sealed one, not known which it is", eq, 4150.0, "N", 1.0)
 
 
+def trunnion_peak(P, H, wheels, yb, yt):
+    """Exact radial reaction over all admissible arm-plane angles and both lateral signs.
+
+    About the output bearing, the bending moment in the x,z plane is the sum
+    of a fixed vector of length H*L and a rotating vector with signed length
+    (yw-yb)*P + sign*H*RT. The triangle bound is attained at the axial load:
+    use the lateral sign of yw-yb. The axial load always satisfies |My| <= T.
+    """
+    if not (math.isfinite(P) and P >= 0 and math.isfinite(H) and H >= 0
+            and math.isfinite(yb) and math.isfinite(yt) and yt > yb):
+        raise ValueError("load magnitudes or bearing span")
+    offsets = [abs(y - yb) for y in wheels]
+    if not offsets or not all(map(math.isfinite, offsets)):
+        raise ValueError("wheel offsets")
+    return (P * max(offsets) + H * (L + RT)) / (yt - yb)
+
+
+def lc7_limits():
+    """One-point LC7 sizing targets. Keep the assumed output bearing centre explicit."""
+    yb, yt = 27.0, I.PL_OUT - 3.0
+    P, H = W1, W1L
+    C0 = A.COTS["61902"]["C0"]
+    C = A.COTS["csk"]["torque"]
+    reach = max(abs(y - yb) for y in (A.TW, A.TW2))
+    torque = MU_TYRE * P * RT / 1e3
+    reaction = trunnion_peak(P, H, (A.TW, A.TW2), yb, yt)
+    return dict(load_N=P, side_N=H, centre_mm=yb, span_mm=yt-yb, offset_mm=reach,
+                trunnion_N=reaction, trunnion_C0_min_N=1.5 * reaction,
+                side_at_full_load_N=(C0 * (yt-yb) / 1.5 - P * reach) / (L+RT),
+                load_at_full_side_N=(C0 * (yt-yb) / 1.5 - H * (L+RT)) / reach,
+                clutch_demand_Nm=torque, single_min_Nm=1.3 * torque,
+                mu_at_unit_factor=C * 1e3 / (P * RT), mu_at_target=C * 1e3 / (1.3 * P * RT),
+                largest_share_at_pair_target=min(1., C / (2. * torque)))
+
+
 def weight():
     """LC7: the whole weight on one wheel of one tip, in any direction in the arm's plane that the actuator can hold (T / L across the arm), and the
     side force of iface.py. LC5 alone is what the motor can push; along the arm the weight is not limited by it.
@@ -225,7 +260,8 @@ def weight():
     p8 = preload(8, "10.9")
     face = lambda r0, r1=11.0: 2 / 3 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2) / 1e3               # friction radius of a ring, m
     for lc, P, wheels, need in (("LC7", W1, (A.TW, A.TW2), 1.5), ("LC7b", W1B, (A.TW,), 1.2)):
-        tube, trun = (0.0,), (0.0,)
+        tube = (0.0,)
+        trun = trunnion_peak(P, W1L, wheels, yb, yt)
         for a in np.linspace(math.acos(min(1.0, T / L / P)), math.pi / 2, 40):
             f = np.array([-math.sin(a), 0, math.cos(a)])            # x along the arm, y the axle, z across the arm
             for yw in wheels:
@@ -234,10 +270,8 @@ def weight():
                     Mx, My, Mz = np.cross(p - (x, YA, 0), F)
                     sig = abs(My) * s["h"] / 2 / s["In"] + abs(Mz) * s["b"] / 2 / s["Il"] + abs(F[0]) / s["A"]
                     tube = max(tube, (math.sqrt(sig ** 2 + 3 * (Mx / (2 * s["Am"] * s["t"])) ** 2), math.degrees(a)))
-                    M = np.cross(p - (0, yb, 0), F)
-                    trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
         row(lc, "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"], need=need)
-        row(lc, "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N", need)
+        row(lc, "61902 trunnion", "static load, weight 0 deg off the arm's axis", trun, b["C0"], "N", need)
         row(lc, "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(P, W1L), MU * 10 * preload(4, "8.8"), "N", need)
         r1 = (P * (A.TW - A.YM + 8.0) + W1L * RT) / 16.0
         row(lc, "CSK15-2RS clutch", "static load, one wheel carries all", max(r1, 0.6 * r1 + 0.5 * W1L), c["C0"], "N", need)
@@ -503,6 +537,12 @@ def main():
         bad += not ok and not why
         print(f"{c:12s}{p:24s}{q:72s}{v:11.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need) + (': accepted, ' + why if why else '')}")
     print("\n".join(BEYOND))
+    target = lc7_limits()
+    print(f"LC7 at {target['load_N']:.3f} N and {target['side_N']:g} N sideways. "
+          f"Minimum static rating {target['trunnion_C0_min_N']:.2f} N at SF 1.50. "
+          f"At full load the existing rating permits {target['side_at_full_load_N']:.3f} N sideways at that factor.")
+    print(f"LC7 torque {target['clutch_demand_Nm']:.5f} N m. One clutch needs {target['single_min_Nm']:.5f} N m at SF 1.30. "
+          f"At SF 2.00 for the pair, each share must stay below {100 * target['largest_share_at_pair_target']:.3f}%.")
     dn, dl, tw = x["defl"]
     print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
     print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))
