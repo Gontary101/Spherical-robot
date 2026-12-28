@@ -52,6 +52,27 @@ def inv(T):
     return A
 
 
+VOXEL = 0.15
+EYE_Z = 0.376                     # m, Mk3 deployed optical centre relative to body (spec.py)
+
+
+def observed_side(cloud, tree, scans, eyes):
+    """Orient the arbitrary PCA signs towards the sensors that saw each patch.
+    One vote per contributing scan. Abstain on mixed evidence and grazing views."""
+    z, n = cloud.points()[:, :3], cloud.normals()[:, :3]
+    votes, count = np.zeros(len(z), int), np.zeros(len(z), int)
+    for scan, eye in zip(scans, eyes):
+        if not len(scan):
+            continue
+        j, d2 = map(np.asarray, tree.batch_nearest_neighbor_search(scan))
+        # A centroid can be up to a voxel diagonal from its contributing points.
+        k = np.unique(j[(j >= 0) & (d2 <= 3 * VOXEL ** 2)])
+        side = np.einsum("ij,ij->i", n[k], eye - z[k])
+        votes[k] += np.where(np.abs(side) > 2 * VOXEL, np.sign(side), 0).astype(int)
+        count[k] += 1
+    return np.where(4 * np.abs(votes) >= 3 * count, np.sign(votes), 0).astype(np.int8)
+
+
 class Piece:
     def __init__(self, T, X, mid, at):
         """T: poses of the keyframes, X: their points (body frame), mid: which of them carries the piece, at: way driven until there (m)."""
@@ -59,15 +80,18 @@ class Piece:
         self.seen = at, at                                         # way driven at its first and last keyframe (slam.py sets it)
         self.B = A @ T[mid]                                        # the middle keyframe in the piece
         V, F, P = np.zeros((N, N), np.int32), np.zeros((N, N), np.int32), []
+        eyes = []
         for t, x in zip(T, X):
-            y = x.astype(np.float64) @ (A @ t)[:3, :3].T + (A @ t)[:3, 3]
+            B = A @ t
+            eyes.append(B[:3, 3] + EYE_Z * B[:3, 2])
+            y = x.astype(np.float64) @ B[:3, :3].T + B[:3, 3]
             votes(y, V, F)
             P.append(y[(np.abs(y[:, :2]) < HALF).all(1)])
         self.up = (V >= 1) & (2 * V >= F)                          # (who walks by has the votes against him)
         self.wide = ndi.binary_dilation(self.up, np.ones((3, 3)))
         self.free = (F >= 1) & ~self.wide & (V == 0)
-        P = np.concatenate(P)
-        self.cloud, self.tree = small_gicp.preprocess_points(P, 0.15, 12)
+        self.cloud, self.tree = small_gicp.preprocess_points(np.concatenate(P), VOXEL, 12)
+        self.side = observed_side(self.cloud, self.tree, P, eyes)
         self.thin, self.thin_tree = small_gicp.preprocess_points(np.asarray(self.cloud.points())[:, :3], 0.3, 12)
         c = lambda m: (np.argwhere(m)[:, ::-1] + 0.5) * CELL - HALF  # noqa: E731
         self.cu, self.cf = c(self.up), c(self.free)
@@ -169,6 +193,34 @@ def lowest(z):
     return dict(zip(k[o][first].tolist(), z[o, 2][first].tolist()))
 
 
+def neighbours(q, t, M):
+    """The original upright-point denominator and nearest hits used by register."""
+    n = q.cloud.normals()[:, :3]
+    c = q.cloud.points()[:, :3] @ M[:3, :3].T + M[:3, 3]
+    w = (np.abs(n[:, 2]) < 0.5) & (np.abs(c[:, :2]) < HALF).all(1)
+    if w.sum() < 100:
+        return None
+    seen = t.up | t.free
+    ij = np.floor((c[w][:, :2] + HALF) / CELL).astype(int).clip(0, N - 1)
+    known = seen[ij[:, 1], ij[:, 0]]                               # only where t has looked at all
+    if known.sum() < 80:
+        return None
+    i = np.flatnonzero(w)[known]
+    j, d2 = map(np.asarray, t.tree.batch_nearest_neighbor_search(c[i]))
+    return i, j, d2
+
+
+def checked_hits(q, t, M):
+    """A close hit on the back of an upright surface cannot support the loop."""
+    i, j, d2 = neighbours(q, t, M)
+    a = q.cloud.normals()[i, :3] @ M[:3, :3].T
+    b = t.cloud.normals()[j, :3]
+    dot = np.einsum("ij,ij->i", a, b) * q.side[i] * t.side[j]
+    close = (j >= 0) & (d2 < 0.12 ** 2)
+    opposed = close & (np.abs(b[:, 2]) < .5) & (dot < -.5)
+    return i, j, close, opposed
+
+
 def register(q, t, x, y, a):
     """Registration of the points from there. Returns the movement q -> t, its information, and how well it fits at the end: score as in fit, share of q's upright points with a neighbour
     of t within 0.12 m."""
@@ -184,17 +236,10 @@ def register(q, t, x, y, a):
     for c, tree, r in ((t.thin, t.thin_tree, 0.8), (t.cloud, t.tree, 0.3)):        # the right place is found within 3 to 6 steps; a wrong one wanders for as long as it is let (measured: 95 % of the time)
         m = small_gicp.align(c, q.thin, tree, M, registration_type="GICP", max_correspondence_distance=r, max_iterations=10)
         M = m.T_target_source
-    n = q.cloud.normals()[:, :3]
-    c = P @ M[:3, :3].T + M[:3, 3]
-    w = (np.abs(n[:, 2]) < 0.5) & (np.abs(c[:, :2]) < HALF).all(1)
-    if w.sum() < 100:
+    pairs = neighbours(q, t, M)
+    if pairs is None:
         return None
-    seen = t.up | t.free
-    ij = np.floor((c[w][:, :2] + HALF) / CELL).astype(int).clip(0, N - 1)
-    known = seen[ij[:, 1], ij[:, 0]]                               # only where t has looked at all
-    if known.sum() < 80:
-        return None
-    d2 = np.asarray(t.tree.batch_nearest_neighbor_search(c[w][known])[1])
+    d2 = pairs[2]
     share = float((d2 < 0.12 ** 2).mean())
     e = [np.floor((z @ M[:2, :2].T + M[:2, 3] + HALF) / CELL).astype(int) for z in (q.cu, q.cf)]
     e = [z[((z >= 0) & (z < N)).all(1)] for z in e]

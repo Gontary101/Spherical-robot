@@ -189,7 +189,15 @@ def look(q, old, place, reach, can=lambda t, A: True):
 
 def loop(q, t, m, lead):
     s, share, against = m[2], m[3], m[5] / max(m[4], 1)
-    return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, seen=q.seen, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=np.linalg.norm(m[0][:2, 3]) < APART and s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
+    lp = dict(t=t.key, q=q.key, wt=t.at, wq=q.at, seen=q.seen, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=np.linalg.norm(m[0][:2, 3]) < APART and s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
+    # Veto only. Keep the original ranking, lead and ambiguity evidence,
+    # including rivals that are later used to disprove uniqueness.
+    if lp["ok"]:
+        _, _, close, opposed = L.checked_hits(q, t, m[0])
+        lp["opposed"] = int(opposed.sum())
+        lp["face_share"] = float((close & ~opposed).mean())
+        lp["ok"] = lp["face_share"] > SHARE
+    return lp
 
 
 class Slam:

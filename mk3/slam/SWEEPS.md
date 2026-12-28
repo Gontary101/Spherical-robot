@@ -171,6 +171,67 @@ time limits. No run recorded a fall, touch or mast alarm. Two cautions follow.
 The monitor is a development instrument. None of these trials establishes
 field reliability, a stopping distance or a safe operating speed.
 
+## Which side of the wall did the scanner see?
+
+A small registration residual alone cannot distinguish the two faces of
+a partition. The original positional test still ranks candidates. The new
+test can veto its winner. Rival scores and the lead required to declare
+a unique match are unchanged.
+
+For each local plane with unit PCA normal $n$ and centroid $z$, let $e_i$
+be the nominal centre of the scanner in the local map at keyframe $i$.
+The body frame origin is the axle midpoint. The deployed centre is 0.376 m
+above it (256 mm plus 120 mm of travel), rotated with the body. Associate
+each return to its nearest centroid within a voxel diagonal. Each scan casts
+at most one vote at each centroid. The vote is the sign of
+$n^T(e_i-z)$ if its magnitude exceeds two 150 mm voxels and zero otherwise.
+If the absolute signed sum reaches three quarters of the number of scans
+that contributed, use its sign to orient $n$. Otherwise leave the side
+unknown. Flipping the PCA sign flips every signed vote and preserves the
+physical direction. A change of viewing direction on the same side of a
+wall also preserves the side.
+
+A candidate still needs a neighbour within 120 mm. For an upright pair with
+both orientations known, a scalar product below −0.5 after rotating the
+source normal is evidence that the two surfaces face opposite ways. Count
+that pair as a miss with the same denominator. The required fraction still
+strictly exceeds 70%. All other acceptance tests also remain in force.
+This development rule leaves several failure modes open, including
+co-oriented repeats, reflections, mixed voxels and unobserved translation
+or flexure at the optical centre.
+
+### Matched runs at 35.580 kg
+
+The 125 s night run above was repeated with the same mass, seed, controller
+and scanner. All 172 keyframes and their 916,116 points agree with the
+archive. The nominal eye-position test was also bounded with each eye
+displaced independently by up to 3 mm in any direction, keeping points
+and transforms fixed. All three opposed-pair counts stayed the same.
+This sensitivity test does not model new emission directions.
+
+| Keys | Close | Opposed | Remaining / eligible | Match error in simulation | Decision |
+|---|---:|---:|---:|---:|---|
+| 43 → 122 | 1,617 | 8 | 1,609 / 1,902 | 10.76 mm | accept |
+| 43 → 137 | 1,703 | 6 | 1,697 / 1,966 | 14.08 mm | accept |
+| 54 → 151 | 2,458 | 813 | 1,645 / 2,715 | 170.20 mm | reject |
+
+The estimate still corrects by 7.016 mm at 113.4 s. The second update at
+124.8 s disappears. At the final keyframe, horizontal error falls from
+83.63 to 11.41 mm. Raw odometry there is better at 6.72 mm. The peak over
+1,223 valid navigation observations falls from 86.08 to 18.52 mm. At
+124.9 s the errors are 86.08 and 9.31 mm respectively. The first 1,249
+rows of navigation agree byte for byte. Only one row follows the change
+in commands. Both runs reach one goal out of five in the allotted 125 s.
+The market control reaches two out of two in 81.4 s with identical values
+in all ten logged arrays. There is no eligible loop closure in that control.
+
+The development pair was selected after observing the night failure.
+No operating success probability can be inferred from these numbers.
+The geometry tests use synthetic planes, including a reverse traversal,
+opposite and grazing views, unequal point counts and a tie at the strict
+threshold. The estimator never reads object identities or reference poses
+to choose a side.
+
 ## Reproduction
 
 Run in `mk3`. Preserve the original pre-change reference log in the data
@@ -184,7 +245,7 @@ and single-thread settings. No released driver or assembly edits are needed.
 python slam/run_sweeps.py new_output --list --extended
 python slam/run_sweeps.py new_output --original archive/original.npz
 python slam/audit_sweeps.py archive --out replay.json
-(cd slam && python -m unittest -q test_audit_sweeps test_timed_sweep)
+(cd slam && python -m unittest -q test_audit_sweeps test_timed_sweep test_orientation test_side_votes)
 (cd autonomy && python -m unittest -q test_mount_gate test_follow_age)
 ~~~
 
