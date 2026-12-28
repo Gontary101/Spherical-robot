@@ -43,7 +43,7 @@ def stub(sid):
                    sha256={'.exr': f'{k:064x}'}, image={'luma':[10, 90, 211]})
               for k in range(row['frames'])]
     return row, dict(parts=1261, cables=35, joints=454, cad_sha256=EDITION['assembly']['robot.glb'],
-                     generator=e['editor'], typography=e['typography'], shot=sid, source=source,
+                     generator=e['editor'], typography=e['people_typography' if sid == 'people' else 'typography'], shot=sid, source=source,
                      first=row['start'], frames=row['frames'], images=images,
                      bytes=42, sha256='9'*64)
 
@@ -108,6 +108,14 @@ class Contracts(unittest.TestCase):
             shot['source']['start'] = 0.
             with self.assertRaisesRegex(ValueError,'source timing'):
                 d.compare(EDITION, row, shot)
+
+    def test_only_crossing_has_avoidance_message(self):
+        for sid in d.LENGTHS:
+            row, shot = stub(sid)
+            d.compare(EDITION, row, shot)
+            wrong = 'typography' if sid == 'people' else 'people_typography'
+            with self.subTest(sid=sid), self.assertRaisesRegex(ValueError, 'edition'):
+                d.compare(EDITION, row, dict(shot, typography=EDITION['scripts'][wrong]))
 
     def test_bad_image_or_edition(self):
         row, shot = stub('r_assembly')

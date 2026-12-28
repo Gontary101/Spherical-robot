@@ -1,0 +1,10 @@
+--- words.py
++++ words.py
+@@ -39,6 +39,7 @@
+ MESSAGES = {
+     'Go to: on the fastest way': 'Trajet le plus rapide',
++    'Go to: going round a person': 'Contournement d’un piéton',
+     'Done: at the goal':'Étape atteinte',
+     'Go to: turning towards the way':'Alignement sur le trajet',
+     'At the road: looking both ways':'Contrôle des deux côtés',
+ }

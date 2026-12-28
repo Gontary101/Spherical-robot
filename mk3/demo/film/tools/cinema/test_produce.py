@@ -67,6 +67,17 @@ class Build(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'crowd.patch'):
             p.crowd_program(spec)
 
+    def test_isolated_title(self):
+        spec, _ = p.contract()
+        body = p.people_words(spec).decode()
+        addition = "    'Go to: going round a person': 'Contournement d’un piéton',\n"
+        self.assertEqual(body.count(addition), 1)
+        self.assertEqual(body.replace(addition, ''), (p.HERE / 'words.py').read_text())
+        spec['people_titles']['scope'].append('zebra')
+        with patch.object(p.deliver, 'read', return_value=spec):
+            with self.assertRaisesRegex(ValueError, 'title change'):
+                p.contract()
+
     def test_render_and_edit_trees(self):
         spec, paths = p.contract()
         people, film = 'mk3/demo/film/people.py', 'mk3/demo/film/film.json'
@@ -102,6 +113,10 @@ class Build(unittest.TestCase):
                     self.assertEqual(p.sha(root / k), digest)
                 self.assertTrue((stage / 'out').samefile(root / 'out'))
                 self.assertEqual(kwargs['env']['FILM_OUT'], str(root / 'out'))
+                if edit:
+                    titles = 'people_typography' if sid == 'people' else 'typography'
+                    self.assertEqual(p.sha(program.parent / 'words.py'), spec['scripts'][titles])
+                    self.assertEqual(p.sha(program), spec['scripts']['editor'])
                 if not edit:
                     self.assertEqual(p.sha(program), spec['scripts'][key])
                     self.assertEqual('--track' in args, sid == 'lane')

@@ -36,7 +36,12 @@ def pass_name(sid):
     return {'r_assembly': 'assembly', 'lane': 'lane'}.get(sid, 'picture')
 
 
+def title_name(sid):
+    return 'people_typography' if sid == 'people' else 'typography'
+
+
 def check_crowd(edition):
+    need(edition['people_titles']['scope'] == ['people'], 'title change out of scope')
     scope = edition['crowd']['scope']
     need(len(scope) == len(CROWD) and set(scope) == CROWD, 'crowd change out of scope')
     need(all(not edition['shots'][s]['track'] for s in scope), 'crowd cannot use market camera')
@@ -143,7 +148,7 @@ def compare(edition, row, r):
          f'{sid} geometry')
     need(s['world'] == edition['worlds'][p['scene']]['sha1'][:16], f'{sid} scene')
     need(s['pass_script'] == scripts[pass_name(sid)]
-         and r['generator'] == scripts['editor'] and r['typography'] == scripts['typography']
+         and r['generator'] == scripts['editor'] and r['typography'] == scripts[title_name(sid)]
          and s['blender'] == edition['blender'], f'{sid} edition')
     need((s['quality'], s['minimum'], s['mist'], s['no_mist'], s['track']) ==
          (dict(w=p['width'], h=1080, spp=p['samples'], noise=p['noise']),

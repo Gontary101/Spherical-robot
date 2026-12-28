@@ -1,0 +1,79 @@
+GYRA Mk3 · Gravité
+Digital simulation
+
+
+01   DESIGN
+
+00:00.000   GYRA Mk3
+   GYRA Mk3 · 1,261 parts · Digital simulation
+00:03.000   Assembly
+   Parts rise into the air and fit around the chassis.
+   The two hemispheres close up. The sphere settles on the floor.
+00:12.000   Drive system
+   Each wheel has its own motor.
+00:14.209   Retractable arms
+   The arm and its spring latch.
+00:16.792   Power
+   Two batteries, 39 cells each.
+00:19.209   Inside the shell
+   The shell turns transparent as the arms swing out.
+00:22.792   Axial section
+   A cutaway along the wheel axis.
+
+02   DEPLOYMENT
+
+00:25.292   Arms extending
+   Arms swing out of the sphere. A small wheel touches the floor.
+
+03   NAVIGATION
+
+00:30.292   The campus
+   GYRA moves across the campus square. Excerpts from simulated journeys.
+00:36.792   Crosswalk
+   GYRA lines up with the crosswalk.
+   “Checking both ways”
+   GYRA rolls onto the crosswalk.
+00:44.792   Lowered curb
+   The wheels climb a 30 mm lip onto the sidewalk.
+00:48.792   Pedestrians
+   A pedestrian approaches GYRA. “Fastest route”
+   “Going around a pedestrian”
+00:55.792   3D perception
+   A point cloud shows the terrain. The planned route is overlaid.
+
+04   BALANCE
+
+01:00.792   Balancing on two wheels
+   Arms raised, GYRA rolls at 2.0 m/s.
+   The robot slows down on a closed course.
+   The display reads 0.0 m/s. GYRA balances on two wheels.
+
+05   CLIMBING
+
+01:16.792   8° ramp
+   GYRA climbs an 8° ramp.
+   Final height gain of 0.47 m.
+01:24.792   Seven steps, each 129 mm high
+   Seven steps, each 129 mm high. The last three are shown.
+   The arms brace against two different steps.
+   Total height gain · 0.89 m.
+
+06   STABILITY
+
+01:34.792   Ball impact
+   A ball hits the side of GYRA. The robot stays upright.
+01:38.792   Self-righting
+   A separate test. GYRA starts on its side.
+   The robot rights itself and extends its supports.
+
+07   IN TOWN
+
+01:45.584   Café terrace
+   On the café terrace, GYRA threads its way between tables and chairs.
+01:51.584   At the library
+   Inside the library, GYRA stops at the counter.
+01:57.792   Following a guide
+   GYRA follows a guide at the market.
+   Cooperative test
+02:03.792   GYRA Mk3
+   GYRA Mk3 · Gravité · Original soundtrack

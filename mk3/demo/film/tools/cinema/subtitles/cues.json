@@ -1,0 +1,79 @@
+{
+  "r_parts": ["GYRA Mk3", "GYRA Mk3", [
+    [3, 71, "GYRA Mk3 · 1 261 pièces\nSimulation numérique", "GYRA Mk3 · 1,261 parts\nDigital simulation"]
+  ]],
+  "r_assembly": ["Assemblage", "Assembly", [
+    [4, 92, "Les pièces s’élèvent\net s’assemblent autour du châssis.", "Parts rise into the air\nand fit around the chassis."],
+    [111, 212, "Les deux hémisphères se referment.\nLa sphère se pose au sol.", "The two hemispheres close up.\nThe sphere settles on the floor."]
+  ]],
+  "r_drive": ["Transmission", "Drive system", [
+    [1, 52, "Chaque roue a son moteur.", "Each wheel has its own motor."]
+  ]],
+  "r_arm": ["Bras rétractables", "Retractable arms", [
+    [1, 61, "Le bras et son verrou à ressort.", "The arm and its spring latch."]
+  ]],
+  "r_pack": ["Énergie", "Power", [
+    [1, 57, "Deux batteries de 39 cellules.", "Two batteries, 39 cells each."]
+  ]],
+  "r_clear": ["Sous la coque", "Inside the shell", [
+    [3, 83, "Sous la coque transparente,\nles bras pivotent.", "The shell turns transparent\nas the arms swing out."]
+  ]],
+  "r_section": ["Coupe axiale", "Axial section", [
+    [1, 59, "Coupe dans l’axe des roues.", "A cutaway along the wheel axis."]
+  ]],
+  "home": ["Sortie des bras", "Arms extending", [
+    [11, 112, "Les bras sortent de la sphère.\nUne roulette touche le sol.", "Arms swing out of the sphere.\nA small wheel touches the floor."]
+  ]],
+  "wide": ["Le campus", "The campus", [
+    [9, 137, "GYRA avance sur la place du campus.\nExtraits de trajets simulés.", "GYRA moves across the campus square.\nExcerpts from simulated journeys."]
+  ]],
+  "zebra": ["Traversée", "Crosswalk", [
+    [3, 69, "GYRA s’aligne sur le passage piéton.", "GYRA lines up with the crosswalk."],
+    [73, 124, "« Contrôle des deux côtés »", "“Checking both ways”"],
+    [128, 189, "GYRA s’engage sur le passage.", "GYRA rolls onto the crosswalk."]
+  ]],
+  "kerb_low": ["Bordure abaissée", "Lowered curb", [
+    [3, 92, "Les roues montent sur le trottoir.\nRessaut de 30 mm.", "The wheels climb a 30 mm lip\nonto the sidewalk."]
+  ]],
+  "people": ["Piétons", "Pedestrians", [
+    [8, 108, "Un piéton arrive face à GYRA.\n« Trajet le plus rapide »", "A pedestrian approaches GYRA.\n“Fastest route”"],
+    [112, 156, "« Contournement d’un piéton »", "“Going around a pedestrian”"]
+  ]],
+  "sense": ["Perception 3D", "3D perception", [
+    [4, 116, "Un nuage de points révèle le relief.\nLe trajet prévu se superpose.", "A point cloud shows the terrain.\nThe planned route is overlaid."]
+  ]],
+  "rolling": ["Équilibre sur deux roues", "Balancing on two wheels", [
+    [4, 64, "Bras levés, GYRA roule à 2,0 m/s.", "Arms raised, GYRA rolls at 2.0 m/s."],
+    [89, 190, "Sur la piste fermée,\nle robot ralentit.", "The robot slows down\non a closed course."],
+    [262, 365, "Le compteur affiche 0,0 m/s.\nGYRA tient sur deux roues.", "The display reads 0.0 m/s.\nGYRA balances on two wheels."]
+  ]],
+  "ramp": ["Rampe à 8°", "8° ramp", [
+    [6, 90, "GYRA remonte une rampe à 8°.", "GYRA climbs an 8° ramp."],
+    [145, 190, "Dénivelé final de 0,47 m.", "Final height gain of 0.47 m."]
+  ]],
+  "stairs": ["Sept marches de 129 mm", "Seven steps, each 129 mm high", [
+    [3, 92, "Sept marches de 129 mm.\nOn voit les trois dernières.", "Seven steps, each 129 mm high.\nThe last three are shown."],
+    [99, 174, "Les bras prennent appui\nsur deux marches.", "The arms brace against\ntwo different steps."],
+    [191, 238, "Dénivelé cumulé · 0,89 m.", "Total height gain · 0.89 m."]
+  ]],
+  "push": ["Impact du ballon", "Ball impact", [
+    [6, 92, "Un ballon heurte GYRA de côté.\nLe robot reste debout.", "A ball hits the side of GYRA.\nThe robot stays upright."]
+  ]],
+  "getup": ["Redressement", "Self-righting", [
+    [2, 75, "Autre essai.\nAu départ, GYRA est sur le flanc.", "A separate test.\nGYRA starts on its side."],
+    [80, 159, "Le robot se redresse\net déploie ses appuis.", "The robot rights itself\nand extends its supports."]
+  ]],
+  "cafe": ["En terrasse", "Café terrace", [
+    [4, 132, "En terrasse, GYRA se glisse\nentre les tables et les chaises.", "On the café terrace, GYRA threads\nits way between tables and chairs."]
+  ]],
+  "desk": ["À la bibliothèque", "At the library", [
+    [18, 142, "À la bibliothèque,\nGYRA s’arrête devant le comptoir.", "Inside the library,\nGYRA stops at the counter."]
+  ]],
+  "lane": ["Suivi du guide", "Following a guide", [
+    [2, 55, "Au marché, GYRA\nsuit un guide.", "GYRA follows a guide\nat the market."],
+    [57, 101, "Essai coopératif", "Cooperative test"]
+  ]],
+  "end": ["GYRA Mk3", "GYRA Mk3", [
+    [2, 64, "GYRA Mk3 · Gravité\nBande originale", "GYRA Mk3 · Gravité\nOriginal soundtrack"]
+  ]]
+}

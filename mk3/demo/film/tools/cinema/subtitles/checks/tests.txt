@@ -1,0 +1,15 @@
+test_audio_offset (test_subtitles.Cues.test_audio_offset) ... ok
+test_crossed_cut (test_subtitles.Cues.test_crossed_cut) ... ok
+test_exact (test_subtitles.Cues.test_exact) ... ok
+test_jumped_frame (test_subtitles.Cues.test_jumped_frame) ... ok
+test_old_people (test_subtitles.Cues.test_old_people) ... ok
+test_overlap (test_subtitles.Cues.test_overlap) ... ok
+test_people_message (test_subtitles.Cues.test_people_message) ... ok
+test_readability (test_subtitles.Cues.test_readability) ... ok
+test_video_packet_clock (test_subtitles.Cues.test_video_packet_clock) ... ok
+test_wrong_market (test_subtitles.Cues.test_wrong_market) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.015s
+
+OK

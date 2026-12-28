@@ -75,6 +75,13 @@ recordings and CAD. Use the journal and WAV identified in `edition.json`
 to match the pan to the crossing. An older score can have exactly the same
 duration and fail this check.
 
+The `people` recording also contains a controller announcement during
+local frames 112 to 155. A separate copy of the editor imports the
+single additional translation in `people_words.patch`. Its words digest
+is required for this shot only. The other 21 use the original typography
+hash. This change is downstream of rendering, with the same EXR receipts.
+The [caption checker](subtitles/) exercises the complete edit.
+
 To distribute shots or retry interrupted work, give one or more shot IDs
 after the root. The following two commands render and grade one shot.
 

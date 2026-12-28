@@ -1,0 +1,79 @@
+GYRA Mk3 · Gravité
+Simulation numérique
+
+
+01   CONCEPTION
+
+00:00.000   GYRA Mk3
+   GYRA Mk3 · 1 261 pièces · Simulation numérique
+00:03.000   Assemblage
+   Les pièces s’élèvent et s’assemblent autour du châssis.
+   Les deux hémisphères se referment. La sphère se pose au sol.
+00:12.000   Transmission
+   Chaque roue a son moteur.
+00:14.209   Bras rétractables
+   Le bras et son verrou à ressort.
+00:16.792   Énergie
+   Deux batteries de 39 cellules.
+00:19.209   Sous la coque
+   Sous la coque transparente, les bras pivotent.
+00:22.792   Coupe axiale
+   Coupe dans l’axe des roues.
+
+02   DÉPLOIEMENT
+
+00:25.292   Sortie des bras
+   Les bras sortent de la sphère. Une roulette touche le sol.
+
+03   NAVIGATION
+
+00:30.292   Le campus
+   GYRA avance sur la place du campus. Extraits de trajets simulés.
+00:36.792   Traversée
+   GYRA s’aligne sur le passage piéton.
+   « Contrôle des deux côtés »
+   GYRA s’engage sur le passage.
+00:44.792   Bordure abaissée
+   Les roues montent sur le trottoir. Ressaut de 30 mm.
+00:48.792   Piétons
+   Un piéton arrive face à GYRA. « Trajet le plus rapide »
+   « Contournement d’un piéton »
+00:55.792   Perception 3D
+   Un nuage de points révèle le relief. Le trajet prévu se superpose.
+
+04   ÉQUILIBRE
+
+01:00.792   Équilibre sur deux roues
+   Bras levés, GYRA roule à 2,0 m/s.
+   Sur la piste fermée, le robot ralentit.
+   Le compteur affiche 0,0 m/s. GYRA tient sur deux roues.
+
+05   FRANCHISSEMENT
+
+01:16.792   Rampe à 8°
+   GYRA remonte une rampe à 8°.
+   Dénivelé final de 0,47 m.
+01:24.792   Sept marches de 129 mm
+   Sept marches de 129 mm. On voit les trois dernières.
+   Les bras prennent appui sur deux marches.
+   Dénivelé cumulé · 0,89 m.
+
+06   STABILITÉ
+
+01:34.792   Impact du ballon
+   Un ballon heurte GYRA de côté. Le robot reste debout.
+01:38.792   Redressement
+   Autre essai. Au départ, GYRA est sur le flanc.
+   Le robot se redresse et déploie ses appuis.
+
+07   EN VILLE
+
+01:45.584   En terrasse
+   En terrasse, GYRA se glisse entre les tables et les chaises.
+01:51.584   À la bibliothèque
+   À la bibliothèque, GYRA s’arrête devant le comptoir.
+01:57.792   Suivi du guide
+   Au marché, GYRA suit un guide.
+   Essai coopératif
+02:03.792   GYRA Mk3
+   GYRA Mk3 · Gravité · Bande originale

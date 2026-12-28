@@ -1,0 +1,1100 @@
+{
+  "edition": "cb7a97a7201524ec0c1184ae9331c9d24476d7b803869887df61a813a2e043b3",
+  "journal": "a6edb829f43188e52528beec02849ac315699b05d5583c2133d85c6681997fb3",
+  "audio": "139eced901dc272fb710ae98236c6a6f8161c1ad80ca0fa6d9fb16f209140bcb",
+  "shots": {
+    "r_parts": {
+      "overlay_frames_checked": 72,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.0,
+      "start": 0,
+      "frames": 72,
+      "source": "unfold",
+      "title": "GYRA Mk3",
+      "second_line": "1 261 pièces  ·  Simulation numérique"
+    },
+    "r_assembly": {
+      "overlay_frames_checked": 216,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.0,
+      "start": 72,
+      "frames": 216,
+      "source": "unfold",
+      "title": "Assemblage",
+      "second_line": "Du châssis aux deux hémisphères"
+    },
+    "r_drive": {
+      "overlay_frames_checked": 53,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.0,
+      "start": 288,
+      "frames": 53,
+      "source": "unfold",
+      "title": "Transmission",
+      "second_line": "Un moteur par roue"
+    },
+    "r_arm": {
+      "overlay_frames_checked": 62,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.0,
+      "start": 341,
+      "frames": 62,
+      "source": "unfold",
+      "title": "Bras rétractables",
+      "second_line": "Verrouillage à ressort"
+    },
+    "r_pack": {
+      "overlay_frames_checked": 58,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.0,
+      "start": 403,
+      "frames": 58,
+      "source": "unfold",
+      "title": "Énergie",
+      "second_line": "Deux batteries de 39 cellules"
+    },
+    "r_clear": {
+      "overlay_frames_checked": 86,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 2.0,
+      "start": 461,
+      "frames": 86,
+      "source": "unfold",
+      "title": "Sous la coque",
+      "second_line": "Vue par transparence"
+    },
+    "r_section": {
+      "overlay_frames_checked": 60,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.0,
+      "start": 547,
+      "frames": 60,
+      "source": "unfold",
+      "title": "Coupe axiale",
+      "second_line": ""
+    },
+    "home": {
+      "overlay_frames_checked": 120,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.6166666666666667,
+      "start": 607,
+      "frames": 120,
+      "source": "unfold",
+      "title": "Sortie des bras",
+      "second_line": ""
+    },
+    "wide": {
+      "overlay_frames_checked": 156,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.8,
+      "start": 727,
+      "frames": 156,
+      "source": "round_wide",
+      "title": "Le campus",
+      "second_line": "Extraits de trajets simulés"
+    },
+    "zebra": {
+      "overlay_frames_checked": 192,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 2.983333333333333,
+      "start": 883,
+      "frames": 192,
+      "source": "round_zebra",
+      "title": "Traversée",
+      "second_line": "",
+      "dynamic_second_line": [
+        [
+          0,
+          "Trajet le plus rapide"
+        ],
+        [
+          1,
+          "Étape atteinte"
+        ],
+        [
+          4,
+          "Alignement sur le trajet"
+        ],
+        [
+          32,
+          "Trajet le plus rapide"
+        ],
+        [
+          71,
+          "Contrôle des deux côtés"
+        ],
+        [
+          126,
+          "Trajet le plus rapide"
+        ]
+      ],
+      "meter": "speed",
+      "unit": "m/s",
+      "readout_changes_local_frame": [
+        [
+          0,
+          "0,3"
+        ],
+        [
+          2,
+          "0,2"
+        ],
+        [
+          4,
+          "0,1"
+        ],
+        [
+          12,
+          "0,0"
+        ],
+        [
+          14,
+          "0,1"
+        ],
+        [
+          16,
+          "0,0"
+        ],
+        [
+          24,
+          "0,1"
+        ],
+        [
+          27,
+          "0,0"
+        ],
+        [
+          44,
+          "0,1"
+        ],
+        [
+          48,
+          "0,2"
+        ],
+        [
+          49,
+          "0,1"
+        ],
+        [
+          54,
+          "0,2"
+        ],
+        [
+          57,
+          "0,3"
+        ],
+        [
+          60,
+          "0,4"
+        ],
+        [
+          73,
+          "0,5"
+        ],
+        [
+          78,
+          "0,6"
+        ],
+        [
+          80,
+          "0,5"
+        ],
+        [
+          82,
+          "0,4"
+        ],
+        [
+          83,
+          "0,3"
+        ],
+        [
+          84,
+          "0,2"
+        ],
+        [
+          85,
+          "0,1"
+        ],
+        [
+          86,
+          "0,0"
+        ],
+        [
+          88,
+          "0,1"
+        ],
+        [
+          94,
+          "0,0"
+        ],
+        [
+          126,
+          "0,1"
+        ],
+        [
+          128,
+          "0,2"
+        ],
+        [
+          130,
+          "0,3"
+        ],
+        [
+          132,
+          "0,4"
+        ],
+        [
+          140,
+          "0,3"
+        ],
+        [
+          181,
+          "0,4"
+        ],
+        [
+          188,
+          "0,3"
+        ]
+      ]
+    },
+    "kerb_low": {
+      "overlay_frames_checked": 96,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 3.45,
+      "start": 1075,
+      "frames": 96,
+      "source": "round_kerb_low",
+      "title": "Bordure abaissée",
+      "second_line": "Ressaut de 30 mm",
+      "meter": "speed",
+      "unit": "m/s",
+      "readout_changes_local_frame": [
+        [
+          0,
+          "0,4"
+        ],
+        [
+          11,
+          "0,3"
+        ],
+        [
+          25,
+          "0,2"
+        ],
+        [
+          28,
+          "0,1"
+        ],
+        [
+          33,
+          "0,2"
+        ],
+        [
+          37,
+          "0,3"
+        ],
+        [
+          40,
+          "0,4"
+        ],
+        [
+          66,
+          "0,3"
+        ],
+        [
+          92,
+          "0,4"
+        ]
+      ]
+    },
+    "people": {
+      "overlay_frames_checked": 168,
+      "typography": "36cab995d7906edd26f25aab2c18b2f66b591006ca662b4e536f3f74be58516a",
+      "from_s": 4.75,
+      "start": 1171,
+      "frames": 168,
+      "source": "round_people",
+      "title": "Piétons",
+      "second_line": "",
+      "dynamic_second_line": [
+        [
+          0,
+          "Trajet le plus rapide"
+        ],
+        [
+          112,
+          "Contournement d’un piéton"
+        ],
+        [
+          156,
+          "Trajet le plus rapide"
+        ]
+      ]
+    },
+    "sense": {
+      "overlay_frames_checked": 120,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.6,
+      "start": 1339,
+      "frames": 120,
+      "source": "round_sense",
+      "title": "Perception 3D",
+      "second_line": "Nuage de points, relief et trajectoire"
+    },
+    "rolling": {
+      "overlay_frames_checked": 384,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 33.5,
+      "start": 1459,
+      "frames": 384,
+      "source": "rolling",
+      "title": "Équilibre sur deux roues",
+      "second_line": "Bras relevés sur piste fermée",
+      "meter": "speed",
+      "unit": "m/s",
+      "readout_changes_local_frame": [
+        [
+          0,
+          "2,0"
+        ],
+        [
+          65,
+          "1,9"
+        ],
+        [
+          78,
+          "1,8"
+        ],
+        [
+          87,
+          "1,7"
+        ],
+        [
+          94,
+          "1,6"
+        ],
+        [
+          102,
+          "1,5"
+        ],
+        [
+          109,
+          "1,4"
+        ],
+        [
+          117,
+          "1,3"
+        ],
+        [
+          125,
+          "1,2"
+        ],
+        [
+          133,
+          "1,1"
+        ],
+        [
+          141,
+          "1,0"
+        ],
+        [
+          150,
+          "0,9"
+        ],
+        [
+          158,
+          "0,8"
+        ],
+        [
+          166,
+          "0,7"
+        ],
+        [
+          175,
+          "0,6"
+        ],
+        [
+          184,
+          "0,5"
+        ],
+        [
+          195,
+          "0,4"
+        ],
+        [
+          205,
+          "0,3"
+        ],
+        [
+          214,
+          "0,2"
+        ],
+        [
+          226,
+          "0,1"
+        ],
+        [
+          244,
+          "0,0"
+        ]
+      ]
+    },
+    "ramp": {
+      "overlay_frames_checked": 192,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 9.8,
+      "start": 1843,
+      "frames": 192,
+      "source": "ramp",
+      "title": "Rampe à 8°",
+      "second_line": "",
+      "meter": "height",
+      "unit": "m",
+      "readout_changes_local_frame": [
+        [
+          0,
+          "0,00"
+        ],
+        [
+          2,
+          "0,01"
+        ],
+        [
+          5,
+          "0,02"
+        ],
+        [
+          9,
+          "0,03"
+        ],
+        [
+          13,
+          "0,04"
+        ],
+        [
+          16,
+          "0,05"
+        ],
+        [
+          19,
+          "0,06"
+        ],
+        [
+          23,
+          "0,07"
+        ],
+        [
+          26,
+          "0,08"
+        ],
+        [
+          30,
+          "0,09"
+        ],
+        [
+          33,
+          "0,10"
+        ],
+        [
+          37,
+          "0,11"
+        ],
+        [
+          40,
+          "0,12"
+        ],
+        [
+          43,
+          "0,13"
+        ],
+        [
+          47,
+          "0,14"
+        ],
+        [
+          51,
+          "0,15"
+        ],
+        [
+          54,
+          "0,16"
+        ],
+        [
+          58,
+          "0,17"
+        ],
+        [
+          61,
+          "0,18"
+        ],
+        [
+          64,
+          "0,19"
+        ],
+        [
+          68,
+          "0,20"
+        ],
+        [
+          71,
+          "0,21"
+        ],
+        [
+          75,
+          "0,22"
+        ],
+        [
+          78,
+          "0,23"
+        ],
+        [
+          82,
+          "0,24"
+        ],
+        [
+          85,
+          "0,25"
+        ],
+        [
+          88,
+          "0,26"
+        ],
+        [
+          92,
+          "0,27"
+        ],
+        [
+          95,
+          "0,28"
+        ],
+        [
+          99,
+          "0,29"
+        ],
+        [
+          102,
+          "0,30"
+        ],
+        [
+          106,
+          "0,31"
+        ],
+        [
+          109,
+          "0,32"
+        ],
+        [
+          113,
+          "0,33"
+        ],
+        [
+          116,
+          "0,34"
+        ],
+        [
+          119,
+          "0,35"
+        ],
+        [
+          123,
+          "0,36"
+        ],
+        [
+          126,
+          "0,37"
+        ],
+        [
+          130,
+          "0,38"
+        ],
+        [
+          133,
+          "0,39"
+        ],
+        [
+          137,
+          "0,40"
+        ],
+        [
+          140,
+          "0,41"
+        ],
+        [
+          143,
+          "0,42"
+        ],
+        [
+          147,
+          "0,43"
+        ],
+        [
+          151,
+          "0,44"
+        ],
+        [
+          154,
+          "0,45"
+        ],
+        [
+          157,
+          "0,46"
+        ],
+        [
+          160,
+          "0,47"
+        ]
+      ]
+    },
+    "stairs": {
+      "overlay_frames_checked": 240,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 19.0,
+      "start": 2035,
+      "frames": 240,
+      "source": "stairs",
+      "title": "Sept marches de 129 mm",
+      "second_line": "Les trois dernières marches",
+      "meter": "climbed",
+      "unit": "m",
+      "readout_changes_local_frame": [
+        [
+          0,
+          "0,51"
+        ],
+        [
+          34,
+          "0,52"
+        ],
+        [
+          35,
+          "0,53"
+        ],
+        [
+          36,
+          "0,54"
+        ],
+        [
+          38,
+          "0,56"
+        ],
+        [
+          39,
+          "0,57"
+        ],
+        [
+          40,
+          "0,58"
+        ],
+        [
+          41,
+          "0,59"
+        ],
+        [
+          42,
+          "0,61"
+        ],
+        [
+          43,
+          "0,62"
+        ],
+        [
+          45,
+          "0,63"
+        ],
+        [
+          48,
+          "0,64"
+        ],
+        [
+          53,
+          "0,63"
+        ],
+        [
+          54,
+          "0,64"
+        ],
+        [
+          109,
+          "0,65"
+        ],
+        [
+          110,
+          "0,66"
+        ],
+        [
+          111,
+          "0,67"
+        ],
+        [
+          112,
+          "0,68"
+        ],
+        [
+          113,
+          "0,69"
+        ],
+        [
+          114,
+          "0,70"
+        ],
+        [
+          115,
+          "0,71"
+        ],
+        [
+          116,
+          "0,73"
+        ],
+        [
+          117,
+          "0,74"
+        ],
+        [
+          118,
+          "0,75"
+        ],
+        [
+          119,
+          "0,76"
+        ],
+        [
+          124,
+          "0,77"
+        ],
+        [
+          125,
+          "0,76"
+        ],
+        [
+          145,
+          "0,77"
+        ],
+        [
+          147,
+          "0,76"
+        ],
+        [
+          149,
+          "0,77"
+        ],
+        [
+          152,
+          "0,76"
+        ],
+        [
+          154,
+          "0,77"
+        ],
+        [
+          156,
+          "0,76"
+        ],
+        [
+          157,
+          "0,77"
+        ],
+        [
+          160,
+          "0,76"
+        ],
+        [
+          167,
+          "0,77"
+        ],
+        [
+          168,
+          "0,76"
+        ],
+        [
+          169,
+          "0,77"
+        ],
+        [
+          170,
+          "0,76"
+        ],
+        [
+          172,
+          "0,77"
+        ],
+        [
+          181,
+          "0,78"
+        ],
+        [
+          182,
+          "0,79"
+        ],
+        [
+          183,
+          "0,80"
+        ],
+        [
+          184,
+          "0,81"
+        ],
+        [
+          185,
+          "0,82"
+        ],
+        [
+          186,
+          "0,84"
+        ],
+        [
+          187,
+          "0,85"
+        ],
+        [
+          188,
+          "0,86"
+        ],
+        [
+          189,
+          "0,87"
+        ],
+        [
+          190,
+          "0,88"
+        ],
+        [
+          191,
+          "0,89"
+        ]
+      ]
+    },
+    "push": {
+      "overlay_frames_checked": 96,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 1.4756,
+      "start": 2275,
+      "frames": 96,
+      "source": "push",
+      "title": "Impact du ballon",
+      "second_line": "",
+      "contact_local_frame": 21.273600000000002,
+      "meter": "pitch",
+      "unit": "°",
+      "readout_changes_local_frame": [
+        [
+          0,
+          "0,2"
+        ],
+        [
+          3,
+          "0,3"
+        ],
+        [
+          5,
+          "0,4"
+        ],
+        [
+          7,
+          "0,5"
+        ],
+        [
+          11,
+          "0,6"
+        ],
+        [
+          15,
+          "0,7"
+        ],
+        [
+          20,
+          "0,8"
+        ],
+        [
+          21,
+          "0,9"
+        ],
+        [
+          22,
+          "1,2"
+        ],
+        [
+          23,
+          "1,4"
+        ],
+        [
+          24,
+          "1,8"
+        ],
+        [
+          25,
+          "2,0"
+        ],
+        [
+          26,
+          "2,3"
+        ],
+        [
+          28,
+          "2,4"
+        ],
+        [
+          29,
+          "2,3"
+        ],
+        [
+          30,
+          "2,2"
+        ],
+        [
+          31,
+          "2,1"
+        ],
+        [
+          32,
+          "2,0"
+        ],
+        [
+          34,
+          "1,9"
+        ],
+        [
+          35,
+          "1,8"
+        ],
+        [
+          36,
+          "1,7"
+        ],
+        [
+          37,
+          "1,6"
+        ],
+        [
+          38,
+          "1,5"
+        ],
+        [
+          40,
+          "1,6"
+        ],
+        [
+          41,
+          "1,7"
+        ],
+        [
+          42,
+          "1,9"
+        ],
+        [
+          43,
+          "2,0"
+        ],
+        [
+          46,
+          "1,7"
+        ],
+        [
+          47,
+          "1,6"
+        ],
+        [
+          48,
+          "1,4"
+        ],
+        [
+          49,
+          "1,3"
+        ],
+        [
+          50,
+          "1,2"
+        ],
+        [
+          52,
+          "1,1"
+        ],
+        [
+          55,
+          "1,0"
+        ],
+        [
+          58,
+          "0,9"
+        ],
+        [
+          63,
+          "0,8"
+        ],
+        [
+          70,
+          "0,7"
+        ],
+        [
+          73,
+          "0,6"
+        ],
+        [
+          75,
+          "0,5"
+        ],
+        [
+          93,
+          "0,6"
+        ],
+        [
+          94,
+          "0,7"
+        ],
+        [
+          95,
+          "0,8"
+        ]
+      ]
+    },
+    "getup": {
+      "overlay_frames_checked": 163,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.46999999999999975,
+      "start": 2371,
+      "frames": 163,
+      "source": "getup",
+      "title": "Redressement",
+      "second_line": ""
+    },
+    "cafe": {
+      "overlay_frames_checked": 144,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 3.0166666666666666,
+      "start": 2534,
+      "frames": 144,
+      "source": "round_cafe",
+      "title": "En terrasse",
+      "second_line": ""
+    },
+    "desk": {
+      "overlay_frames_checked": 149,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.9,
+      "start": 2678,
+      "frames": 149,
+      "source": "round_desk",
+      "title": "À la bibliothèque",
+      "second_line": ""
+    },
+    "lane": {
+      "overlay_frames_checked": 144,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 3.0,
+      "start": 2827,
+      "frames": 144,
+      "source": "follow_leg4",
+      "title": "Suivi du guide",
+      "second_line": "Marché  ·  Essai coopératif"
+    },
+    "end": {
+      "overlay_frames_checked": 72,
+      "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
+      "from_s": 0.2,
+      "start": 2971,
+      "frames": 72,
+      "source": "unfold",
+      "title": "GYRA Mk3",
+      "second_line": "Gravité   /   Bande originale"
+    }
+  }
+}

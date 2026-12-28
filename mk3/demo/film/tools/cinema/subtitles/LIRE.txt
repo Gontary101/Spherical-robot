@@ -1,0 +1,45 @@
+GYRA Mk3 · Gravité
+Sous-titres descriptifs  /  Descriptive subtitles
+
+
+FRANÇAIS
+
+Ces sous-titres suivent les 22 plans du film de simulation Gravité
+(mixage 51, 3 043 images à 24 images par seconde). Ils reprennent les
+cartons et quelques valeurs affichées. Les guillemets signalent un message
+à l’écran. La navigation comprend plusieurs extraits. Le choc du ballon et
+le redressement correspondent à deux essais distincts.
+
+Le film est fourni séparément. Ouvrir le MP4 complet dans un lecteur vidéo
+et ajouter une piste depuis le menu des sous-titres.
+
+  GYRA-Mk3-Gravite.fr.vtt    Position haute si le lecteur la prend en charge
+  GYRA-Mk3-Gravite.fr.srt    Format courant, sans position imposée
+  GYRA-Mk3-Gravite.fr.txt    Texte seul, avec les sept chapitres et 22 plans
+
+Si le texte recouvre les compteurs, choisir l’affichage en haut de l’image
+dans les préférences du lecteur. Le fichier TXT se lit sans lecteur vidéo.
+Les pistes ne modifient ni le film ni sa bande sonore. Le placement a été
+contrôlé sur une mire. Selon la scène et le lecteur, il peut être utile de
+déplacer les sous-titres.
+
+
+ENGLISH
+
+These subtitles follow all 22 shots of the Gravité simulation film
+(mix 51, 3,043 frames at 24 frames per second). They translate title
+cards and selected readouts. Quotation marks indicate on-screen messages.
+The navigation sequence uses excerpts from several journeys. The ball
+impact and the self-righting sequence come from separate tests.
+
+The film is supplied separately. Open the full MP4 in a video player
+and load one track from its subtitle menu.
+
+  GYRA-Mk3-Gravite.en.vtt    Top placement in players that support it
+  GYRA-Mk3-Gravite.en.srt    Standard format with no fixed placement
+  GYRA-Mk3-Gravite.en.txt    Plain text with seven chapters and 22 shots
+
+If the subtitles cover the readouts, move them to the top of the screen
+in your player settings. The TXT file can be read on its own. The film
+and its soundtrack remain unchanged. Placement was tested on a blank video.
+You may need to adjust it for particular scenes or players.

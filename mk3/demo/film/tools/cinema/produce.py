@@ -60,6 +60,8 @@ def contract():
     need(crowd['patches'] == {k: sha(HERE / k) for k in (*CROWD_PATCHES.values(), 'crowd.patch')},
          'crowd patches')
     need(inventory(paths, crowd['revisions']) == crowd['inventory'], 'crowd inventory')
+    need(sha(HERE / 'people_words.patch') == spec['people_titles']['patch'], 'people title patch')
+    people_words(spec)
     return spec, paths
 
 
@@ -71,6 +73,20 @@ def patched(src, diff, expected):
     ).stdout
     need(hashlib.sha256(result).hexdigest() == expected, f'{diff} result')
     return result
+
+
+def people_words(spec):
+    return patched(HERE / 'words.py', 'people_words.patch', spec['scripts']['people_typography'])
+
+
+def people_editor(spec, path):
+    # The editor loads words.py from its own directory, before importing the scene.
+    path.mkdir()
+    editor = path / 'edit.py'
+    shutil.copyfile(HERE / 'edit.py', editor)
+    need(sha(editor) == spec['scripts']['editor'], 'people editor')
+    (path / 'words.py').write_bytes(people_words(spec))
+    return editor
 
 
 def assembly_program(spec):
@@ -195,6 +211,9 @@ def run(opts, spec, paths):
     with tempfile.TemporaryDirectory() as name:
         temp = Path(name)
         programs = {'picture': HERE / 'reel.py'}
+        editors = {}
+        if 'people' in shots and opts.mode in ('all', 'edit'):
+            editors['people'] = people_editor(spec, temp / 'crossing_titles')
         for key, builder in [('assembly', assembly_program), ('lane', lane_program),
                              ('crowd', crowd_program)]:
             programs[key] = temp / (key + '.py')
@@ -215,7 +234,7 @@ def run(opts, spec, paths):
             if opts.mode in ('all', 'edit'):
                 meta = deliver.read(root / 'out/raw/cinema' / shot / 'meta.json')
                 need(meta['pass_script'] == spec['scripts'][key], f'{shot} render pass')
-                subprocess.run([opts.python, '-B', '-u', HERE / 'edit.py',
+                subprocess.run([opts.python, '-B', '-u', editors.get(shot, HERE / 'edit.py'),
                                 '--root', root, shot], env=env, check=True)
 
 

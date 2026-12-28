@@ -65,7 +65,8 @@
     "editor": "cfcd08fe6b49b0ced79f47dda7fd98af2e1a2b6e763913156802302db9212c34",
     "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
     "lane": "0d3383d230db09aa1eacb57152959b516362e3090deb07eb1fec291ec66232c3",
-    "crowd": "2a1ac91159a6861658b0f699e1109322b91bdba7147b542bfd3b92fcf74dd745"
+    "crowd": "2a1ac91159a6861658b0f699e1109322b91bdba7147b542bfd3b92fcf74dd745",
+    "people_typography": "36cab995d7906edd26f25aab2c18b2f66b591006ca662b4e536f3f74be58516a"
   },
   "shots": {
     "r_parts": {
@@ -316,5 +317,11 @@
       "mk3/demo/film/people.py": "7ba4162b3abaabcd14fffda4316b69255822b94b5dcad7498b8e2a524b5e5ef3",
       "mk3/demo/film/film.json": "6c9e874aea1382af0fedbdb4abbb4d65c33dc5f94e7b48a310e9c46535f82f5e"
     }
+  },
+  "people_titles": {
+    "scope": [
+      "people"
+    ],
+    "patch": "d8592538b228e74a86d5c560e784e054218856d8fb6b82d8e6849515c0490d5e"
   }
 }

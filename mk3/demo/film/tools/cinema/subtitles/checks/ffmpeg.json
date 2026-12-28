@@ -1,0 +1,48 @@
+{
+  "journal": "a6edb829f43188e52528beec02849ac315699b05d5583c2133d85c6681997fb3",
+  "frames": 3043,
+  "fps": 24,
+  "shots": 22,
+  "cues_per_language": 33,
+  "chapters": 7,
+  "shortest_ms": 1832,
+  "longest_ms": 5333,
+  "minimum_gap_ms": 84,
+  "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "languages": {
+    "fr": {
+      "max_cps": 15.829694323144105,
+      "max_line": 36,
+      "verified": {
+        "vtt": {
+          "sha256": "c4b07a1acf7d36efbbf2bdcc1bc599a06ec623577057d2557e5e188e4ec5920f",
+          "ffmpeg_identical_cues": 33
+        },
+        "srt": {
+          "sha256": "77ffc417128fb2b968f54dd589fff044a3f4190328bf20f694476dd564fe0755",
+          "ffmpeg_identical_cues": 33
+        },
+        "txt": {
+          "sha256": "cc3456ccf6a65b5ff8355e7258030ec807e7f3f5caff8a78f6cbfab29f197422"
+        }
+      }
+    },
+    "en": {
+      "max_cps": 15.851449275362318,
+      "max_line": 36,
+      "verified": {
+        "vtt": {
+          "sha256": "923ec0db1f827d44e15f6e0625a011922390f9c462826edf581511ebef5e173d",
+          "ffmpeg_identical_cues": 33
+        },
+        "srt": {
+          "sha256": "403a130c8277b40408a5ff0784324683fa474fa51c5a4cff7a22cdff6158c2bf",
+          "ffmpeg_identical_cues": 33
+        },
+        "txt": {
+          "sha256": "6948a757a7a8e595be7e482204cbb3474a5b2c23be4c7a04ee61a793c798f6ce"
+        }
+      }
+    }
+  }
+}

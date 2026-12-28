@@ -1,0 +1,152 @@
+1
+00:00:00,125 --> 00:00:02,958
+GYRA Mk3 · 1,261 parts
+Digital simulation
+
+2
+00:00:03,167 --> 00:00:06,833
+Parts rise into the air
+and fit around the chassis.
+
+3
+00:00:07,625 --> 00:00:11,833
+The two hemispheres close up.
+The sphere settles on the floor.
+
+4
+00:00:12,042 --> 00:00:14,166
+Each wheel has its own motor.
+
+5
+00:00:14,250 --> 00:00:16,750
+The arm and its spring latch.
+
+6
+00:00:16,834 --> 00:00:19,166
+Two batteries, 39 cells each.
+
+7
+00:00:19,334 --> 00:00:22,666
+The shell turns transparent
+as the arms swing out.
+
+8
+00:00:22,834 --> 00:00:25,250
+A cutaway along the wheel axis.
+
+9
+00:00:25,750 --> 00:00:29,958
+Arms swing out of the sphere.
+A small wheel touches the floor.
+
+10
+00:00:30,667 --> 00:00:36,000
+GYRA moves across the campus square.
+Excerpts from simulated journeys.
+
+11
+00:00:36,917 --> 00:00:39,666
+GYRA lines up with the crosswalk.
+
+12
+00:00:39,834 --> 00:00:41,958
+“Checking both ways”
+
+13
+00:00:42,125 --> 00:00:44,666
+GYRA rolls onto the crosswalk.
+
+14
+00:00:44,917 --> 00:00:48,625
+The wheels climb a 30 mm lip
+onto the sidewalk.
+
+15
+00:00:49,125 --> 00:00:53,291
+A pedestrian approaches GYRA.
+“Fastest route”
+
+16
+00:00:53,459 --> 00:00:55,291
+“Going around a pedestrian”
+
+17
+00:00:55,959 --> 00:01:00,625
+A point cloud shows the terrain.
+The planned route is overlaid.
+
+18
+00:01:00,959 --> 00:01:03,458
+Arms raised, GYRA rolls at 2.0 m/s.
+
+19
+00:01:04,500 --> 00:01:08,708
+The robot slows down
+on a closed course.
+
+20
+00:01:11,709 --> 00:01:16,000
+The display reads 0.0 m/s.
+GYRA balances on two wheels.
+
+21
+00:01:17,042 --> 00:01:20,541
+GYRA climbs an 8° ramp.
+
+22
+00:01:22,834 --> 00:01:24,708
+Final height gain of 0.47 m.
+
+23
+00:01:24,917 --> 00:01:28,625
+Seven steps, each 129 mm high.
+The last three are shown.
+
+24
+00:01:28,917 --> 00:01:32,041
+The arms brace against
+two different steps.
+
+25
+00:01:32,750 --> 00:01:34,708
+Total height gain · 0.89 m.
+
+26
+00:01:35,042 --> 00:01:38,625
+A ball hits the side of GYRA.
+The robot stays upright.
+
+27
+00:01:38,875 --> 00:01:41,916
+A separate test.
+GYRA starts on its side.
+
+28
+00:01:42,125 --> 00:01:45,416
+The robot rights itself
+and extends its supports.
+
+29
+00:01:45,750 --> 00:01:51,083
+On the café terrace, GYRA threads
+its way between tables and chairs.
+
+30
+00:01:52,334 --> 00:01:57,500
+Inside the library,
+GYRA stops at the counter.
+
+31
+00:01:57,875 --> 00:02:00,083
+GYRA follows a guide
+at the market.
+
+32
+00:02:00,167 --> 00:02:02,000
+Cooperative test
+
+33
+00:02:03,875 --> 00:02:06,458
+GYRA Mk3 · Gravité
+Original soundtrack
+
