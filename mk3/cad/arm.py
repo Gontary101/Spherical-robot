@@ -8,7 +8,7 @@ Arm module: the rear arm is the front one turned 180 deg about z, with the same 
     trunnion    steel journal on the hub in a 61902 in the near plate. The plate's hole is 0.1 mm larger: the bearing is glued in with the
                 arm in place, so plate tolerances do not load the actuator's output bearing
     tip         live axle: both wheels are clamped on one shaft by an M8 at each end, the shaft runs in the housing between them. Front: two
-                CSK15-2RS one-way bearings bonded in the housing, each holds the whole friction force alone. Rear: two 6202 on the same seats
+                CSK15-2RS clutches bonded in the housing. LC7 needs both to share the load at the design factor. Rear: two 6202 on the same seats
     stops       posts with a printed TPU cup on the near plate, against the side of the tube. The one for the folded arm stands far out, below the arm's centre of
                 mass, and its cup has a tongue that enters a slot in the tube: while the robot rolls the arm lies on it and can not swing sideways either, so that
                 bumps do not work on the actuator's output bearing
@@ -32,7 +32,13 @@ TWO = TW - 1.0                         # the outer skate wheel, 24 wide, stands 
 YM = (TW + TW2) / 2                    # 13: middle of the tip
 HB = 16.0                              # half width of the bearing housing: y -3 ... 29
 SH_L = 53.0                            # rear tip shaft
-BOND_L = 11.95                         # inner skate boss on the front shaft: all the boss has but 0.05; the M8 shortens the boss by 0.02 and so still clamps it and not the shaft
+BOND_L = 11.95                         # nominal overlap on the inner front boss, 0.05 mm proud
+TIP_M8_L = 25                          # FHCS, measured from the flush head face
+SKATE_HEAD = 9.0                       # cap end from the centre of the wheel
+SKATE_LAND = 5.0                       # half width of the wheel web between the seats
+INNER_BOSS_L = TW - SKATE_LAND - (YM + HB)
+# Measured effective bond length at the LC7 design point. See calc_arm.inner_bond_min.
+INNER_BOND_MIN = 11.92
 R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
 STOP_S = {1: 300.0, -1: 57.0}          # stops, distance along the arm: stow (where the plug of the tip backs the tube), and minimum (closer in: it stays above the deck)
 CUP_Y = {1: 37.0, -1: 43.0}            # inner end of the stops' rubber cups
@@ -61,7 +67,7 @@ SPEC = {
     "tip_shaft_head": dict(material="C45 bar 22", process="CNC turn: 15 h6 with a head 22 h7 x 11, both ends tapped M8", finish="oiled", price=20.0, fit="15 h6 in the clutches, head 22 h7 in the wheel's bearing seat",
                            note="the head is the outer wheel's boss: in one piece, because that wheel can carry 515 N alone (LC7b)"),
     "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded on the shaft)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7",
-                       note="inner wheel only; must stand 0.05 ... 0.4 proud of the shaft's end"),
+                       note=f"inner wheel only. Stand 0.05 to 0.08 mm proud of the shaft end. Verify at least {INNER_BOND_MIN:g} mm of effective bond."),
     "skate_cap": dict(material="steel S235 4 mm", process="laser cut 21.8 / 9, countersink 90 deg", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "omni_roller": dict(material="sleeve CuSn8 (CW453K), tread polyether polyurethane (PTMEG), cast, 86 Shore A +-3", process="turn the sleeve, blast it, primer, cast the polyurethane, turn the barrel", finish="none", price=21.0,
@@ -250,9 +256,9 @@ def skate_parts(tw=TWO):
     core = core.cut(*[cyl(3.6, (L + 18.6 * math.cos(t), 30, 18.6 * math.sin(t)), (L + 18.6 * math.cos(t), 60, 18.6 * math.sin(t))) for t in [2 * math.pi * k / 10 for k in range(10)]])
     c = S.TIP_R - 12.0
     tread = rv([(24, -9), (24.6, -11), (27, -12), (c, -12)] + [(c + 12 * math.sin(t), -12 * math.cos(t)) for t in [math.pi * k / 24 for k in range(1, 24)]] + [(c, 12), (27, 12), (24.6, 11), (24, 9), (26.5, 9), (26.5, -9)])
-    y0, y1 = YM + HB, tw - 5.0
+    y0, y1 = YM + HB, tw - SKATE_LAND
     boss = rv([(7.5, y0 - tw), (10.0, y0 - tw), (10.0, y0 + 1 - tw), (11.0, y0 + 1 - tw), (11.0, y1 - tw), (7.5, y1 - tw)])
-    cap = cyl(10.9, (L, tw + 5, 0), (L, tw + 9, 0))
+    cap = cyl(10.9, (L, tw + SKATE_LAND, 0), (L, tw + SKATE_HEAD, 0))
     return core, tread, boss, cap
 
 
@@ -384,7 +390,7 @@ def build():
         # ---- tip
         sh = f"tip_shaft_{s}"
         if sd > 0:
-            add(sh, W(solid(skate_parts()[2].fuse(cyl(7.5, (S.ARM_L, YM - HB - BOND_L, 0), (S.ARM_L, TWO - 5.0, 0))))), T0, key="tip_shaft_head", render="steel", rho="steel")
+            add(sh, W(solid(skate_parts()[2].fuse(cyl(7.5, (S.ARM_L, YM - HB - BOND_L, 0), (S.ARM_L, TWO - SKATE_LAND, 0))))), T0, key="tip_shaft_head", render="steel", rho="steel")
         else:
             add(sh, W(cyl(7.5, (S.ARM_L, YM - SH_L / 2, 0), (S.ARM_L, YM + SH_L / 2, 0))), T0, render="steel", rho="steel")
         for k, F in ((0, lambda q: q), (1, flip)):
@@ -406,7 +412,7 @@ def build():
                 if k:
                     add(bs, W(F(boss)), T0, key="skate_boss", render="alu", rho="al7075")
                 add(cp, W(F(cap)), T0, key="skate_cap", render="steel", rho="steel")
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, tw + 9, 0)), nd, [cp, c0, sh], head="FHCS", grade="10.9", L=25, precut=(c0,), step="A2 tip wheels"))       # flush: the plates and the light line are near
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, tw + SKATE_HEAD, 0)), nd, [cp, c0, sh], head="FHCS", grade="10.9", L=TIP_M8_L, precut=(c0,), step="A2 tip wheels"))       # flush: the plates and the light line are near
                 K += [(f"skate_tread_{s}{k}", c0, "moulded on"), (bs if k else sh, c0, "slide fit 22 H7/h7, clamped by the M8")] + ([(bs, sh, "bonded on the shaft")] if k else [])
                 bn = f"tip_clutch_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 16, YM))), T0, key="csk", render="steel", mass=0.075, kind="cots")
@@ -420,7 +426,7 @@ def build():
                 add(bs, W(F(boss)), T0, key="omni_boss", render="alu", rho="al7075")
                 for m, p in enumerate(omni_screw_pts(30.0 * k)):
                     J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], head="BHCS", L=20, precut=(c0,), step="A2 tip wheels"))
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="FHCS", grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="FHCS", grade="8.8", L=TIP_M8_L, precut=(c0,), step="A2 tip wheels"))
                 K += [(f"omni_rollers_{s}{k}", c0, "each on its hardened pin, running fit; laid in while the wheel's three plates are apart"), (bs, sh, "slide fit 15 H7/h6")]
                 bn = f"tip_bearing_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 11, YM + HB - 11))), T0, key="6202", render="steel", mass=0.045, kind="cots")

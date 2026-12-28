@@ -121,6 +121,30 @@ def ring():
     row("tightening", "ring under 10 x M4", "compression of the bosses", p4 / (math.pi * (A.R_BOSS ** 2 - 2.25 ** 2)), SY["al"])
 
 
+def tip_threads(overlap=A.BOND_L):
+    """Geometric M8 engagement at each tip, outer and inner. All lengths in mm.
+
+    A countersunk length starts at the head face. The inner skate boss
+    projects beyond the end of the shaft. Its projection adds to the grip.
+    """
+    if not math.isfinite(overlap) or not 0 < overlap <= A.INNER_BOSS_L:
+        raise ValueError("inner boss overlap")
+    outer = A.TIP_M8_L - (A.SKATE_HEAD + A.SKATE_LAND)
+    inner = outer - (A.INNER_BOSS_L - overlap)
+    rear = A.TIP_M8_L - (A.TW + A.OMNI["t"] / 2 - A.YM - A.SH_L / 2)
+    if min(outer, inner, rear) <= 0:
+        raise ValueError("no tip thread engagement")
+    return dict(F0=outer, F1=inner, R0=rear, R1=rear)
+
+
+def inner_bond_min(torque_Nm, side_N, factor=1.5, shear_MPa=BOND):
+    """Uniform 15 mm cylindrical lap with combined torsion and axial shear."""
+    if (not all(math.isfinite(x) for x in (torque_Nm, side_N, factor, shear_MPa))
+            or min(factor, shear_MPa) <= 0):
+        raise ValueError("inner bond assumptions")
+    return factor * math.hypot(torque_Nm * 1000 / 7.5, side_N) / (math.pi * 15 * shear_MPa)
+
+
 def tip():
     yb = [A.YM + 8.0, A.YM - 8.0]                                   # clutches side by side (rear: 6202 at +-10.5)
     c, o = A.COTS["csk"], A.COTS["6202"]
@@ -144,8 +168,12 @@ def tip():
     row("LC5", "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, FL) / (math.pi * 35 * 32), BOND)
     row("LC5", "skate boss on the shaft", f"bond 15 x {A.BOND_L:g}, inner wheel", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * A.BOND_L), BOND)
     p8 = preload(8, "10.9")
-    row("tightening", "M8 in the tip shaft", f"thread shear, {A.BOND_L:g} mm in C45", p8 / (math.pi * 8 * 0.75 * A.BOND_L), 0.577 * SY["c45"])
-    row("tightening", "M8 in the rear tip shaft", "thread shear, 10.5 mm in CF53", preload(8, "8.8") / (math.pi * 8 * 0.75 * 10.5), 0.577 * SY["c45"])
+    threads = tip_threads()
+    front = min(threads["F0"], threads["F1"])
+    # Preserve the smaller historical allowance on the rear shaft.
+    rear = min(10.5, threads["R0"], threads["R1"])
+    row("tightening", "M8 in the tip shaft", f"thread shear, {front:g} mm in C45", p8 / (math.pi * 8 * 0.75 * front), 0.577 * SY["c45"])
+    row("tightening", "M8 in the rear tip shaft", f"thread shear, {rear:g} mm credited in CF53", preload(8, "8.8") / (math.pi * 8 * 0.75 * rear), 0.577 * SY["c45"])
     row("tightening", "skate wheel core", "M8 clamp on the web between the bearing seats", p8 / (math.pi * (11 ** 2 - 5.5 ** 2)), 170.0)
     omni("LC5", FN, f"{FN:.0f} N", 1.5)
     p5 = preload(5, "8.8")
@@ -285,6 +313,10 @@ def weight():
         row(lc, "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, W1L) / (math.pi * 35 * 32), BOND, need=need)
         if A.TW2 in wheels:
             row(lc, "skate boss on the shaft", f"bond 15 x {A.BOND_L:g}, inner wheel (the outer one's boss is the shaft's head)", math.hypot(Tw * 1e3 / 7.5, W1L) / (math.pi * 15 * A.BOND_L), BOND, need=need)
+            # Distinct manufacturing check. A geometrically complete bore
+            # does not establish how much effective bond the process leaves.
+            row(lc, "inner boss process", "minimum effective bond length", min(A.BOND_L, A.INNER_BOND_MIN),
+                inner_bond_min(Tw, W1L, 1.0), "mm", need, inverse=True)
         row(lc, "skate wheel on its boss", "slip torque of the M8 clamp on one ring face, no bond", MU * p8 * face(5.5), Tw, "N m", need, inverse=True)
         if lc == "LC7":
             omni(lc, P, f"{P:.0f} N", need)
@@ -543,6 +575,9 @@ def main():
           f"At full load the existing rating permits {target['side_at_full_load_N']:.3f} N sideways at that factor.")
     print(f"LC7 torque {target['clutch_demand_Nm']:.5f} N m. One clutch needs {target['single_min_Nm']:.5f} N m at SF 1.30. "
           f"At SF 2.00 for the pair, each share must stay below {100 * target['largest_share_at_pair_target']:.3f}%.")
+    required = inner_bond_min(target["clutch_demand_Nm"], W1L)
+    print(f"LC7 inner boss effective bond >= {required:.5f} mm at {BOND:g} MPa and SF 1.50. "
+          f"Shaft recess at most {A.INNER_BOSS_L - required:.5f} mm with perfect coverage.")
     dn, dl, tw = x["defl"]
     print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
     print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))

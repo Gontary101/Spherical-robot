@@ -72,3 +72,37 @@ The [wheel specification](../cad/README.md) distinguishes 20,000 applications fr
 
 - [Current mission scoring](../autonomy/play.py) and [recording checks](../demo/film/filmspec.py) use 80/90 N front/rear sideways. The mission score alone misses short blows. [Recordings](../demo/record.py) use the filtered in-plane tip resultant at 15 Hz, tip contact components and wheel loads at 100 Hz. Each category permits at most one excursion over its repeated threshold per recording, with a separate absolute ceiling. This counting rule cannot establish fatigue life.
 - [Frozen stairs](../stairs/next/cl.py) apply 80 N sideways to both tips, the full filtered tip vector and a separate per-wheel check. [Their implementation](../stairs/next/roll.py) still uses 260/520 N sideways and evaluates axial impacts at the arm root. The recorder measures tip contact. Compare the same signal, location and bandwidth before interpreting different pass counts.
+
+### Front skate boss and M8 engagement
+
+The adhesive lap and the screw engagement describe different interfaces. The
+countersunk M8 × 25 starts at the flush head face. On the outer wheel 14.00 mm
+of cap and web leave 11.00 mm in the steel shaft. On the inner wheel the boss
+stands 0.05 mm proud in the nominal assembly. That extra grip leaves 10.95 mm.
+The two rear joints have 12.15 mm each. The check continues to credit the
+smaller historical 10.50 mm on the rear pair. [The stack test](../cad/test_tip_stack.py)
+cuts these four actual joints with the CAD kernel. Geometric engagement is an
+upper bound on fully formed threads. Check lead-in, runout and tap depth.
+
+In the front shaft the shorter engagement gives a simple thread-shear factor of
+2.025 against a 1.50 requirement, down from 2.209 with the adhesive length.
+The cylindrical bond has diameter 15 mm. Under the uniform shear approximation
+its effective length in mm must satisfy
+
+    L ≥ SF × hypot(1000 T / 7.5, H) / (π × 15 × τ).
+
+Here T is in N·m, H in N and τ in MPa. At the centred LC7 contact, T = 14.02045,
+H = 80, SF = 1.50 and τ = 5 give **11.91182 mm**. The machined boss is 12 mm long.
+The original instruction permitting a 0.40 mm projection could leave only
+11.60 mm on the shaft. The updated instruction restricts the projection to
+0.05–0.08 mm and independently requires at least 11.92 mm of effective lap.
+The nominal CAD volume and fastener placements are unchanged. This adds a
+separate process check to the 110 earlier hand calculations.
+
+This narrow window requires an installed gauge measurement and process trials.
+Only 0.03 mm separates the nominal overlap from the process requirement.
+Chamfers, voids, slip, peel, off-centre contact and fatigue may invalidate the
+uniform stress model. At nominal overlap an adverse longitudinal offset of
+about 0.116 mm already uses the remaining torque margin. A larger clutch
+rating by itself cannot improve this bond. No release for manufacture follows
+from the nominal calculation.
