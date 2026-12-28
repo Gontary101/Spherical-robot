@@ -56,7 +56,7 @@ def exercise(wave, journal, folder):
         return case
 
     control = check("control", None, {})
-    control["expected"] = not control["issues"]
+    control["expected"] = not control["issues"] and control["audio"]["matches_control"]
 
     y = x.copy()
     y[frame:] = x[:-frame]

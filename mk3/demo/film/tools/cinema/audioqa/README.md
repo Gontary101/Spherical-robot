@@ -15,7 +15,7 @@ répertoire `tools/cinema/audioqa`, choisir un nom de rapport neuf.
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
 P=python3
-M=/workspace/GYRA-Gravite-Film.wav
+M=/workspace/GYRA-Gravite-Master.wav
 F=/workspace/GYRA-Mk3-Gravite.mp4
 
 "$P" -B audioqa.py "$M" "$F" --report son.json
@@ -82,7 +82,7 @@ Ces seuils de comparaison complémentaires visent ce mix et cet encodage
 à 320 kbit/s. Ils laissent de la marge aux pertes de l’AAC. Sur le témoin,
 la pire fenêtre active de 5 ms a un rapport signal/écart de 10,67 dB et
 l’écart absolu de niveau reste sous 0,65 dB. Le rapport signal/écart global
-vaut 37,27 et 38,83 dB. La similarité à zéro minimale vaut 0,99808.
+vaut 37,28 et 38,84 dB. La similarité à zéro minimale vaut 0,99808.
 Les silences, les signaux périodiques et les perturbations très brèves ou
 faibles peuvent rendre une mesure de retard ambiguë. La recherche de retard
 ne date pas précisément les défauts au-delà de sa plage. Le rapport de
@@ -95,12 +95,13 @@ différence mesure une erreur de signal, sans quantifier la qualité perçue.
 "$P" -B rehearsal.py "$M" --report nouvel-essai.json
 ```
 
-Les 12 tests numériques couvrent notamment les horloges, l’amorçage, la
+Les 13 tests contrôlent la cohérence du mix avec l’édition, les horloges, l’amorçage, la
 fin du programme, la corrélation directe comparée à la FFT, la polarité
 et la permutation des canaux. Le second script réencode uniquement le
 master fourni et trois variantes volontairement dégradées dans des fichiers
 audio temporaires. Il les supprime à la fin. `rehearsal.json` consigne
-l’essai local. Les quatre flux conservent leurs horodatages et passent le
+l’essai local. Le témoin intact doit aussi reproduire les 5 945 paquets AAC
+de référence avec la version de FFmpeg indiquée. Les quatre flux conservent leurs horodatages et passent le
 contrôle de niveau global à −16,0 LUFS et −2,9 dBTP.
 
 | Entrée de l’encodeur | Observation sur l’AAC décodé | Décision son |

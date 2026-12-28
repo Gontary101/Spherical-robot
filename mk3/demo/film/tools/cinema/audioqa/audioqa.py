@@ -22,10 +22,10 @@ FPS, RATE, FRAMES = 24, 48000, 3043
 SAMPLES = FRAMES * (RATE // FPS)
 AAC = 1024
 # Pinned independently against cinema/edition.json.
-WAV_SHA = "64dd06487a68050e29c6d42a63f5b9861bb59ce4af6cb79e716fc43e9515ec98"
-JOURNAL_SHA = "18badde49b04bb07fefd0f2508a365e7846afa04ce4af16e790718bd407cd166"
+WAV_SHA = "139eced901dc272fb710ae98236c6a6f8161c1ad80ca0fa6d9fb16f209140bcb"
+JOURNAL_SHA = "a6edb829f43188e52528beec02849ac315699b05d5583c2133d85c6681997fb3"
 # FFmpeg 7.1.5-0+deb13u1, native AAC, 320k, same WAV, including the priming packet.
-PACKETS_SHA = "03f1fc7af9aa3c9fbdbd84b1cf59eb13765fb6bf0da1d2ead53ebb92dc3609be"
+PACKETS_SHA = "2192a8e13fbb9522588529d53f20edf743c6e1808aaeafe4be167239d4b2038f"
 FFMPEG = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-xerror",
           "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1"]
 WIDTH, HOP, RADIUS = 12000, 6000, 2048

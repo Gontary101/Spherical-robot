@@ -1,4 +1,6 @@
-"""Numerical and packet regression tests. No media or project files needed."""
+"""Numerical and edition regression tests. No media or encoder needed."""
+
+import json
 
 from pathlib import Path
 import tempfile
@@ -17,6 +19,21 @@ def packets():
     result[0].update(flags="KD_", side_data_list=[
         dict(side_data_type="Skip Samples", skip_samples=qa.AAC, discard_padding=0)])
     return result
+
+
+class Edition(unittest.TestCase):
+    def test_audio_control_belongs_to_delivery_edition(self):
+        folder = Path(__file__).resolve().parent
+        edition = json.loads((folder.parent / "edition.json").read_bytes())
+        witness = json.loads((folder / "rehearsal.json").read_bytes())
+        self.assertEqual(qa.WAV_SHA, edition["audio"])
+        self.assertEqual(qa.JOURNAL_SHA, edition["sound_journal"])
+        self.assertEqual(witness["wave_sha256"], qa.WAV_SHA)
+        self.assertEqual(witness["journal_sha256"], qa.JOURNAL_SHA)
+        self.assertTrue(witness["passed"])
+        audio = witness["cases"]["control"]["audio"]
+        self.assertEqual(audio["packets_sha256"], qa.PACKETS_SHA)
+        self.assertTrue(audio["matches_control"])
 
 
 class Clocks(unittest.TestCase):
