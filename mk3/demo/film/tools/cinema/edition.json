@@ -20,7 +20,7 @@
     }
   },
   "assembly": {
-    "film.json": "01d8a4b50b3b4d2cc28a59a1cb10eea46fd468027bd0ce973ed25e662c8f6022",
+    "film.json": "3a72653e267f2b6cbfdf938e93a96cfc055ebfdb4feb7cac644af01a9ba2e4e5",
     "film_robot.json": "9e7f7c0114b851fdfc055bbd0270b95cd97a05bb86e4232be128cd9c82a9f158",
     "unfold.json": "c65a444202201001dd946bd52447c7d33516fcc297c693bc24ef42e680f86ba6",
     "robot_build.json": "8927570fa32d1a081d3fc554e74a6a64507d9c85b32879ea29646c71f907b238",
@@ -42,7 +42,7 @@
     "robot_proof.json": "49a541d074f2f3cb840227d36b3fdc430b52f8943d436731a0f2cf5d76a186c8",
     "sequence.json": "4b72cb3abb1cc9e26600a23a7539fef81f0906ce0eba84378000bb520aec17b5"
   },
-  "audio": "64dd06487a68050e29c6d42a63f5b9861bb59ce4af6cb79e716fc43e9515ec98",
+  "audio": "139eced901dc272fb710ae98236c6a6f8161c1ad80ca0fa6d9fb16f209140bcb",
   "takes": {
     "unfold": "c65a444202201001dd946bd52447c7d33516fcc297c693bc24ef42e680f86ba6",
     "round_wide": "2d4256eac54a6f83330d812424aa77515f548aadc3aacea525efaa050f967419",
@@ -64,7 +64,8 @@
     "assembly": "31a866d4c89a0145ea6322299114a08fbec2482479274158a8a05b70cc6355d6",
     "editor": "cfcd08fe6b49b0ced79f47dda7fd98af2e1a2b6e763913156802302db9212c34",
     "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
-    "lane": "0d3383d230db09aa1eacb57152959b516362e3090deb07eb1fec291ec66232c3"
+    "lane": "0d3383d230db09aa1eacb57152959b516362e3090deb07eb1fec291ec66232c3",
+    "crowd": "2a1ac91159a6861658b0f699e1109322b91bdba7147b542bfd3b92fcf74dd745"
   },
   "shots": {
     "r_parts": {
@@ -266,12 +267,12 @@
       "scene": "studio"
     }
   },
-  "sound_journal": "18badde49b04bb07fefd0f2508a365e7846afa04ce4af16e790718bd407cd166",
+  "sound_journal": "a6edb829f43188e52528beec02849ac315699b05d5583c2133d85c6681997fb3",
   "cad_id": "42b2f4c0b5b31d19",
   "blender": "5.0.1",
   "models": {
     "camera_guide": "943ec548fccbabc601bc1953c0b7b7cfd7101cee2526d25ebcb044bf6617541c",
-    "camera_edit": "01d8a4b50b3b4d2cc28a59a1cb10eea46fd468027bd0ce973ed25e662c8f6022",
+    "camera_edit": "3a72653e267f2b6cbfdf938e93a96cfc055ebfdb4feb7cac644af01a9ba2e4e5",
     "bench": "9e7f7c0114b851fdfc055bbd0270b95cd97a05bb86e4232be128cd9c82a9f158",
     "raw": "042a52e686e40382a711dad2edaff40be9a4186931ca82c71fa21eb56f7b6630"
   },
@@ -295,5 +296,25 @@
     "inventory": "888cfabb9092c631707bf41c68afd53e4e75c3edbedd83807372a4f8dfe2c943",
     "patch": "322ee701890f8a83f1dfbb3ecadbbb96fabd07aaeef231c54968a51ac452fbb8",
     "program_patch": "7e148d6dc79fae873558f0cd6eda45bc1d02d1837e5e7a5e373757419e23594d"
+  },
+  "crowd": {
+    "scope": [
+      "people",
+      "kerb_low",
+      "wide",
+      "cafe",
+      "desk",
+      "sense"
+    ],
+    "inventory": "5a01ad075b6b6a1d50b6556606e2ba864fbee65b5288c17f787c4a0cf7b340a6",
+    "patches": {
+      "stride.patch": "aa04e25b45b3d67cbf6534f91d710c71ee56c32a1a3a752b70f75f08289bd968",
+      "crossing.patch": "b9ead461c06a6771aa37f97b4efde44ca4a4160d16f8d4cfdb2882a4d3f5ce0e",
+      "crowd.patch": "94bda2cfdea8c43f02d625fa242c59888d16ae9c6d6f57963fdb9f145d2778ee"
+    },
+    "revisions": {
+      "mk3/demo/film/people.py": "7ba4162b3abaabcd14fffda4316b69255822b94b5dcad7498b8e2a524b5e5ef3",
+      "mk3/demo/film/film.json": "6c9e874aea1382af0fedbdb4abbb4d65c33dc5f94e7b48a310e9c46535f82f5e"
+    }
   }
 }

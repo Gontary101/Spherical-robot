@@ -64,6 +64,17 @@ the `walk.patch` correction to walker pose, applied in a temporary import
 tree. See the [two full geometry checks](observations/lane/) and the
 `gait` entry in the edition. The base manifest and takes are unchanged.
 
+The six pedestrian shots use the separate `crowd` entry. Each runs in a
+private import tree. The program verifies the walk and the shot list before
+loading the stage. `stride.patch` changes the walkers and `crossing.patch`
+changes two camera setups. The `people` excerpt starts later in its take.
+`crowd.patch` also removes two loose objects on the street from that shot.
+The mesh check uses exact vertex indices and refuses a different source.
+All six programs retain the original film positions, durations, robot
+recordings and CAD. Use the journal and WAV identified in `edition.json`
+to match the pan to the crossing. An older score can have exactly the same
+duration and fail this check.
+
 To distribute shots or retry interrupted work, give one or more shot IDs
 after the root. The following two commands render and grade one shot.
 

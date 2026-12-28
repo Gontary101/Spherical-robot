@@ -27,6 +27,19 @@ LENGTHS = dict(zip(
     [72, 216, 53, 62, 58, 86, 60, 120, 156, 192, 96, 168, 120, 384, 192, 240,
      96, 163, 144, 149, 144, 72], strict=True))
 BENCH = {'r_drive', 'r_arm', 'r_pack', 'r_section'}
+CROWD = frozenset({'people', 'kerb_low', 'wide', 'cafe', 'desk', 'sense'})
+
+
+def pass_name(sid):
+    if sid in CROWD:
+        return 'crowd'
+    return {'r_assembly': 'assembly', 'lane': 'lane'}.get(sid, 'picture')
+
+
+def check_crowd(edition):
+    scope = edition['crowd']['scope']
+    need(len(scope) == len(CROWD) and set(scope) == CROWD, 'crowd change out of scope')
+    need(all(not edition['shots'][s]['track'] for s in scope), 'crowd cannot use market camera')
 
 
 def need(condition, why):
@@ -92,6 +105,7 @@ def timing(score):
 
 def contract(journal, wave):
     edition = read(HERE / 'edition.json')
+    check_crowd(edition)
     need(list(edition['shots']) == list(LENGTHS), 'changed camera list')
     need(sha(journal) == edition['sound_journal'], 'unknown audio journal')
     score = read(journal)
@@ -128,7 +142,7 @@ def compare(edition, row, r):
     need(r['cad_sha256'] == edition['assembly']['robot.glb'] and s['cad'] == edition['cad_id'],
          f'{sid} geometry')
     need(s['world'] == edition['worlds'][p['scene']]['sha1'][:16], f'{sid} scene')
-    need(s['pass_script'] == scripts[{'r_assembly': 'assembly', 'lane': 'lane'}.get(sid, 'picture')]
+    need(s['pass_script'] == scripts[pass_name(sid)]
          and r['generator'] == scripts['editor'] and r['typography'] == scripts['typography']
          and s['blender'] == edition['blender'], f'{sid} edition')
     need((s['quality'], s['minimum'], s['mist'], s['no_mist'], s['track']) ==

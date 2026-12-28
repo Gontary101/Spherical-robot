@@ -89,3 +89,15 @@ zero at the original limits over all 144 frames. The camera, robot history
 and duration are unchanged. The selection applies only to the six seconds
 of the guided market take. Keep the two check reports with their own
 program and inventory digests.
+
+### Pedestrian shots, revision 51
+
+The edit moves the lowered-kerb camera 20 cm along the horizontal axis.
+The crossing with pedestrians now starts 4.75 s into the same recording
+and includes the avoidance manoeuvre. These two changes preserve the
+22 shot durations, all 3,043 film timestamps and the 14 source recordings.
+The mix uses the revised view and source times for spatial sound.
+The six pedestrian shots share the updated stride. The market slope still
+uses its own isolated pass. Two pieces of litter under the robot were
+removed from the crossing set after verifying the source mesh. No street
+contact in the dynamics log has been removed.

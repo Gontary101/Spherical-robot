@@ -13,6 +13,13 @@ import deliver
 
 HERE = Path(__file__).resolve().parent
 need, sha = deliver.need, deliver.sha
+CROWD_PATCHES = {'mk3/demo/film/people.py': 'stride.patch',
+                 'mk3/demo/film/film.json': 'crossing.patch'}
+
+
+def inventory(paths, changes):
+    manifest = ''.join(f'{v}  {k}\n' for k, v in {**paths, **changes}.items())
+    return hashlib.sha256(manifest.encode()).hexdigest()
 
 
 def contract():
@@ -46,10 +53,13 @@ def contract():
          and paths[gait['path']] == gait['original'], 'market change out of scope')
     need(sha(HERE / 'walk.patch') == gait['patch']
          and sha(HERE / 'lane.patch') == gait['program_patch'], 'market patches')
-    revised = paths.copy()
-    revised[gait['path']] = gait['revised']
-    manifest = ''.join(f'{v}  {k}\n' for k, v in revised.items())
-    need(hashlib.sha256(manifest.encode()).hexdigest() == gait['inventory'], 'market inventory')
+    need(inventory(paths, {gait['path']: gait['revised']}) == gait['inventory'], 'market inventory')
+    deliver.check_crowd(spec)
+    crowd = spec['crowd']
+    need(crowd['revisions'].keys() == CROWD_PATCHES.keys(), 'crowd inputs')
+    need(crowd['patches'] == {k: sha(HERE / k) for k in (*CROWD_PATCHES.values(), 'crowd.patch')},
+         'crowd patches')
+    need(inventory(paths, crowd['revisions']) == crowd['inventory'], 'crowd inventory')
     return spec, paths
 
 
@@ -71,22 +81,40 @@ def lane_program(spec):
     return patched(HERE / 'reel.py', 'lane.patch', spec['scripts']['lane'])
 
 
+def crowd_program(spec):
+    return patched(HERE / 'reel.py', 'crowd.patch', spec['scripts']['crowd'])
+
+
+def import_tree(root, stage, spec, paths, changes, patches):
+    """Keep pass-specific imports private and share only the persistent output directory."""
+    bodies = {key: patched(root / key, diff, changes[key]) for key, diff in patches.items()}
+    stage.mkdir()
+    for name in paths:
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if name in bodies:
+            target.write_bytes(bodies[name])
+        else:
+            target.symlink_to((root / name).resolve())
+    check_inputs(stage, {**paths, **changes}, {}, spec)
+    # edit.py reads and writes root/out directly, independently of FILM_OUT.
+    (stage / 'out').symlink_to((root / 'out').resolve(), target_is_directory=True)
+    return stage
+
+
 def lane_tree(root, stage, spec, paths):
     """Build a private import tree for the four walkers on the market slope."""
     gait = spec['gait']
     key = gait['path']
     need(sha(root / key) == gait['original'], 'unexpected base gait')
-    body = patched(root / key, 'walk.patch', gait['revised'])
-    stage.mkdir()
-    for name in paths:
-        target = stage / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if name == key:
-            target.write_bytes(body)
-        else:
-            target.symlink_to((root / name).resolve())
-    check_inputs(stage, {**paths, key: gait['revised']}, {}, spec)
-    return stage
+    return import_tree(root, stage, spec, paths, {key: gait['revised']}, {key: 'walk.patch'})
+
+
+def crowd_tree(root, stage, spec, paths):
+    """Apply the crossing edit and pedestrian motion together, independently of lane."""
+    for key in CROWD_PATCHES:
+        need(sha(root / key) == paths[key], f'unexpected crowd input {key}')
+    return import_tree(root, stage, spec, paths, spec['crowd']['revisions'], CROWD_PATCHES)
 
 
 def source_for(opts, name):
@@ -163,28 +191,32 @@ def run(opts, spec, paths):
     need(len(set(shots)) == len(shots) and set(shots) <= set(spec['shots']), 'unknown or repeated shot')
     scenes = {spec['shots'][s]['scene'] for s in shots}
     check_inputs(opts.root, paths, {s: getattr(opts, s) for s in scenes}, spec)
-    program = assembly_program(spec)
     env = environment(opts)
     with tempfile.TemporaryDirectory() as name:
         temp = Path(name)
-        assembly = temp / 'assembly.py'
-        assembly.write_bytes(program)
-        lane = temp / 'lane.py'
-        lane.write_bytes(lane_program(spec))
-        if 'lane' in shots:
-            market = lane_tree(opts.root, temp / 'market', spec, paths)
+        programs = {'picture': HERE / 'reel.py'}
+        for key, builder in [('assembly', assembly_program), ('lane', lane_program),
+                             ('crowd', crowd_program)]:
+            programs[key] = temp / (key + '.py')
+            programs[key].write_bytes(builder(spec))
+        roots = {'picture': opts.root, 'assembly': opts.root}
+        for key, builder in [('lane', lane_tree), ('crowd', crowd_tree)]:
+            if any(deliver.pass_name(s) == key for s in shots):
+                roots[key] = builder(opts.root, temp / key, spec, paths)
         print(f'Checked {len(paths)} inputs, {len(scenes)} stages and the selected passes.', flush=True)
         if opts.mode == 'check':
             return
         for shot in shots:
+            key = deliver.pass_name(shot)
+            root = roots[key]
             if opts.mode != 'edit':
-                path = {'r_assembly': assembly, 'lane': lane}.get(shot, HERE / 'reel.py')
-                root = market if shot == 'lane' else opts.root
-                args = render_args(spec, root, shot, path, opts.mode)
+                args = render_args(spec, root, shot, programs[key], opts.mode)
                 subprocess.run([opts.python, '-B', '-u', *args], env=env, check=True)
             if opts.mode in ('all', 'edit'):
+                meta = deliver.read(root / 'out/raw/cinema' / shot / 'meta.json')
+                need(meta['pass_script'] == spec['scripts'][key], f'{shot} render pass')
                 subprocess.run([opts.python, '-B', '-u', HERE / 'edit.py',
-                                '--root', opts.root, shot], env=env, check=True)
+                                '--root', root, shot], env=env, check=True)
 
 
 def main():

@@ -1,0 +1,49 @@
+--- reel.py
++++ reel.py
+@@ -22,6 +22,11 @@
+ home=root/'mk3/demo/film'
+ for key,value in dict(ROBOT=root/'robot',WORKSHOP='/content/master/workshop.blend',CAMPUS='/content/campus.blend',FILM_OUT=root/'out',BPY=sys.executable,FPY=sys.executable,SEQ=root/'robot/sequence.json').items():
+  os.environ.setdefault(key,str(value))
++# Walking pass. Stage the new edit and gait together. The slope uses a different pass.
++if args.shot not in ('people','kerb_low','sense','wide','cafe','desk') or args.track:
++ raise ValueError('outside the crowd pass')
++for k,h in [('people.py','7ba4162b3abaabcd14fffda4316b69255822b94b5dcad7498b8e2a524b5e5ef3'),('film.json','6c9e874aea1382af0fedbdb4abbb4d65c33dc5f94e7b48a310e9c46535f82f5e')]:
++ if hashlib.sha256((home/k).read_bytes()).hexdigest()!=h:raise ValueError('crowd input '+k)
+ sys.path.insert(0,str(home))
+ os.chdir(home)
+ import robot_shots as RS
+@@ -59,6 +64,34 @@
+ if args.track:
+  s=FS.shot(F,'lane'); q=json.load(open(root/'guide.json'))
+  s.update(q);s['id']='lane';s['overlays']=[];s['camera']={'pos': [12.65, 26.8, 5.25], 'off': [1.32, 0.1, 0.38], 'aim': 'robot', 'lens': {'k': [[0, 35.6], [0.26, 35.6], [1, 39.5]]}, 'fstop': 9, 'hand': 0.2, 'shutter': 0.3}
++# Two loose pieces of street dressing are directly on the tyre paths.
++# Remove these complete props in the loaded set, before contact and lighting.
++if args.shot == 'people':
++ _environment = BF.environment
++ def prepared_set(geoms, s=None):
++  result = _environment(geoms, s)
++  import bmesh
++  mesh = BF.bpy.data.objects['cigarette_ends'].data
++  coords = np.empty((len(mesh.vertices), 3), dtype=np.float32)
++  mesh.vertices.foreach_get('co', coords.ravel())
++  if hashlib.sha256(coords.astype('<f4').tobytes()).hexdigest() != '020fd42820b2f8920e4636656d3ccbe9e89e2261e970d919f1c2b9a1136264e6':
++   raise ValueError('different scatter or vertex order')
++  pick = set(range(16665, 17370)) | set(range(20895, 21600))
++  # Each end has a paper sleeve, ash and a filter with separate UV seams.
++  bm = bmesh.new()
++  try:
++   bm.from_mesh(mesh)
++   if any((e.verts[0].index in pick) != (e.verts[1].index in pick) for e in bm.edges):
++    raise ValueError('would cut another piece')
++   bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index in pick], context='VERTS')
++   if (len(bm.verts), len(bm.faces)) != (50550-1410, 16256-448):
++    raise ValueError('unexpected geometry after street cleanup')
++   bm.to_mesh(mesh)
++  finally:
++   bm.free()
++  mesh.update()
++  return result
++ BF.environment = prepared_set
+ RS.ready(F)
+ s=FS.shot(F,args.shot)
+ record=FS.shot_rec(s)

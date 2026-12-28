@@ -1,6 +1,8 @@
 """Small tests of the film builder. No Blender installation needed."""
 import argparse
+import copy
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -43,6 +45,84 @@ class Build(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'unexpected base gait'):
                 p.lane_tree(root, root / 'bad', spec, files)
 
+    def test_crowd_contract(self):
+        spec, paths = p.contract()
+        crowd = spec['crowd']
+        self.assertEqual(set(crowd['scope']), {'wide', 'people', 'kerb_low', 'sense', 'cafe', 'desk'})
+        self.assertEqual(hashlib.sha256(p.crowd_program(spec)).hexdigest(), spec['scripts']['crowd'])
+        self.assertEqual(p.inventory(paths, crowd['revisions']), crowd['inventory'])
+        for field in ('scope', 'patches', 'revisions', 'inventory'):
+            changed = copy.deepcopy(spec)
+            entry = changed['crowd'][field]
+            if field == 'scope':
+                entry[0] = 'lane'
+            elif field == 'inventory':
+                changed['crowd'][field] = '0' * 64
+            else:
+                entry[next(iter(entry))] = '0' * 64
+            with self.subTest(field=field), patch.object(p.deliver, 'read', return_value=changed):
+                with self.assertRaisesRegex(ValueError, 'crowd'):
+                    p.contract()
+        spec['scripts']['crowd'] = spec['scripts']['picture']
+        with self.assertRaisesRegex(ValueError, 'crowd.patch'):
+            p.crowd_program(spec)
+
+    def test_render_and_edit_trees(self):
+        spec, paths = p.contract()
+        people, film = 'mk3/demo/film/people.py', 'mk3/demo/film/film.json'
+        inputs = {k: paths[k] for k in (people, film, 'guide.json')}
+        shots = [*spec['crowd']['scope'], 'lane', 'zebra']
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / people).parent.mkdir(parents=True)
+            for k in (people, film):
+                (root / k).symlink_to(p.HERE.parents[1] / Path(k).name)
+            (root / 'guide.json').symlink_to(p.HERE / 'guide.json')
+            world = root / 'guide.json'
+            spec['worlds']['campus'] = dict(bytes=world.stat().st_size, sha256=p.sha(world))
+            opts = argparse.Namespace(root=root, campus=world, studio=world, python='bpy',
+                                      device='CPU', shots=shots, mode='all')
+            original_run = p.subprocess.run
+            commands = []
+
+            def invoke(args, **kwargs):
+                if args[0] == 'patch':
+                    return original_run(args, **kwargs)
+                program = args[3]
+                edit = program.name == 'edit.py'
+                sid = args[-1] if edit else args[4]
+                stage = args[args.index('--root') + 1]
+                commands.append((sid, edit))
+                key = {'zebra': 'picture', 'lane': 'lane'}.get(sid, 'crowd')
+                expected = {'picture': {}, 'lane': {people: spec['gait']['revised']},
+                            'crowd': spec['crowd']['revisions']}[key]
+                for k, digest in inputs.items():
+                    self.assertEqual(p.sha(stage / k), expected.get(k, digest))
+                    self.assertEqual((stage / k).is_symlink(), k not in expected)
+                    self.assertEqual(p.sha(root / k), digest)
+                self.assertTrue((stage / 'out').samefile(root / 'out'))
+                self.assertEqual(kwargs['env']['FILM_OUT'], str(root / 'out'))
+                if not edit:
+                    self.assertEqual(p.sha(program), spec['scripts'][key])
+                    self.assertEqual('--track' in args, sid == 'lane')
+                    meta = stage / 'out/raw/cinema' / sid / 'meta.json'
+                    meta.parent.mkdir(parents=True)
+                    meta.write_text(json.dumps(dict(pass_script=p.sha(program))))
+
+            (root / 'out').mkdir()
+            with patch.object(p.subprocess, 'run', side_effect=invoke):
+                p.run(opts, spec, inputs)
+                self.assertEqual(commands, [(s, e) for s in shots for e in (False, True)])
+                commands.clear()
+                opts.mode = 'edit'
+                p.run(opts, spec, inputs)
+                self.assertEqual(commands, [(s, True) for s in shots])
+                opts.shots = ['people']
+                meta = root / 'out/raw/cinema/people/meta.json'
+                meta.write_text(json.dumps(dict(pass_script=spec['scripts']['picture'])))
+                with self.assertRaisesRegex(ValueError, 'people render pass'):
+                    p.run(opts, spec, inputs)
+
     def test_market_mesh_witnesses(self):
         spec, paths = p.contract()
         first, revised = [p.HERE / 'observations' / 'lane' / name for name in ('first', 'revised')]
@@ -65,7 +145,8 @@ class Build(unittest.TestCase):
     def test_shot_settings(self):
         spec, _ = p.contract()
         for shot in p.deliver.LENGTHS:
-            program = Path({'r_assembly': 'assembly.py', 'lane': 'lane.py'}.get(shot, 'reel.py'))
+            key = p.deliver.pass_name(shot)
+            program = Path('reel.py' if key == 'picture' else key + '.py')
             full = p.render_args(spec, Path('w'), shot, program, 'all')
             self.assertEqual(full[:4], [program, shot, '--root', Path('w')])
             self.assertEqual('--track' in full, shot == 'lane')

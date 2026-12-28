@@ -261,7 +261,7 @@
       ],
       "camera": {
         "pos": [
-          "X_KERB - 1.10",
+          1.7,
           -20.2,
           0.85
         ],
@@ -285,29 +285,31 @@
       "id": "people",
       "rec": "round",
       "controller": "daily_guided",
-      "from": 1.2,
+      "from": 4.75,
       "dur": 7.0,
       "wind_at": 19.0,
       "scene": "campus",
-      "needs": "autonomy: people cross, it gives way; path in the recording",
-      "note": "nobody nearer than 6 m to the camera",
+      "needs": "Autonomous route with an oncoming pedestrian. Recorded optical centre, body motion and path.",
+      "note": "The pedestrian passes on the robot’s left. The controller switches to going round a person at 9.417 s. Speed stays close to 0.5 m/s.",
       "overlays": [
         "path"
       ],
       "say": true,
       "camera": {
         "pos": [
-          4.0,
-          -14.3,
-          1.45
+          1.2,
+          -11.9,
+          4.2
         ],
         "aim": [
-          6.35,
-          -10.0,
-          0.8
+          5.87,
+          -7.45,
+          0.67
         ],
-        "lens": 28,
-        "fstop": 4
+        "lens": 37,
+        "hand": 0.2,
+        "fstop": 6.3,
+        "shutter": 0.24
       }
     },
     {
