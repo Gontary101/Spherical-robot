@@ -164,3 +164,11 @@ Place it next to `GYRA-Mk3-Gravite.mp4` or select the file in the page.
 The `--poster` option shows the workshop still until the first play
 gesture. It leaves the opening fade and all encoded frames intact.
 The independent D41 route is available in its [map reader](../../../../autonomy/tools/route/README.md).
+
+### Distributed postproduction
+
+The [Cycles layer protocol](layers/README.md) defines independent volume
+renders for four campus scenes, their GPU controls, and the final receipt
+check. The local [FFmpeg 7 launcher](ffmpeg7/README.md) preserves the
+specified BT.709 signalling on the grading host. The registered scene,
+camera, edit and delivery scripts are unchanged.

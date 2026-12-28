@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+"""Preserve output BT.709 tags at the libx264 interface, even when FFmpeg 7 passes in untagged raw RGB."""
+from os import execv
+from sys import argv
+from pathlib import Path
+ffmpeg='/usr/bin/ffmpeg'
+args=argv[1:]
+if '-c:v' in args and args[args.index('-c:v')+1]=='libx264':
+    keys={'-f':'rawvideo','-pix_fmt':'rgb24','-s':'1920x1080','-framerate':'24','-i':'-','-vf':'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+          '-color_primaries':'bt709','-colorspace':'bt709','-color_trc':'bt709','-color_range':'tv','-crf':'15','-profile:v':'high','-g':'48','-video_track_timescale':'24000'}
+    if '-x264-params' in args or not args[-1].endswith('.partial.mp4') or not all(args.count(k)==1 and args[args.index(k)+1]==v for k,v in keys.items()):
+        raise SystemExit('unrecognized film encoder settings')
+    args[-1:-1]=['-x264-params','colorprim=bt709:transfer=bt709:colormatrix=bt709']
+execv(ffmpeg,[ffmpeg,*args])
