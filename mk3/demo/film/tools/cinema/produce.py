@@ -62,6 +62,8 @@ def contract():
     need(inventory(paths, crowd['revisions']) == crowd['inventory'], 'crowd inventory')
     need(sha(HERE / 'people_words.patch') == spec['people_titles']['patch'], 'people title patch')
     people_words(spec)
+    for key in ('paving', 'library'):
+        need(sha(HERE / (key + '.patch')) == spec[key]['patch'], key + ' patch')
     return spec, paths
 
 
@@ -99,6 +101,14 @@ def lane_program(spec):
 
 def crowd_program(spec):
     return patched(HERE / 'reel.py', 'crowd.patch', spec['scripts']['crowd'])
+
+
+def paving_program(spec):
+    return patched(HERE / 'reel.py', 'paving.patch', spec['scripts']['paving'])
+
+
+def library_program(spec):
+    return patched(HERE / 'reel.py', 'library.patch', spec['scripts']['library'])
 
 
 def import_tree(root, stage, spec, paths, changes, patches):
@@ -215,13 +225,17 @@ def run(opts, spec, paths):
         if 'people' in shots and opts.mode in ('all', 'edit'):
             editors['people'] = people_editor(spec, temp / 'crossing_titles')
         for key, builder in [('assembly', assembly_program), ('lane', lane_program),
-                             ('crowd', crowd_program)]:
+                             ('crowd', crowd_program), ('paving', paving_program),
+                             ('library', library_program)]:
             programs[key] = temp / (key + '.py')
             programs[key].write_bytes(builder(spec))
         roots = {'picture': opts.root, 'assembly': opts.root}
-        for key, builder in [('lane', lane_tree), ('crowd', crowd_tree)]:
-            if any(deliver.pass_name(s) == key for s in shots):
-                roots[key] = builder(opts.root, temp / key, spec, paths)
+        if 'lane' in shots:
+            roots['lane'] = lane_tree(opts.root, temp / 'lane', spec, paths)
+        if deliver.CROWD.intersection(shots):
+            # The set-specific passes use the same walkers and camera definitions.
+            tree = crowd_tree(opts.root, temp / 'crowd', spec, paths)
+            roots.update(dict.fromkeys(('crowd', 'paving', 'library'), tree))
         print(f'Checked {len(paths)} inputs, {len(scenes)} stages and the selected passes.', flush=True)
         if opts.mode == 'check':
             return

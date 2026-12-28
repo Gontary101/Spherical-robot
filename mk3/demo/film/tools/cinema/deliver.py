@@ -31,6 +31,10 @@ CROWD = frozenset({'people', 'kerb_low', 'wide', 'cafe', 'desk', 'sense'})
 
 
 def pass_name(sid):
+    if sid == 'wide':
+        return 'paving'
+    if sid == 'desk':
+        return 'library'
     if sid in CROWD:
         return 'crowd'
     return {'r_assembly': 'assembly', 'lane': 'lane'}.get(sid, 'picture')
@@ -42,6 +46,8 @@ def title_name(sid):
 
 def check_crowd(edition):
     need(edition['people_titles']['scope'] == ['people'], 'title change out of scope')
+    need(edition['paving']['scope'] == ['wide'], 'paving change out of scope')
+    need(edition['library']['scope'] == ['desk'], 'library change out of scope')
     scope = edition['crowd']['scope']
     need(len(scope) == len(CROWD) and set(scope) == CROWD, 'crowd change out of scope')
     need(all(not edition['shots'][s]['track'] for s in scope), 'crowd cannot use market camera')

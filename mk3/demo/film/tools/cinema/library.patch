@@ -1,0 +1,99 @@
+--- reel.py
++++ reel.py
+@@ -22,6 +22,11 @@
+ home=root/'mk3/demo/film'
+ for key,value in dict(ROBOT=root/'robot',WORKSHOP='/content/master/workshop.blend',CAMPUS='/content/campus.blend',FILM_OUT=root/'out',BPY=sys.executable,FPY=sys.executable,SEQ=root/'robot/sequence.json').items():
+  os.environ.setdefault(key,str(value))
++# Walking pass. Stage the new edit and gait together. The slope uses a different pass.
++if args.shot not in ('people','kerb_low','sense','wide','cafe','desk') or args.track:
++ raise ValueError('outside the crowd pass')
++for k,h in [('people.py','7ba4162b3abaabcd14fffda4316b69255822b94b5dcad7498b8e2a524b5e5ef3'),('film.json','6c9e874aea1382af0fedbdb4abbb4d65c33dc5f94e7b48a310e9c46535f82f5e')]:
++ if hashlib.sha256((home/k).read_bytes()).hexdigest()!=h:raise ValueError('crowd input '+k)
+ sys.path.insert(0,str(home))
+ os.chdir(home)
+ import robot_shots as RS
+@@ -59,6 +64,84 @@
+ if args.track:
+  s=FS.shot(F,'lane'); q=json.load(open(root/'guide.json'))
+  s.update(q);s['id']='lane';s['overlays']=[];s['camera']={'pos': [12.65, 26.8, 5.25], 'off': [1.32, 0.1, 0.38], 'aim': 'robot', 'lens': {'k': [[0, 35.6], [0.26, 35.6], [1, 39.5]]}, 'fstop': 9, 'hand': 0.2, 'shutter': 0.3}
++if args.shot != 'desk':
++ raise ValueError('outside the library pass')
++
++
++def library_mark():
++    """Book symbols on the fixed side panes of the library, facing the reading room."""
++    import bpy
++    ob = bpy.context.scene.objects['main_building']
++    if ob.hide_render or not np.allclose(ob.matrix_world, np.eye(4)):
++        raise ValueError('library facade placement')
++    # Contact film applied to the interior. World-space corners are checked
++    # against the two lights, leaving a 1 mm trim all round the bronze jambs.
++    panels = [(45824, -.650, .005), (45823, .045, .700)]
++    base, ink, line = [], [], []
++    def block(dst, y0, y1, z0, z1):
++        dst.append([(y0, z0), (y1, z0), (y1, z1), (y0, z1)])
++    for index, lo, hi in panels:
++        face = ob.data.polygons[index]
++        corners = np.array([ob.data.vertices[i].co[:] for i in face.vertices])
++        expected = [(20.09, y, z) for y,z in
++                    ((hi, 1.14), (lo, 1.14), (lo, 3.17), (hi, 3.17))]
++        if (ob.data.materials[face.material_index].name != 'pane_used'
++                or not np.allclose(corners, expected, rtol=0, atol=2e-6)):
++            raise ValueError('library sidelight changed')
++        mid = (lo + hi) / 2
++        block(base, lo+.001, hi-.001, 1.860, 2.220)
++        # Registration rules and a folded folio. All inks are inside the film.
++        for z in (1.877, 2.199):
++            block(line, lo+.001, hi-.001, z, z+.004)
++        for hand in (-1, 1):
++            def point(u, v):
++                return mid + hand*u, 2.040 + v
++            # Quadratic camber of the open pages, two planes per strip.
++            for i in range(12):
++                a, b = i/12, (i+1)/12
++                def page(t, v):
++                    return point(.004 + t*.106, v + .022*(1-(1-t)**2))
++                ink.append([page(a,-.052),page(b,-.052),page(b,.059),page(a,.059)][::hand])
++                ink.append([page(a,-.070),page(b,-.070),page(b,-.063),page(a,-.063)][::hand])
++            ink.append([point(.110,-.048),point(.126,-.048),point(.126,.056),
++                        point(.119,.056),point(.119,-.041),point(.110,-.041)][::hand])
++    # Two-sided, 0.5 mm in front of the zero-thickness glass. Each ink layer
++    # is also a plane. No collision solid or animated geometry is introduced.
++    for title, patches, offset, colour in (
++            ('field', base, .00050, (.027, .107, .119)),
++            ('emblem', ink, .00065, (.865, .821, .690)),
++            ('rule', line, .00065, (.57, .278, .075))):
++        name = 'library_mark_' + title
++        if name in bpy.data.objects:
++            raise ValueError('duplicate library mark')
++        verts, faces = [], []
++        for poly in patches:
++            faces.append(list(range(len(verts), len(verts)+len(poly))))
++            verts.extend((20.09+offset, y, z) for y,z in poly)
++        mesh = bpy.data.meshes.new(name)
++        mesh.from_pydata(verts, [], faces)
++        if mesh.validate() or not all(p.area > 1e-8 for p in mesh.polygons):
++            raise ValueError('invalid sign')
++        mesh.update()
++        material = bpy.data.materials.new(name)
++        material.diffuse_color = (*colour, 1.)
++        material.use_nodes = True
++        bs = material.node_tree.nodes.get('Principled BSDF')
++        bs.inputs['Base Color'].default_value = (*colour, 1.)
++        bs.inputs['Roughness'].default_value = .54
++        mesh.materials.append(material)
++        bpy.data.collections['campus'].objects.link(bpy.data.objects.new(name, mesh))
++    bpy.context.view_layer.update()
++    print('Library sidelight films installed', flush=True)
++
++
++_load_base = BF.environment
++def marked_set(geoms, s=None):
++    ready = _load_base(geoms, s)
++    library_mark()
++    return ready
++BF.environment = marked_set
++
+ RS.ready(F)
+ s=FS.shot(F,args.shot)
+ record=FS.shot_rec(s)

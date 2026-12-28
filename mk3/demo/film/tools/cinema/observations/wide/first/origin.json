@@ -1,0 +1,49 @@
+{
+  "name": "wide",
+  "recording": "round_wide",
+  "sha256": "2d4256eac54a6f83330d812424aa77515f548aadc3aacea525efaa050f967419",
+  "start": 727,
+  "frames": 156,
+  "time": 0.8,
+  "speed": 1.0,
+  "camera": {
+    "pos": [
+      1.2,
+      6.1,
+      2.7
+    ],
+    "aim": [
+      7.4,
+      -5.2,
+      0.8
+    ],
+    "lens": 32,
+    "fstop": 8
+  },
+  "q": {
+    "w": 1920,
+    "h": 1080,
+    "spp": 64,
+    "noise": 0.038
+  },
+  "film_inputs": {
+    "rec": "8c9e19c4e2bee47b",
+    "robot": "42b2f4c0b5b31d19",
+    "people": "789fd7ac2c445ac2",
+    "pads": "d577d8ac730927a3",
+    "blender_film.py": "d00cd5571f3b2ae0",
+    "people.py": "6730980a235cd2fc",
+    "robot_materials.py": "5fd006bbeae62e17",
+    "touch.py": "51f62bf267ec5f59",
+    "wind": "6fe5036248c26771 from 0.000 s",
+    "air": "90bc4ccbc74cc7d5",
+    "leaves": "29df3f4031a9fb01",
+    "world": "5b304bad76e7aa3b",
+    "shot": "bae81e3f338a97ee"
+  },
+  "geometry": "19920cc7a3cf18bb61504ef5e00757004e0e2c5fb63daa2630428b3f9ef751c5",
+  "audit": "f53e4655e5c2b472e3730f7e750d8eb8e3f93ce4286aff26d2feb63bfacc4231",
+  "program": "2a1ac91159a6861658b0f699e1109322b91bdba7147b542bfd3b92fcf74dd745",
+  "inventory": "5a01ad075b6b6a1d50b6556606e2ba864fbee65b5288c17f787c4a0cf7b340a6",
+  "mode": "scene"
+}

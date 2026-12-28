@@ -45,6 +45,22 @@ class Build(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'unexpected base gait'):
                 p.lane_tree(root, root / 'bad', spec, files)
 
+    def test_isolated_set_changes(self):
+        for sid, key, build in [('wide', 'paving', p.paving_program), ('desk', 'library', p.library_program)]:
+            with self.subTest(sid=sid):
+                spec, _ = p.contract()
+                self.assertEqual([s for s in spec['shots'] if p.deliver.pass_name(s) == key], [sid])
+                program = build(spec)
+                self.assertEqual(hashlib.sha256(program).hexdigest(), spec['scripts'][key])
+                self.assertIn(f"if args.shot != '{sid}':".encode(), program)
+                self.assertNotEqual(program, p.crowd_program(spec))
+                spec[key]['scope'].append('people')
+                with self.assertRaisesRegex(ValueError, key + ' change out of scope'):
+                    p.deliver.check_crowd(spec)
+                spec['scripts'][key] = spec['scripts']['crowd']
+                with self.assertRaisesRegex(ValueError, key + '.patch'):
+                    build(spec)
+
     def test_crowd_contract(self):
         spec, paths = p.contract()
         crowd = spec['crowd']
@@ -118,7 +134,8 @@ class Build(unittest.TestCase):
                     self.assertEqual(p.sha(program.parent / 'words.py'), spec['scripts'][titles])
                     self.assertEqual(p.sha(program), spec['scripts']['editor'])
                 if not edit:
-                    self.assertEqual(p.sha(program), spec['scripts'][key])
+                    program_key = {'wide': 'paving', 'desk': 'library'}.get(sid, key)
+                    self.assertEqual(p.sha(program), spec['scripts'][program_key])
                     self.assertEqual('--track' in args, sid == 'lane')
                     meta = stage / 'out/raw/cinema' / sid / 'meta.json'
                     meta.parent.mkdir(parents=True)
@@ -156,6 +173,45 @@ class Build(unittest.TestCase):
         self.assertEqual(new['coverage']['lane'], dict(method='meshes', frames=144, shutter=0.3))
         for k in ('tyre_mm', 'body_above_ground_mm', 'body_lowest', 'displaced'):
             self.assertEqual(old['shots']['lane'][k], new['shots']['lane'][k])
+
+    def test_set_witnesses(self):
+        spec, paths = p.contract()
+        for sid, n, errors, name in [('wide', 156, 508, 'paving'), ('desk', 149, 63, 'library')]:
+            with self.subTest(shot=sid):
+                folders = [p.HERE / 'observations' / sid / k for k in ('first', 'revised')]
+                old, new = [p.deliver.read(f / 'origin.json') for f in folders]
+                self.assertEqual(new, {**old, 'audit': new['audit'], 'program': new['program']})
+                self.assertNotEqual(old['audit'], new['audit'])
+                self.assertEqual(old['program'], spec['scripts']['crowd'])
+                self.assertEqual(new['program'], spec['scripts'][name])
+                self.assertEqual(new['inventory'], spec['crowd']['inventory'])
+                self.assertEqual(new['sha256'], paths['mk3/demo/rec/round_' + sid + '.json'])
+                self.assertEqual(new['geometry'], paths['robot/robot.glb'])
+                self.assertEqual(new['frames'], n)
+                a, b = [p.deliver.read(f / ('verify_' + sid + '.json')) for f in folders]
+                self.assertEqual(len(a['violations']), errors)
+                self.assertEqual(b['violations'], [])
+                for k in ('coverage', 'joined', 'at_the_start'):
+                    self.assertEqual(a[k], b[k])
+                coverage = dict(method='meshes', frames=n, shutter=0.5)
+                for f, report in zip(folders, (a, b)):
+                    info = p.deliver.read(f / 'verified.json')[sid]
+                    self.assertEqual(info['every'], 1)
+                    self.assertIs(info['steps'], True)
+                    self.assertEqual(info['violations'], len(report['violations']))
+                    self.assertEqual(info['world'], report['world'])
+                    self.assertEqual(info['coverage'], coverage)
+                    self.assertEqual(report['coverage'], {sid: coverage})
+                    self.assertEqual(report['shots'][sid]['displaced'], [])
+                    for k, v in info['made_of'].items():
+                        self.assertEqual(v, new['film_inputs'][k])
+                if sid == 'desk':
+                    self.assertEqual([x['frame'] for x in a['violations']], list(range(63)))
+                    self.assertTrue(all('car of the mission' in x['pair'] for x in a['violations']))
+                else:
+                    self.assertEqual([x['frame'] for x in a['violations']
+                                      if x['pair'] == 'person2 / sedge_01_00'], [125, 127, 128])
+                    self.assertEqual(b['shots'][sid]['tyre_mm'], [2.04, 3.64])
 
     def test_shot_settings(self):
         spec, _ = p.contract()

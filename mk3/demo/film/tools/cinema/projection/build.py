@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-EDITION = "cb7a97a7201524ec0c1184ae9331c9d24476d7b803869887df61a813a2e043b3"
-DELIVER = "ff7a2e2a96ec5ea64e1fb932597df7adc1c315dae3ae2a9cba3c044def1f76dd"
+EDITION = "4a5c28866ebe16c8b18a86141e1bb3e9680e871ba1ee970e55e568ffea74a97e"
+DELIVER = "27478ca7c6c90a0520f171dfaec0bb1db90a23f33b9452a01aa44504bbccbfdd"
 CREDITS = "b929d4f5fc08e830e2446d5c1efab351886e14fb25a2bd17314e46c7746876c3"
 
 

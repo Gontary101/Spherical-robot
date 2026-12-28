@@ -1,7 +1,14 @@
 # GYRA Mk3
 
 **CAD and simulation only. Nothing has been built or measured.** See the [verification report](handoff/verification.md)
-for the current model, recovery failures and outstanding mechanical checks. Earlier scores refer to their original models.
+for the current model, recovery failures and outstanding mechanical checks.
+Earlier scores refer to their original models.
+
+[Gravité](handoff/film_edition.md) brings together the assembly and selected
+motion trials in a 22-shot film. [Production and verification](demo/film/tools/cinema/)
+include the score, source identities, before-and-after mesh reports,
+picture and audio checks, and French and English subtitles. The selected
+trials span several controller and inertia revisions.
 
 A 629 mm ball that rights itself with the power off: two hemispheres with chevron rubber tread turn on a slim stationary body
 that carries the battery, computer, cameras and a LiDAR on a periscope. Two arms fold inside the ball; deployed, they stand on

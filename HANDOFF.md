@@ -1,12 +1,18 @@
 # HANDOFF: how to go on with this project
 
-**Current branch, 27 December 2026.** See the [Gravité edition](mk3/handoff/film_edition.md)
+**Current branch, 28 December 2026.** See the [Gravité edition](mk3/handoff/film_edition.md)
 on `codex/mk3-guided` for the complete 22-shot film, original soundtrack, selected trials and
 [offline assembly viewer](mk3/demo/film/tools/cinema/inspect/). This supersedes the earlier
 silent cut and the release requirement for a labelled simulation. The [arm load basis](mk3/handoff/load_basis.md),
 [mission experiments](mk3/handoff/campus_take.md), [stair sensitivity](mk3/bench/stair_take/INERTIAS.md)
 and [release conditions](mk3/handoff/freeze.md) keep their independent outcomes.
 There is no physical prototype or mechanical release.
+
+For the latest evidence, read the [set corrections](mk3/handoff/film_edition.md#set-corrections-revision-52),
+the [caption tests](mk3/demo/film/tools/cinema/subtitles/) and the
+[LiDAR replay](mk3/slam/SWEEPS.md). Keep a full cooperative guide trial
+separate from the six-second market excerpt and record which inertias
+were used for each.
 
 Earlier history follows.
 

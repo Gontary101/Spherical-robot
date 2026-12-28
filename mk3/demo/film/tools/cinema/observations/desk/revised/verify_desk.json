@@ -1,0 +1,295 @@
+{
+ "shots": {
+  "desk": {
+   "tyre_mm": [
+    2.1,
+    2.44
+   ],
+   "shoulder_skin_mm": 0.42,
+   "body_above_ground_mm": 63.0,
+   "body_lowest": [
+    "pack_frame_L",
+    32
+   ],
+   "displaced": [],
+   "worst": {
+    "person4 / square_slabs": {
+     "depth": 0.00384,
+     "limit": 0.005,
+     "at": [
+      17.889,
+      -9.808,
+      1.016
+     ],
+     "frame": 83
+    },
+    "person4 sole below the ground": {
+     "depth": 0.00384,
+     "limit": 0.005,
+     "at": [
+      17.889,
+      -9.808,
+      1.016
+     ],
+     "frame": 83
+    },
+    "step person3 limb alone": {
+     "depth": 0.0048,
+     "limit": 0.008,
+     "at": [
+      11.9,
+      -2.92,
+      2.25
+     ],
+     "frame": 148
+    },
+    "person4 arm / own body": {
+     "depth": 0.00611,
+     "limit": 0.012,
+     "at": [
+      17.853,
+      -10.604,
+      2.075
+     ],
+     "frame": 114
+    },
+    "person3 foot slide (m/s)": {
+     "depth": 0.01776,
+     "limit": 0.04,
+     "at": [
+      11.084,
+      -1.355,
+      1.022
+     ],
+     "frame": 7
+    },
+    "person3 / square_slabs": {
+     "depth": 0.00213,
+     "limit": 0.005,
+     "at": [
+      10.867,
+      -2.446,
+      1.017
+     ],
+     "frame": 23
+    },
+    "person3 sole below the ground": {
+     "depth": 0.00213,
+     "limit": 0.005,
+     "at": [
+      10.867,
+      -2.446,
+      1.017
+     ],
+     "frame": 23
+    },
+    "person0 / trace_sand": {
+     "depth": 0.00211,
+     "limit": 0.005,
+     "at": [
+      4.425,
+      -4.003,
+      0.121
+     ],
+     "frame": 15
+    },
+    "person4 foot slide (m/s)": {
+     "depth": 0.01555,
+     "limit": 0.04,
+     "at": [
+      18.122,
+      -8.625,
+      1.02
+     ],
+     "frame": 63
+    },
+    "person0 foot slide (m/s)": {
+     "depth": 0.01547,
+     "limit": 0.04,
+     "at": [
+      4.664,
+      -4.763,
+      0.119
+     ],
+     "frame": 34
+    },
+    "person3 / trace_sand": {
+     "depth": 0.00177,
+     "limit": 0.005,
+     "at": [
+      10.646,
+      -3.2,
+      1.021
+     ],
+     "frame": 135
+    },
+    "tip_clutch_F0 / arm_tip_F": {
+     "depth": 0.00034,
+     "limit": 0.001,
+     "at": [
+      22.189,
+      -1.265,
+      1.124
+     ],
+     "frame": 13
+    },
+    "tip_clutch_F1 / arm_tip_F": {
+     "depth": 0.00034,
+     "limit": 0.001,
+     "at": [
+      22.189,
+      -1.265,
+      1.124
+     ],
+     "frame": 13
+    },
+    "person0 sole below the ground": {
+     "depth": 0.00137,
+     "limit": 0.005,
+     "at": [
+      4.663,
+      -6.134,
+      0.119
+     ],
+     "frame": 56
+    },
+    "step twig park_tree10_leaves alone": {
+     "depth": 0.00182,
+     "limit": 0.008,
+     "at": [
+      -25.0,
+      -11.0,
+      0.06
+     ],
+     "frame": 148
+    },
+    "step person0 limb alone": {
+     "depth": 0.00173,
+     "limit": 0.008,
+     "at": [
+      4.5,
+      -8.41,
+      0.6
+     ],
+     "frame": 118
+    },
+    "step twig park_tree5_leaves alone": {
+     "depth": 0.00165,
+     "limit": 0.008,
+     "at": [
+      -17.5,
+      -8.0,
+      0.06
+     ],
+     "frame": 0
+    },
+    "step twig park_tree9_leaves alone": {
+     "depth": 0.00152,
+     "limit": 0.008,
+     "at": [
+      -17.5,
+      -39.0,
+      0.06
+     ],
+     "frame": 0
+    },
+    "person1 foot slide (m/s)": {
+     "depth": 0.0071,
+     "limit": 0.04,
+     "at": [
+      6.757,
+      -3.184,
+      0.124
+     ],
+     "frame": 73
+    },
+    "person2 / square_slabs": {
+     "depth": 0.0008,
+     "limit": 0.005,
+     "at": [
+      17.35,
+      -7.057,
+      1.019
+     ],
+     "frame": 148
+    },
+    "person2 sole below the ground": {
+     "depth": 0.0008,
+     "limit": 0.005,
+     "at": [
+      17.35,
+      -7.057,
+      1.019
+     ],
+     "frame": 148
+    },
+    "rubber laid on": {
+     "depth": 0.00026,
+     "limit": 0.002,
+     "at": null,
+     "frame": 90
+    },
+    "crown_pad0_L / lobby_mat": {
+     "depth": 9e-05,
+     "limit": 0.001,
+     "at": [
+      21.55,
+      -1.228,
+      1.02
+     ],
+     "frame": 7
+    },
+    "step twig park_tree13_leaves alone": {
+     "depth": 0.00072,
+     "limit": 0.008,
+     "at": [
+      -25.0,
+      -36.0,
+      0.06
+     ],
+     "frame": 0
+    },
+    "crown_pad0_R / lobby_mat": {
+     "depth": 8e-05,
+     "limit": 0.001,
+     "at": [
+      21.82,
+      -1.405,
+      1.02
+     ],
+     "frame": 19
+    }
+   }
+  }
+ },
+ "world": "fa9ac7d73640",
+ "at_the_start": {
+  "desk": {
+   "fasteners_arm_armF_steel / arm_act_F": 0.00636,
+   "fasteners_wheel_wheelL_steel / drive_L": 0.00586,
+   "fasteners_arm_armR_steel / arm_act_R": 0.00518,
+   "fasteners_wheel_wheelR_steel / drive_R": 0.00296,
+   "arm_hub_R / arm_act_R": 0.0027,
+   "arm_hub_F / arm_act_F": 0.00269,
+   "shaft_R / drive_R": 0.00253,
+   "shaft_L / drive_L": 0.00241,
+   "fasteners_arm_tipR_steel_1 / tip_shaft_R": 0.00062
+  }
+ },
+ "joined": {
+  "fasteners_wheel_wheelR_steel / drive_R": 0.00347,
+  "fasteners_wheel_wheelL_steel / drive_L": 0.00071,
+  "shaft_L / drive_L": 0.00029,
+  "shaft_R / drive_R": 0.00017,
+  "fasteners_arm_armR_steel / arm_act_R": 0.0001,
+  "fasteners_arm_armF_steel / arm_act_F": 0.00012
+ },
+ "coverage": {
+  "desk": {
+   "method": "meshes",
+   "frames": 149,
+   "shutter": 0.5
+  }
+ },
+ "violations": []
+}

@@ -34,8 +34,11 @@ python-fcl, Rtree, trimesh, zstandard, Pillow, OpenEXR, OpenColorIO and
 opencv-python-headless 4.10.0.84. GNU patch, FFmpeg and ffprobe with libx264,
 AAC and the ebur128 filter must be on PATH. The image pass uses a GPU with
 OptiX or CUDA. Host-only preflight and postprocessing work without one. A
-CPU image render in this project uses reduced scenery and is unsuitable as
-a substitute for the GPU pass.
+CPU preview normally loads reduced scenery. A separate full-scene CPU
+job for `push` explicitly disables this option (`BF.DIET = False` before
+loading the shot). It uses the registered 1,920 × 1,080 camera, the same
+80-sample ceiling and adaptive noise threshold, with Open Image Denoise
+on the CPU. The choice of device can change individual pixel values.
 
 ### Rehearsal and rendering
 
@@ -74,6 +77,16 @@ All six programs retain the original film positions, durations, robot
 recordings and CAD. Use the journal and WAV identified in `edition.json`
 to match the pan to the crossing. An older score can have exactly the same
 duration and fail this check.
+
+Two of those six shots use separate signed set corrections, each based
+on the crowd program. The [wide shot](observations/wide/) matches the
+flat approach to the recorded stone pavement and uses a smaller plant at
+one spot. The [library shot](observations/desk/) adds a book emblem and
+safety band on each of two fixed windows. Both directories contain the
+original and revised witnesses for every frame. Run `python3.11 -B -m
+unittest test_produce` to check the scope, camera, coverage and source
+hashes. The full geometric verification itself requires the Blender
+projects, the takes and the matching assembly.
 
 The `people` recording also contains a controller announcement during
 local frames 112 to 155. A separate copy of the editor imports the

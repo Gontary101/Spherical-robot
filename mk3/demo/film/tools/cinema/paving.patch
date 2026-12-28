@@ -1,0 +1,215 @@
+--- reel.py
++++ reel.py
+@@ -22,6 +22,11 @@
+ home=root/'mk3/demo/film'
+ for key,value in dict(ROBOT=root/'robot',WORKSHOP='/content/master/workshop.blend',CAMPUS='/content/campus.blend',FILM_OUT=root/'out',BPY=sys.executable,FPY=sys.executable,SEQ=root/'robot/sequence.json').items():
+  os.environ.setdefault(key,str(value))
++# Walking pass. Stage the new edit and gait together. The slope uses a different pass.
++if args.shot not in ('people','kerb_low','sense','wide','cafe','desk') or args.track:
++ raise ValueError('outside the crowd pass')
++for k,h in [('people.py','7ba4162b3abaabcd14fffda4316b69255822b94b5dcad7498b8e2a524b5e5ef3'),('film.json','6c9e874aea1382af0fedbdb4abbb4d65c33dc5f94e7b48a310e9c46535f82f5e')]:
++ if hashlib.sha256((home/k).read_bytes()).hexdigest()!=h:raise ValueError('crowd input '+k)
+ sys.path.insert(0,str(home))
+ os.chdir(home)
+ import robot_shots as RS
+@@ -59,6 +64,200 @@
+ if args.track:
+  s=FS.shot(F,'lane'); q=json.load(open(root/'guide.json'))
+  s.update(q);s['id']='lane';s['overlays']=[];s['camera']={'pos': [12.65, 26.8, 5.25], 'off': [1.32, 0.1, 0.38], 'aim': 'robot', 'lens': {'k': [[0, 35.6], [0.26, 35.6], [1, 39.5]]}, 'fstop': 9, 'hand': 0.2, 'shutter': 0.3}
++def paving_profiles(geoms, layout):
++    """Match the two limits of the physical stone corridor to the flat paving.
++    s = +1 looks north from the south approach, -1 south from the north one.
++    Every longitudinal measurement in the profile increases towards the stones.
++    """
++    boxes = [g for g in geoms if g.get('type') == "box" and g.get('solid')]
++    pavers = [g for g in boxes if g["name"].startswith("pave") and g["name"][4:].isdigit()]
++    if not pavers:
++        return []
++    x0, x1, step = layout.X_BAND, layout.X_RAMP, layout.SLAB
++    def support(name):
++        return [g for g in boxes if (g["name"] == name or g["name"].startswith(name + "_c"))
++                and g["pos"][0] - g["size"][0] <= x0 and g["pos"][0] + g["size"][0] >= x1]
++    result = []
++    for direction, name in ((1, "pavement_s"), (-1, "pavement_n")):
++        approaches = support(name)
++        if not approaches:
++            continue
++        front, = approaches
++        z = front["pos"][2] + front["size"][2]
++        stop = direction * front["pos"][1] + front["size"][1]
++        beds = [g for g in support("pavement") if abs(g["pos"][1] - direction * stop) < g["size"][1]]
++        base, = beds
++        floor = base["pos"][2] + base["size"][2]
++        if abs(z - layout.Z1) > 1e-6 or not floor < z:
++            raise ValueError(f"{name}: incompatible pavement heights")
++        stones = []
++        for x in np.arange(x0 + step/2, x1, step):
++            adj = [g for g in pavers if abs(g["pos"][0] - x) < g["size"][0]]
++            stone = min(adj, key=lambda g: direction*g["pos"][1])
++            # y of the top centre, accounting for the rotation of the physical box.
++            w, i, j, k = stone['quat']
++            cy = direction*(stone['pos'][1] + stone['size'][2]*2*(j*k - i*w))
++            edge = cy - stone['size'][1] * (1 - 2*(i*i + k*k))
++            seam = cy - step/2
++            stones.append((seam, edge, stone["name"]))
++        seam, edge = np.median([s[:2] for s in stones], axis=0)
++        joint = edge - seam
++        # Nominal x and y footprints can differ at tilted corners by microns.
++        if not 0 < joint < step/2 or any(abs(e - edge) >= joint or abs(u - seam) >= joint for u, e, _ in stones):
++            raise ValueError(f"{name}: staggered edges need a different profile")
++        if stop >= seam:
++            continue
++        if not seam - step + joint < stop < seam - joint:
++            raise ValueError(f"{name}: expected one cut row")
++        result.append(dict(direction=direction, x0=x0, x1=x1, stop=stop, edge=float(edge),
++                           seam=float(seam), joint=float(joint), step=step, z=z, floor=floor,
++                           stones=[n for u, e, n in stones]))
++    return result
++
++
++def paving_vertices(name, v, profiles, edges=None):
++    """Modify existing coordinates only. Keep the UVs, face winding and materials."""
++    total = 0
++    for p in profiles:
++        s, a, b = p['direction'], p['x0'], p['x1']
++        stop, edge, seam, w = p['stop'], p['edge'], p['seam'], p['step']
++        joint, low, high = p['joint'], p['floor'], p['z']
++        x, y, z = v[:, 0], v[:, 1]*s, v[:, 2]
++        band = (x >= a) & (x <= b)
++        if name == 'pavement_slabs':
++            # Only the four outer corners and bevels at a transverse joint.
++            # ground.slab uses a 2.8 mm bevel, narrower than the 3 mm half joint.
++            cut = band & (abs(y-(seam-joint)) < joint)
++            face = band & (abs(y-edge) < joint)
++            n = len(p["stones"])
++            if not (cut.sum() >= 2*n and face.sum() >= 2*n):
++                raise ValueError(f"unrecognised slab mesh ({cut.sum()}, {face.sum()}, {n})")
++            if not np.isclose(y[cut].max(), seam-joint, atol=1e-5, rtol=0):
++                raise ValueError("the mesh no longer ends at the joint")
++            # Move the retaining edge, preserving its original bevel radius.
++            v[cut, 1] += s * (stop - (seam-joint))
++            # The springing of the newly exposed vertical sides meets the bed.
++            # Each outside corner has a high and a low vertex at identical xy.
++            foot = np.zeros(len(v), bool)
++            for mask, line in ((cut, seam-joint), (face, edge)):
++                # The sides of a tilted paver have tiny horizontal offsets.
++                # Select outer vertices using half a joint, excluding bevel tops.
++                outer = np.flatnonzero(mask & (abs(y-line) < joint/2))
++                keys = np.round(v[outer, :2].astype(float), 5)
++                _, inv = np.unique(keys, axis=0, return_inverse=True)
++                inv = inv.ravel()
++                h = np.full(inv.max()+1, -np.inf)
++                np.maximum.at(h, inv, z[outer])
++                foot[outer] = z[outer] < h[inv]
++            if foot.sum() < 4*n:
++                raise ValueError(f"expected exposed side bottoms, got {foot.sum()}")
++            z[foot] = low
++            changed = cut | foot
++        elif name == 'pavement_bed':
++            # Flatten complete grid cells covering the strip, up to the nearest
++            # row under each adjacent stone. No bridge above the collision bed.
++            # Several grids meet beside the stairs and need distinct limits.
++            if edges is None:
++                raise ValueError("the bedding mesh needs its edges")
++            changed = np.zeros(len(x), bool)
++            crosses = ((x[edges].min(1) >= a-joint*2) & (x[edges].max(1) <= b+joint*2) &
++                       (y[edges].min(1) <= edge) & (y[edges].max(1) >= stop))
++            changed[edges[crosses]] = True
++            z[changed] = low
++        elif name == 'trace_sand':
++            # Grout of the removed half-joints now lies in the bedding.
++            changed = band & (y > stop) & (y <= edge + joint)
++            z[changed] -= high - low
++        else:
++            raise ValueError(name)
++        total += int(changed.sum())
++    return total
++
++
++def paving_ground(before, profiles):
++    def ground(x, y):
++        z = before(x, y)
++        x, y = np.asarray(x), np.asarray(y)
++        for p in profiles:
++            u = y * p['direction']
++            m = (x >= p['x0']) & (x < p['x1']) & (u > p['stop']) & (u < p['edge'])
++            z = np.where(m, p['floor'], z)
++        return z[()] if z.ndim == 0 else z
++    ground.original_paving = before
++    return ground
++
++
++def install_paving(geoms, active):
++    import bpy
++    import layout
++    layout.ground = getattr(layout.ground, "original_paving", layout.ground)
++    if not active:
++        return
++    profiles = paving_profiles(geoms, layout)
++    if not profiles:
++        return
++    for name in ('pavement_slabs', 'pavement_bed', 'trace_sand'):
++        ob = bpy.context.scene.objects[name]
++        if not np.allclose(np.array(ob.matrix_world), np.eye(4)) or ob.hide_render:
++            raise RuntimeError(f"expected a visible world-space mesh for {name}")
++        me = ob.data
++        v = np.empty(3 * len(me.vertices), np.float32)
++        me.vertices.foreach_get("co", v)
++        edges = None
++        if name == 'pavement_bed':
++            edges = np.empty(2 * len(me.edges), np.int32)
++            me.edges.foreach_get("vertices", edges)
++            edges = edges.reshape(-1, 2)
++        changed = paving_vertices(name, v.reshape(-1, 3), profiles, edges)
++        if not changed:
++            raise RuntimeError(f"{name}: no vertex found")
++        me.vertices.foreach_set("co", v)
++        me.update()
++        print(f"recorded paving  {name}  {changed} vertices", flush=True)
++    layout.ground = paving_ground(layout.ground, profiles)
++    bpy.context.view_layer.update()
++    print("recorded paving profiles", profiles, flush=True)
++
++if args.shot != 'wide':
++ raise ValueError('outside the paving pass')
++_load_base = BF.environment
++def young_sedge(geoms):
++    """Use one smaller specimen from the same wind library at the original root."""
++    import bpy
++    import hashlib
++    import numpy as np
++    planter, = [g for g in geoms if g["name"] == "planter3" and g.get("solid")]
++    if not np.allclose(planter["pos"], (17.6, -5.2, 1.2642), atol=1e-5, rtol=0):
++        raise ValueError("unrecognised planter 3")
++    plant = bpy.context.scene.objects["plant3_sedge"]
++    if plant.hide_render or not np.allclose(np.array(plant.matrix_world), np.eye(4)):
++        raise ValueError("expected visible sedge points in world coordinates")
++    if hashlib.sha256(bytes(plant["rig"])).hexdigest() != "69290db0213b8b5d508b2f04996355718f78b3fb0bb189cda55e28071c22262d":
++        raise ValueError("unrecognised plant3_sedge wind rig")
++    me = plant.data
++    coords = np.empty(9, np.float32)
++    sizes = np.empty(3, np.float32)
++    indices = np.empty(3, np.int32)
++    me.vertices.foreach_get("co", coords)
++    me.attributes["idx"].data.foreach_get("value", indices)
++    me.attributes["size"].data.foreach_get("value", sizes)
++    if not (np.allclose(coords[3:6], (17.31, -5.42, 1.503322), atol=2e-6, rtol=0)
++            and np.array_equal(indices, (75, 25, 50))
++            and np.array_equal(sizes, np.array([1.10, .95, .80], np.float32))):
++        raise ValueError("unexpected sedge instances")
++    # Keep every blade and every wind pose. Geometry Nodes reads this point attribute.
++    sizes[1] = .60
++    me.attributes["size"].data.foreach_set("value", sizes)
++    me.update()
++    bpy.context.view_layer.update()
++    print("wide: plant3_sedge[1] size 0.95 -> 0.60, same root, library and wind", flush=True)
++
++def paved_set(geoms, s=None):
++ result = _load_base(geoms, s)
++ install_paving(geoms, True)
++ young_sedge(geoms)
++ return result
++BF.environment = paved_set
+ RS.ready(F)
+ s=FS.shot(F,args.shot)
+ record=FS.shot_rec(s)

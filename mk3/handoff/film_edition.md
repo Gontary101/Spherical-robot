@@ -101,3 +101,21 @@ The six pedestrian shots share the updated stride. The market slope still
 uses its own isolated pass. Two pieces of litter under the robot were
 removed from the crossing set after verifying the source mesh. No street
 contact in the dynamics log has been removed.
+
+### Set corrections, revision 52
+
+Two camera-specific passes correct problems found in the complete movement
+checks. The [wide shot](../demo/film/tools/cinema/observations/wide/) had
+508 reports across 35 frames. Reconstructing both pavement transitions
+from the physical ground and using a smaller sedge in one planter clears
+all 156 frames. In the [library](../demo/film/tools/cinema/observations/desk/)
+the first 63 frames looked toward an unmodelled parked car through the
+fixed windows. Two opaque library signs remove that sightline. All
+149 frames pass the original check. Camera paths, robot motion, contact
+limits, timing and the score are unchanged. These observations refer to
+the selected shots with the stated shutter samples.
+
+The crossing also translates the controller's detour message on local
+frames 112 to 155. [Caption tracks](../demo/film/tools/cinema/subtitles/)
+are available in French and English. The engineering reports track the
+underlying test versions separately from these editorial changes.

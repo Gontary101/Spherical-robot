@@ -13,7 +13,7 @@ from pathlib import Path
 from subtitles import HERE, JOURNAL, read, require, timeline
 
 INPUTS = "1596d8c7e1a3268251e42d13e5843d59ac8e09928ac8903df8813632cb5dce7d"
-EDITION = "cb7a97a7201524ec0c1184ae9331c9d24476d7b803869887df61a813a2e043b3"
+EDITION = "4a5c28866ebe16c8b18a86141e1bb3e9680e871ba1ee970e55e568ffea74a97e"
 
 
 def digest(path):
@@ -54,6 +54,9 @@ def inspect(root, cinema, journal):
     require(
         digest(cinema / "words.py") == edition["scripts"]["typography"], "French titles"
     )
+    for key, name in (("library", "desk"), ("paving", "wide")):
+        require(edition[key]["scope"] == [name] and
+                digest(cinema / (key + ".patch")) == edition[key]["patch"], key + " set")
     for patch, h in edition["crowd"]["patches"].items():
         require(digest(cinema / patch) == h, "crowd patch " + patch)
     require(set(edition["crowd"]["scope"]) == {"people","kerb_low","wide","cafe","desk","sense"},

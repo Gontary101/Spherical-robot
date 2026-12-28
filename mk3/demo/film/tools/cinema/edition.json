@@ -66,7 +66,9 @@
     "typography": "8d2787a3c35d18a11fb82a71a144b07e044ca91c801e753b7697faef8be55a3c",
     "lane": "0d3383d230db09aa1eacb57152959b516362e3090deb07eb1fec291ec66232c3",
     "crowd": "2a1ac91159a6861658b0f699e1109322b91bdba7147b542bfd3b92fcf74dd745",
-    "people_typography": "36cab995d7906edd26f25aab2c18b2f66b591006ca662b4e536f3f74be58516a"
+    "people_typography": "36cab995d7906edd26f25aab2c18b2f66b591006ca662b4e536f3f74be58516a",
+    "paving": "edf5886d7c1ac54022e2002574f1e1221dfc8c1923d8d035a48590685628bc9f",
+    "library": "3944ef20cd3a101f14602c258b55e49648876b64475710a2f326b84eddc40853"
   },
   "shots": {
     "r_parts": {
@@ -323,5 +325,17 @@
       "people"
     ],
     "patch": "d8592538b228e74a86d5c560e784e054218856d8fb6b82d8e6849515c0490d5e"
+  },
+  "paving": {
+    "scope": [
+      "wide"
+    ],
+    "patch": "04f9e9d65a31867b7cfc1e8b4cc2d6859083d8e5df45e9f6723d9a5aaa0ebcef"
+  },
+  "library": {
+    "scope": [
+      "desk"
+    ],
+    "patch": "933adaabda8d6e25153e5e87fa502de42ca0ccb8e0d40a4a874e8180bb452180"
   }
 }
