@@ -232,6 +232,77 @@ opposite and grazing views, unequal point counts and a tie at the strict
 threshold. The estimator never reads object identities or reference poses
 to choose a side.
 
+## Prospective 240 s night pair with the 35.686 kg inertia table
+
+The pair is recorded in `GYRA-Ronde-35686.zip`. Before running either
+variant we fixed night_watch, seed 2, the 240 s limit, the original
+two-part mast monitor and shared sweeps at (+0.45, −0.30, 0) degrees.
+The route and seed were known from development on the earlier mass.
+The new inertia table and 115 s extension were held out from tuning.
+There was no parameter update between runs. This is one simulated pair.
+
+Both runs use e8f338c with only the mass table and its label replaced in
+`sim/model.py` from the independent b30959c CAD export. The seven CAD
+bodies total 35.686142 kg. The compiled bodies total 35.6860 kg plus
+0.001 kg for the empty payload placeholder. The runs differ only in the
+orientation check in `loops.py` and `slam.py`. The two simulations reached
+two of five goals in the allotted time, covering 105.4 and 110.3 m. Neither
+logged a fall, touch or mast alarm. Each log has 2,373 valid map positions.
+
+| Online horizontal error (mm) | Original | Oriented faces |
+| --- | ---: | ---: |
+| Median | 16.41 | 6.32 |
+| 95th percentile | 49.63 | 11.62 |
+| Peak | 71.64 | 39.41 |
+| At 124.9 s | 69.67 | 6.58 |
+| Median from 125.0 through 239.9 s | 29.20 | 6.68 |
+| At 239.9 s | 43.43 | 2.87 |
+
+The first rejected registration (45, 111) is 97.90 mm off horizontally.
+Removing 51 opposing votes leaves 1,460 of 2,101 points, 69.49%, below
+the unchanged strict 70% gate. The original combines it with (45, 122)
+at 102.6 s. At 102.7 s both simulated centres still coincide while map
+positions disagree. At 102.8 s the previous commands and physical states
+first differ. The later (57, 149) original and (57, 151) oriented matches
+come from different inputs. The oriented run rejects the latter, 169.59 mm
+off. Its eleven retained registrations are 0.74 to 14.72 mm off.
+The fraction of closed cells near a reference obstacle is lower in the
+oriented run, 0.794 versus 0.812, over different paths.
+
+Reprocessing each input sequence with *both* estimators isolates the graph
+change. The final graph's horizontal RMS error drops from 33.97 to
+5.44 mm on the 291 original keyframes and from 31.58 to 6.09 mm on the
+308 oriented-run keyframes. This comparison uses each run's fixed
+keyframes and does not issue commands.
+
+The deployed optical centre is 0.376 m above the axle centre in body
+coordinates (spec.LIDAR_Z0 + spec.MAST_TRAVEL, in millimetres). All 2,399
+sweeps in each run passed the mast extension check. Perturbing the voting
+eye by up to 3 mm in any direction leaves the thirteen opposition counts
+unchanged with the oriented run's points, normals and associations fixed.
+This does not test a displaced scanner generating different returns.
+
+### Dock descent
+
+On the 8° descent the sampled longitudinal speeds reach 1.179 and
+1.160 m/s for active commands of 0.500 and 0.496 m/s. Both have eight
+consecutive samples above 0.50 m/s around the peak. The map version
+does not change during either rise. Independent horizontal chords from
+the simulator positions reach 1.140 and 1.160 m/s over 100 ms. These
+are observed speeds, not a validated operating limit. At 10 Hz the logs
+cannot identify tyre slip, actual braking torque or tip contact timing.
+A dedicated ramp test would need synchronized 500 Hz control and contact
+logs. To recompute the path metrics from the extracted archive, run in
+`mk3` with NumPy installed.
+
+~~~bash
+python slam/check_night_ramp.py /path/to/extracted/GYRA-Ronde-35686
+(cd slam && python -m unittest -q test_night_ramp)
+~~~
+
+The archive also contains the pre-run protocol, input hashes, both logs,
+graph replay, source snapshot and the offline analysis scripts.
+
 ## Reproduction
 
 Run in `mk3`. Preserve the original pre-change reference log in the data
