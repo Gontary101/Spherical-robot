@@ -91,6 +91,31 @@ def yield_to_oncoming(nav, q, t):
     return False
 
 
+def crossing_ahead(nav, q):
+    """Check the same oncoming walker during an active, measured pause.
+
+    Use the 1.5 m neighbourhood from Autonomy._stuck. A distant walker
+    can prompt a pause without clearing the no-progress history.
+    """
+    who, until = q["yield_for"]
+    # Reconsider progress only at the last 10 Hz scan of the requested
+    # pause. If either measurement vanished meanwhile, keep the history.
+    if not 0. <= until - q["t"] < .1 - 1.e-9:
+        return False
+    axis = q["x"] - nav.pos[:2]
+    axis = axis / np.linalg.norm(axis)
+    normal = np.array([-axis[1], axis[0]])
+    for person in nav.people:
+        if person[0] != who or who == q["id"] or person[8] != 0.:
+            continue
+        rel = person[1:3] - nav.pos[:2]
+        if (0. < rel @ axis and np.linalg.norm(rel) < 1.5
+                and abs(rel @ normal) < person[7] + BALL + nav.SLOW
+                and np.asarray(person[3:5]) @ axis <= .2):
+            return True
+    return False
+
+
 def walker_behind(nav, q):
     """Check the rear passing corridor in the frame of the live sightline."""
     axis = q["x"] - nav.pos[:2]
@@ -229,9 +254,14 @@ class VisibleFollow(RegisteredFollow):
             # A requested pause between pedestrians is not a failed drive.
             # Start a new progress window before considering a retreat into
             # the rear corridor. Keep the measured guide trail and all gates.
-            if getattr(n, "yield_progress", False) and walker_behind(n, q):
-                n.trail.clear()
-                self.data.update(rear_occupied=True)
+            if getattr(n, "yield_progress", False):
+                front = getattr(n, "yield_front", None)
+                if front is not None and n.trail and crossing_ahead(n, q):
+                    front["resets_s"].append(round(self.t, 1))
+                    n.trail.clear()
+                if walker_behind(n, q):
+                    n.trail.clear()
+                    self.data.update(rear_occupied=True)
             n.track(n.pos[:2].copy())
             self.data.update(yield_to_oncoming=True)
             return out

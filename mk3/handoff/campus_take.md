@@ -783,3 +783,29 @@ The three 106 s preflights of G50 were incomplete and screened as such. They pas
 In G51 an extension of at most four seconds can follow a moving interval when the same track is now waiting. A turn must still have been proposed during the previous second for this track. A second waiting extension is prohibited. A fresh measurement, the standstill condition, map registration, sightline and clearance checks are still required for the new interval. The extension cannot prolong the identity deadline or change the allowed mission duration.
 
 Campus32 changes only navigation to `9ffd224`. Rebuild it as for campus31 with `--nav 9ffd224 --control 8935820 --climb ba58a34 --world 29ed3ab`. The archive SHA-256 is `02a7989aaa726e9d577b74edb205b092092698477a8ae9ce9158cfaca4ab0244`, index SHA-256 `512f8f5b47bc98d38634c16dc4ae2543d343147118a2b0ecfdf571ce38847184`. The same external trial launcher accepts this package.
+
+### Campus32 guide results on this host
+
+In three separate 106 s preflights, the nominal physical channels agreed with G45 and the second perturbed case agreed with G47. The first perturbed case agreed with G47 up to its first recorded divergence at 96.668 s. Its front longitudinal peak through 106 s was 167.01 N. The difference in trajectory precedes the lip. The isolated 100–103 s mechanical comparison and the full runs answer different questions.
+
+All three independently started full runs agreed with their preflights on all 6,361 recorded poses and compared channels. The measured clearance, sweep, cadence and load screens passed in each. All runs had zero stale, ambiguous or incorrect confirmations. One of three missions passed.
+
+| Depth seed | Reached | Clock (s) | Fresh scans | Last confirmation (s) | Outcome |
+|---|---:|---:|---:|---:|---|
+| 0 | 3/4 | 209.1 | 1798/2091 | 183.9 | Failed after 25.1 s without confirmation. Regression from G45. |
+| 1 | 3/4 | 230.0 | 2046/2300 | 210.4 | Timed out at the market. |
+| 2 | 4/4 | 212.4 | 2066/2124 | 212.3 | Passed. Fresh measurements at all four arrivals. One counted front impact within the absolute and repetition limits. |
+
+The GYRA-Guide32 archive contains the full panel, including both failures. The nominal loss illustrates why line-of-sight projections alone do not validate tracking. An independent 189 s replay agreed through 11,341 recorded poses. A diagnostic restart revealed at most two LiDAR points and at most one depth return within 34 cm of the last estimated centre at each scan from 184.1 through 186.4 s, in the logged height band. At 186.5 s the avoidance tracker again measured the same ID. The 1.2 s confirmation deadline had elapsed, so this could not safely renew the order. The earlier G45 success and the later G51 seed-2 success involve different programs and are not a two-seed pass of one build.
+
+### Rechecking an oncoming walker at the end of a voluntary pause
+
+The market diagnostics in GYRA-Passage use local states at 180 s. Independent reruns from rest reproduced the three campus32 recordings through 189, 217 and 189 s. Each unmodified restart matched the original positions, pedestrians, speeds and commands at every common sample. Recorder origins differ. The comparison excludes the unpaired first sample, cumulative travel integrals and rendered omni-wheel turns and lists the differences in compressed first poses for stationary furniture.
+
+After a deliberate sightline pause, the no-progress response could immediately request a retreat. In the nominal run this happened at 183.5 s, just before a walker crossed the sightline. Resetting progress whenever the same oncoming walker was freshly measured nearby during this pause completed the nominal and first perturbed windows. It also caused a regression in the second perturbed window. The robot missed the guide after 202.3 s and the mission failed. Four short walking-policy variants in the same archive were set aside.
+
+Campus33 adds a robot option `--yield-front`, requiring `--yield-progress` and `--protect-sightline` in the cooperative guide mission. It only acts on the last 10 Hz scan of an existing pause. Both the guide and the same oncoming walker must still be measured. The walker must remain ahead in the slow passing corridor, within 1.5 m of the robot, and be receding along the sightline at most 0.2 m/s. The distance is the pedestrian neighbourhood of `Autonomy._stuck`. Only the no-progress history is cleared. This does not alter pedestrian behaviour, extend a pause, add a sighting, remove an obstacle, or change identity or mission deadlines. The front crossing event logs the time of each reset. A missing measurement at the last scan vetoes the reset.
+
+The three diagnostic restarts with this final-scan rule reached the fourth waypoint at 217.9, 213.3 and 213.3 s. The resets were at 183.2, 187.9 and 203.7 s respectively. These are development windows. They do not establish success from rest or a success rate on unseen cases.
+
+Build campus33 as for campus31 using `--nav edd7283 --control 8935820 --climb ba58a34 --world 29ed3ab`. Archive SHA-256 `8ebd3de81d9ee1611330061e69ad68fcefe9f1b079571f6b659c083713b00ced`, index SHA-256 `8888326d22efa57c0cfdd5ce0f22e3c06f99d00d22f3fbd87790f0916f9e3a6d`. The external launcher `tools/campus_guide_trial.sh` selects the extra option and a 189 s preflight only for this index. The earlier packages retain their original options and 106 s preflights. A preflight is incomplete by design and still records unsuccessful mission and aggregate results.

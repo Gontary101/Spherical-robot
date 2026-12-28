@@ -155,6 +155,53 @@ class FollowStation(unittest.TestCase):
         self.step(4.6)
         self.assertEqual(self.n.trail, ["moving again"])
 
+    def test_measured_front_crossing(self):
+        self.n.low, self.n.view, self.n.SLOW = False, object(), .25
+        self.n.protect_sightline = self.n.yield_progress = True
+        self.n.yield_front = dict(resets_s=[])
+        self.m.person["trail"] = self.m.person["trail"][-1:]
+        self.n.trail = ["slow approach"]
+        self.n.people.append((8, 5.2, 5.8, 0., -1., .05, .2, .25, 0.))
+        self.step(.5)
+        self.assertEqual(self.m.person["yield_for"], (8, 4.5))
+        self.n.people[-1] = (8, 5.2, 2.8, 0., 0., .05, .2, .25, 0.)
+        self.step(4.4)
+        self.assertEqual(self.n.trail, ["slow approach"])
+        for who, x, y, speed, age in [(9, 5.2, 2.8, 0., 0.), (8, 5.2, 2.8, 0., .1),
+                                       (8, 5.2, 3., 0., 0.), (8, 6.3, 2., 0., 0.),
+                                       (8, 5.2, 2.8, .4, 0.)]:
+            self.n.people[-1] = (who, x, y, 0., speed, .05, .2, .25, age)
+            self.step(4.5)
+            self.assertEqual(self.n.trail, ["slow approach"])
+        self.n.people[-1] = (8, 5.2, 2.8, 0., 0., .05, .2, .25, 0.)
+        self.step(4.5)
+        self.assertEqual(self.n.trail, [])
+        self.assertEqual(self.n.yield_front["resets_s"], [4.5])
+        self.assertEqual(self.m.person["yield_for"], (8, 4.5))
+        self.assertEqual(self.m.person["id"], 7)
+        self.assertEqual(len(self.m.person["trail"]), 1)
+        self.n.trail = ["moving again"]
+        self.step(4.6)
+        self.assertEqual(self.n.trail, ["moving again"])
+        self.assertEqual(self.n.yield_front["resets_s"], [4.5])
+
+    def test_front_pause_requires_a_live_guide(self):
+        self.n.low, self.n.view, self.n.SLOW = False, object(), .25
+        self.n.protect_sightline = self.n.yield_progress = True
+        self.n.yield_front = dict(resets_s=[])
+        self.m.person["trail"] = self.m.person["trail"][-1:]
+        self.n.trail = ["slow approach"]
+        self.n.people.append((8, 5.2, 5.8, 0., -1., .05, .2, .25, 0.))
+        self.step(.5)
+        self.n.people = [(8, 5.2, 2.8, 0., 0., .05, .2, .25, 0.)]
+        self.step(.6)
+        self.assertEqual(self.n.trail, ["slow approach"])
+        self.assertEqual(self.n.yield_front["resets_s"], [])
+        self.step(1.8)
+        self.assertEqual(self.m.person["t"], .5)
+        self.assertEqual(self.m.state, "searching")
+        self.assertIsNone(self.n.goal)
+
     def test_wait_is_not_a_measurement(self):
         self.n.low, self.n.view, self.n.SLOW = False, object(), .25
         self.n.protect_sightline = True

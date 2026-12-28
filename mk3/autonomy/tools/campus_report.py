@@ -19,7 +19,7 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
         guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
         guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False, paved_support=False, lane_yield=False, barrier_clearance=False, protect_sightline=False, visible_bend=False,
         lane_queue=False, yield_progress=False, guide_departure=False, guide_detour=False, depth_seed=None,
-        guide_approach=False, guide_traffic=False):
+        guide_approach=False, guide_traffic=False, yield_front=False):
     info, score, air = result["info"], result["score"], result["info"]["substep_air"]
     seconds = score["seconds"]
     guide = mission == "follow_me"
@@ -111,6 +111,16 @@ def row(result, manifest, mission, seed, guide_pass=False, slide_round=False, yi
             if (event["t"] != 0. or len(lane) != 1 or type(count) is not int
                     or not 0 <= count <= lane[0]["holds"] or prefix and count):
                 issues.append("turnaround queue")
+        crossing = [item for item in log if item["event"] == "front crossing"]
+        if len(crossing) != int(yield_front) or yield_front and not (guide and yield_progress):
+            issues.append("front crossing")
+        elif yield_front:
+            stamps = crossing[0].get("resets_s")
+            if (crossing[0]["t"] != 0. or not isinstance(stamps, list) or prefix and stamps
+                    or any(type(t) not in (float, int) or not 0. <= t < seconds or t != round(t, 1)
+                           for t in stamps)
+                    or any(b <= a for a, b in zip(stamps, stamps[1:]))):
+                issues.append("front crossing")
         waiting = [item for item in log if item["event"] == "overtaking patience"]
         alternate = [item for item in log if item["event"] == "guide alternate side"]
         if len(waiting) != int(guide_traffic) or len(alternate) != int(guide_traffic):
@@ -225,7 +235,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
           guide_wait=False, street_clearance=False, aisle_priority=False, guide_skate=False, wait_throw=False, reverse_support=False,
           guard_merge=False, turn_landing=False, shadow_search=False, hold_merge=False, guide_stride=False, roller_edge=False, lane_pass=False, paved_support=False, lane_yield=False, barrier_clearance=False, protect_sightline=False, visible_bend=False,
           lane_queue=False, yield_progress=False, guide_departure=False, guide_detour=False, depth_seed=None,
-          guide_approach=False, guide_traffic=False):
+          guide_approach=False, guide_traffic=False, yield_front=False):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("supply each expected seed once")
     rows = []
@@ -236,7 +246,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
             entry = row(json.loads(raw), manifest, mission, seed, guide_pass, slide_round, yield_ball,
                         lane_clearance, guide_wait, street_clearance, aisle_priority, guide_skate, wait_throw, reverse_support,
                         guard_merge, turn_landing, shadow_search, hold_merge, guide_stride, roller_edge, lane_pass, paved_support, lane_yield, barrier_clearance, protect_sightline, visible_bend,
-                        lane_queue, yield_progress, guide_departure, guide_detour, depth_seed, guide_approach, guide_traffic)
+                        lane_queue, yield_progress, guide_departure, guide_detour, depth_seed, guide_approach, guide_traffic, yield_front)
             entry["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             entry = dict(seed=seed, concerns=["missing or invalid result"], reason=str(exc))
@@ -250,7 +260,7 @@ def panel(folder, mission, seeds, manifest, guide_pass=False, slide_round=False,
                 guide_stride=guide_stride, roller_edge=roller_edge, lane_pass=lane_pass, paved_support=paved_support, lane_yield=lane_yield, barrier_clearance=barrier_clearance,
                 protect_sightline=protect_sightline, visible_bend=visible_bend, lane_queue=lane_queue, yield_progress=yield_progress,
                 guide_departure=guide_departure, guide_detour=guide_detour, depth_seed=depth_seed,
-                guide_approach=guide_approach, guide_traffic=guide_traffic,
+                guide_approach=guide_approach, guide_traffic=guide_traffic, yield_front=yield_front,
                 lane_clearance=lane_clearance, guide_wait=guide_wait, street_clearance=street_clearance, aisle_priority=aisle_priority, guide_skate=guide_skate,
                 manifest_sha256=manifest, expected=len(seeds),
                 screened=sum(not r["concerns"] for r in rows), rows=rows)
@@ -283,6 +293,7 @@ def main():
     parser.add_argument("--depth-seed", type=int)
     parser.add_argument("--guide-detour", action="store_true")
     parser.add_argument("--guide-departure", action="store_true")
+    parser.add_argument("--yield-front", action="store_true")
     parser.add_argument("--yield-progress", action="store_true")
     parser.add_argument("--visible-bend", action="store_true")
     parser.add_argument("--protect-sightline", action="store_true")
@@ -296,7 +307,7 @@ def main():
                    opt.slide_round, opt.yield_ball, opt.lane_clearance, opt.guide_wait, opt.street_clearance, opt.aisle_priority, opt.guide_skate,
                    opt.wait_throw, opt.reverse_support, opt.guard_merge, opt.turn_landing, opt.shadow_search, opt.hold_merge, opt.guide_stride, opt.roller_edge, opt.lane_pass, opt.paved_support, opt.lane_yield, opt.barrier_clearance, opt.protect_sightline, opt.visible_bend,
                    opt.lane_queue, opt.yield_progress, opt.guide_departure, opt.guide_detour, opt.depth_seed,
-                   opt.guide_approach, opt.guide_traffic)
+                   opt.guide_approach, opt.guide_traffic, opt.yield_front)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(result["screened"] != result["expected"])
 

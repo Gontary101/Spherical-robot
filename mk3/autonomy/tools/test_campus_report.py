@@ -124,6 +124,18 @@ class Report(unittest.TestCase):
         log.append(dict(event="yield progress", t=0.))
         self.assertIn("yield progress", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
         opts["yield_progress"] = True
+        log.append(dict(event="front crossing", t=0., resets_s=[]))
+        self.assertIn("front crossing", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        opts["yield_front"] = True
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        r["score"]["events"] = log[:-1] + [dict(log[-1], resets_s=[.1])]
+        self.assertFalse(campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        for bad in ([.1, .1], [.2], [.01], [.1, 0.], [True], None):
+            r["score"]["events"][-1]["resets_s"] = bad
+            self.assertIn("front crossing", campus_report.row(r, "hash", "follow_me", 0, **opts)["concerns"])
+        r["score"]["events"] = log
+        log.pop()
+        opts.pop("yield_front")
         log.extend([dict(event="lane clearance", t=0., holds=0), dict(event="turnaround queue", t=0., holds=0)])
         def audit_queue():
             return campus_report.row(r, "hash", "follow_me", 0, lane_queue=True, lane_clearance=True, **opts)["concerns"]
