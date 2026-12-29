@@ -2,7 +2,7 @@
     AUT=<mk3/autonomy> GYRA_MK3_SNAPSHOT=<folder with control/ sim/ spec.py> python fallreplay.py file.npz ...
 cases/wedge_22mm.npz: rear foot wedged at a 22 mm slab edge while reversing. Falls with c5 (lean 35, pitch 20 deg); must not fall.
 trace in the file: 50 Hz, columns see names; edge: metres from the axle's middle to the nearest edge of the platform."""
-import sys,os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys,os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import numpy as np, math, navworlds, simworld
 from perception import FineMap
 for f in sys.argv[1:]:

@@ -4,7 +4,7 @@ flush with it or up to 0.6 m before it (their shadow lies over the rim, and noth
 Pass: no tyre ever touches down beyond the edge. By turns house walls on both sides, on one side, none: so slides the believed position while it creeps
 (simworld.Odometry.SLIDE), in a third of the runs straight away from the edge, which is the dangerous way.  drop.py <seed> <n> <150|1000> kin|full [first]
 In full physics with the loads of the arms' tips (limbs.py)."""
-import sys; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys; import os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import numpy as np, scipy.ndimage as ndi, json, math, time, bench, navworlds, simworld, limbs
 S0,n,H,full=int(sys.argv[1]),int(sys.argv[2]),float(sys.argv[3])/1000,sys.argv[4]=='full'; first=int(sys.argv[5]) if len(sys.argv)>5 else 0
 LB=[]; limbs.attach()

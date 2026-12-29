@@ -1,5 +1,5 @@
 # mapdump.py sc/ep t1,t2 x0,x1,y0,y1: characters: T tall, v void, E edge, . known, blank unknown, o planner path, R robot
-import sys; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys; import os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import bench, numpy as np, math
 from planner import CELL
 sc,ep=sys.argv[1].rsplit('/',1); TT=[float(x) for x in sys.argv[2].split(',')]; x0,x1,y0,y1=[float(x) for x in sys.argv[3].split(',')]

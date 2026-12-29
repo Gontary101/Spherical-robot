@@ -1,5 +1,5 @@
 # quick.py "sc/ep" ...: kinematic episodes (seed 500), one line each: result, guard stops, void cells
-import sys; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys; import os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import bench, numpy as np
 for a in sys.argv[1:]:
     sc,ep=a.rsplit('/',1); K=[0,0,0]

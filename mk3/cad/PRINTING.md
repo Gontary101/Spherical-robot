@@ -1,5 +1,7 @@
 # Printing the wheels
 
+**Development and coupon studies only.** Shell and rim behaviour still need qualification. See [the current rim and deck evidence](../evidence/mechanics/#deck-rim-and-folding-interfaces). Run `python mk3/cad/wheel.py` from the repository root to generate the local STL and STEP files referenced below. These files are excluded from Git.
+
 Printed parts of one wheel: 10 shell segments, 10 webs, 5 white rings, 10 crown pads, 10 side pads and 10 stop strips. The right wheel's pads are mirrored prints;
 everything else is the same on both sides.
 
@@ -16,7 +18,7 @@ about 0.13 m, the height of a kerb.**
 | file | `mk3/out/wheel_shell_mjf.stl`, `.step` | `mk3/out/wheel_shell_filament.stl`, `.step` |
 | price of 20 segments (estimate) | US$ 3,800 | US$ 160 |
 
-`python3 mk3/cad/wheel.py` writes the files of both versions.
+The two exports use different material assumptions. Keep their results separate.
 
 ## Shell from a print service
 

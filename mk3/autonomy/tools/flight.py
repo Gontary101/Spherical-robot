@@ -1,5 +1,5 @@
 # flight.py sc/ep: where and why the no-stairs rule closes cells
-import sys; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys; import os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import bench, numpy as np, math, planner
 from planner import CELL
 sc,ep=sys.argv[1].rsplit('/',1); T1=float(sys.argv[2]); last=[-9,None]

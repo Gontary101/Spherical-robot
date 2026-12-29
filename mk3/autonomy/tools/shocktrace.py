@@ -1,7 +1,7 @@
 """Why the parcel is shaken: mission in full physics; around every shock over LIMIT g the commands, the attitude and who touched the ground how hard.
     shocktrace.py <mission> <until s> [limit g] [seed]"""
 import os, sys, math, collections
-sys.path.insert(0, os.environ.get("AUT", "/home/user/Spherical-robot/mk3/autonomy"))
+sys.path.insert(0, os.environ.get("AUT", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import mujoco, numpy as np, play
 LIMIT = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0
 P = play.Play(sys.argv[1], True, int(sys.argv[4]) if len(sys.argv) > 4 else 0)

@@ -1,8 +1,10 @@
 # Mk3 load paths • channel and continuous lip
 
+These numerical comparisons document an intermediate redesign. See [the later evidence](../evidence/mechanics/#deck-rim-and-folding-interfaces) for the current channel and rim.
+
 Branch `codex/mk3-load-paths`, 23 December 2026. **Numerical study. Release blocked.** These figures supersede the corresponding baseline values only for the revisions identified below. [Earlier load path and contact model](load_path.md).
 
-## Now
+## At the time of this study
 
 Keep the machined channel for further tests. Reject the current printed rim for manufacture. The right plate and arch model, folded skate and loaded wheel clearances also miss their criteria. No change has been made to a strain or clearance threshold to accommodate these results.
 

@@ -1,4 +1,4 @@
-import sys,time; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys,time; import os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import numpy as np, quarterworld as Q, simworld, planner, mujoco
 fine=len(sys.argv)>1
 t=time.time(); w=Q.Quarter((32.6,-43.2),0.0,fine=fine); print('world',time.time()-t,len(w.G),w.H.shape)

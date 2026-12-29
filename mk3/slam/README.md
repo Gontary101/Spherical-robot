@@ -1,5 +1,7 @@
 # Localisation and mapping (mk3/slam/)
 
+Start with the [shared scan experiment](SWEEPS.md) and [paired motion results](../evidence/motion/). Earlier C5 drives below use historical data. For those versions see [recovery instructions](../README.md#recover-earlier-work).
+
 | file | |
 |---|---|
 | `data.py` | what the estimator gets: scans, IMU, wheel angles, mounting. Also the faults put on top of a recording (`disturb`) |

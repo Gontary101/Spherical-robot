@@ -1,6 +1,8 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
-## Now
+These figures belong to an earlier assembly. See [the current deck and rim record](../evidence/mechanics/#deck-rim-and-folding-interfaces).
+
+## At the time of this study
 **Verification branch, release blocked.** Front deck and right plate fail the unsupported load cases on the 35.4580 kg rebuild. Replaying LC5 with the common-area contact model gives deck factors of 1.027 nominal and 0.960 locally refined against 1.50. Moving the outer deck bolts to 142 mm also failed. Earlier whole-frame results below used the old contact transfer. Repeat after any design change. See `mk3/handoff/load_path.md`.
 
 Changed 23 December, 13:20 UTC. **The new shape is in the repository and its frame holds the hard landing on the full mesh** (`calc_drop.py --only=frame`, 662,055 nodes, 23 minutes on 4 cores, about 25 GB). Not frozen yet.

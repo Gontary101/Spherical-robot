@@ -81,6 +81,14 @@ inertia table is the same export as in the
 `15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30`.
 Provide fresh destinations with ample temporary space.
 
+The replay reads Git tree `2c943b21f49bc28cfcfb552dac1d93bced410b3e` from the
+film sources. In a shallow clone, fetch that snapshot first. A full clone
+already includes it.
+
+```sh
+git fetch --no-tags --depth=1 origin ef4e9f8884c524935d52e3249b9ee3cea5057d8e
+```
+
 ```sh
 P=mk3/bench/stair_take
 python -B -m pytest -q "$P/test_refine.py" "$P/test_take.py"

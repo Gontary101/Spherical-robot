@@ -1,6 +1,8 @@
-# Mk3 verification on codex/mk3-verification
+# Historical verification of 6cbfab2
 
-## Now
+These results belong to the 35.458 kg assembly. See [the current baseline](../evidence/mechanics/) and [delivered film](film_edition.md).
+
+## At the time of this study
 - 23 December 2026. **CAD and simulation only. Nothing has been built or measured. No design freeze or final film release.** This note supersedes the older release assumptions.
 - Assembly at `6cbfab2` weighs 35.4580 kg stowed. The old working body's inertia missed the 3% tolerance. `sim/model.py` now uses `cad 6cbfab2 35.458`. The c6 and c7 snapshots retain their historical models. Earlier scores apply to those versions only.
 - **Mechanical release blocked.** `mk3/handoff/load_path.md` records the front deck and right plate failures and the rim strain of 4.52% against 2.50% allowed. The common-area LC5 deck factors are 1.027 nominal and 0.960 locally refined against 1.50 required. The full front and rear envelopes, loaded wheel clearances, frame and coupled landing need current evidence.

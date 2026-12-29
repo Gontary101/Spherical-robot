@@ -1,10 +1,12 @@
 # Mk3 load paths and numerical evidence
 
+Historical load cases. For the later machined channel and rim, see [the mechanical record](../evidence/mechanics/).
+
 For the later channel and PA12 revisions see the [redesign study](redesign.md).
 
 23 December 2026 on `codex/mk3-verification`. **Simulation only. Nothing has been built or measured. The frame and wheel have open failures.** All figures refer to the unchanged Mk3 geometry at `6cbfab2`. Different calculation models are kept separate. None of the following runs authorises manufacture or a release.
 
-## Now
+## At the time of this study
 - The fixed LC5 front deck case under common-area contact reaches 233.655 MPa on the nominal mesh and 249.988 MPa on the locally refined mesh. The 160 MPa limit is missed. Peak stress changes by 7.0%, above the 5% refinement criterion.
 - The opposite bearing changes the load path substantially. Retain the unsupported gate and check the reaction capacity separately. The coupled model is diagnostic.
 - The printed rim also misses its 2.50% strain limit. Keep the 4.52% result until the broader search is available. See `mk3/handoff/load_path.md` for the methods and required reruns.

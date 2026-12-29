@@ -1,6 +1,8 @@
-# Stairs (mk3/stairs): climbing step by step, full MuJoCo
+# Original stair protocol and results
 
-## Now
+The development record below includes the failed original proof. Use the [stair guide](../stairs/) for the later 35B workflow and [motion evidence](../evidence/motion/#guided-stairs) for the contact gaps.
+
+## At the time of this study
 23 Dec 15:30 UTC. **Stairs are NOT proven.** The one proof is run and MISSED its rule (0 falls, at least 95 % to the end), only because of the fall.
 - **Result, unseen seeds, 7 steps of 128.6 x 320 mm: 495 of 500 simulated climbs reach the top (99.0 %), 478 inside every limit (95.6 %), 1 fall (33286), 1 HARD stop, 1 rolled back one step and caught, 2 gave up safely.** Next sections: tables, then why it fell.
 - **No climb outside simulation.** For a first real test: nobody on or below the stairs, the robot on a rope. Climbing with people near is closed (contract below).

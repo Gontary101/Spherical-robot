@@ -1,4 +1,8 @@
-# Mk3 build CAD: contract between modules
+# Mk3 parametric CAD
+
+**Engineering model only.** Start with the [current mechanical record](../evidence/mechanics/), [load definitions](../handoff/load_basis.md) and [open checks](../../HANDOFF.md). Dimensions and procedures below document design targets and prior assumptions. Production approval, material data and hardware measurements remain open.
+
+Run `python mk3/cad/assemble.py` from the repository root to regenerate the complete inventory. See [the run guide](../README.md#rebuild-the-design) for file names, frames and the separate inertia export.
 
 Goal: a robot one person can really build. Every part is either bought (real part number, supplier, price, real geometry,
 datasheet dimensions) or made by an ordinary service (laser/waterjet + tapping, CNC turning/milling, bending, FDM/SLS
@@ -17,8 +21,7 @@ Each module: `build() -> dict(parts, joints, links, cutouts)`. `Part.body` is th
 armF, armR, tipF, tipR, mast. `Part.kind`: custom | cots | fastener | consumable. `Part.rho` is a density key of
 `base.RHO` (custom parts), `Part.mass` in kg for bought parts. `Part.spec` needs, for custom parts: `material`, `process`,
 `finish`, `qty_note` if useful; for bought parts: `pn`, `supplier`, `price` (USD each), `url`, `verified` (True only if you
-checked the dimensions on a datasheet or vendor page), `source`. `Joint`: see `cad/build/lib.py`; examples in
-`cad/build/{spine,yoke,tyre}.py`. `links`: (a, b, how) for threads, press fits, bonds, bearings on seats, clips, zip ties: pairs that may touch or overlap
+checked the dimensions on a datasheet or vendor page), `source`. For `Joint`, see the [shared kernel](../../cad/build/lib.py) and [wheel assembly](wheel.py). `links`: (a, b, how) for threads, press fits, bonds, bearings on seats, clips, zip ties: pairs that may touch or overlap
 without a Joint. `cutouts`: {part of another module: [solids]}. `Joint.step`: short name of the assembly step.
 Left/right and front/rear copies: same geometry wherever possible, so one drawing serves both (names end in _L/_R or _F/_R).
 
@@ -31,20 +34,15 @@ is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, car
 Budget: whole robot <= 35.7 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
-Limit of use: 4 kg of cargo in the whole robot, of that at most 1.5 kg in each belly drawer and 1 kg in the rear bay. The load cases and the centre of mass hold for that;
+Design load for analysis only — 4 kg of cargo in the whole robot, of that at most 1.5 kg in each belly drawer and 1 kg in the rear bay. The load cases and the centre of mass hold for that;
 a label in each drawer and under the lid of the bay says so. Drop: 0.22 m empty, 0.20 m with 4 kg, on one wheel or both, at every pitch of the body. What is in the robot feels 40 to 60 times its weight then,
 because frame and module swing: `calc_landing.py` follows the blow in time, `calc_modules.py` judges every part above 50 g with it (battery 1.5 against yield, the rest 1.15).
 
-To measure before the first arm actuator is built in: the safety of the side plates rests on the output bearing of the RS04 taking the arm's tilting moment, up to 55 N m in LC7b and 77 N m in the
-hardest simulated landings (LC8) if it is stiff. The vendor states neither its type nor its stiffness, play or load rating; his STEP shows one 61810 deep-groove bearing. calc_plate.py therefore calculates with an assumption
-(3 mrad of play to each side, then 10 kN m/rad; Hertz contacts of a 61810 give about half of that tilt). The proof itself (plate alone, no trunnion) does not cover a softer bearing.
-- Clamp the housing, screw a stiff bar (steel tube 40 x 40 x 3) across the output. Press on it parallel to the output's axis, 400 mm from it, first one way, then the other. Dial gauge on the bar 200 mm
-  from the axis, reading parallel to it; what counts is the difference between the two readings. The bar's own bending is below 0.1 mm of it.
-- 10 N (4 N m): at most 1.4 mm. That is the play.
-- 200 N (80 N m): assumed and allowed 4.4 mm. calc_plate.py prints from which reading on the arm's tube would touch something, and what is left with both marks kept.
-- Unload, then 10 N again: the same reading as before, and the output turns by hand without roughness. Otherwise the balls have left dents: do not use this actuator.
-- This shows that the bearing stands the moment. It does not prove its load rating for all of LC7: calc_arm.py gives a factor of only about 1.1 there with the lowest rating listed for a 61810 (4.15 kN).
-  Ask the vendor for the type of the bearing.
+### Unverified output bearing
+
+The installed RS04 output bearing carries a tilting moment. The vendor STEP suggests a 61810 bearing. Its actual type, rating, play and stiffness need confirmation. The historical plate model assumed 3 mrad of free play followed by a stiffness of 10 kN·m/rad. That assumption cannot guarantee room for the arm. One LC8 replay has only 0.04864 mm raw clearance.
+
+Measure both directions of mounted tilt through 80 N·m with a calibrated fixture and compensate for fixture compliance. Record the full moment–angle loop and the residual play on unloading. The current target is ≤3 mrad total tilt at load. Repeat [the plate calculation](calc_plate.py) with the measured response and require clearance including tolerances. Assess static capacity and fatigue separately.
 
 To test before the robot climbs its first stair: one rear omni-wheel with the rollers of our own, alone on its shaft. All three confirm a calculation (calc_arm.py, "omni-wheel, one alone"), nothing is measured yet.
 - One spare roller: press the sleeve out of the tread. It must hold 1,650 N (5 MPa in the bond).

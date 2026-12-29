@@ -35,7 +35,7 @@ Run from the root of the guided checkout with `BPY` pointing to Blender Python. 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 out=$(mktemp -d)
-git show 6ba72d2:mk3/demo/film/touch.py > "$out/baseline.py"
+git show 2570b95:mk3/demo/film/touch.py > "$out/baseline.py"
 export TOUCH_BASELINE="$out/baseline.py"
 test_file=mk3/demo/film/test_touch.py
 "$BPY" "$test_file" -v

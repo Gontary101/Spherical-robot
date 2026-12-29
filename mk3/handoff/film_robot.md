@@ -1,6 +1,8 @@
 # Film, section "the robot": how it is built and how its parts work together
 
-## Now
+Earlier studio preparation. Use [the production manifest](../demo/film/tools/cinema/) for the delivered edition.
+
+## At the time of this study
 23 December 2026, 15:46 UTC. **Order and rhythm approved by the owner on v1, 23 Dec** (passed on by the coordinator): `parts` 3.0 s, `assembly` 9.0, `drive` 2.2, `arm` 2.6, `pack` 2.4, `clear` 3.6, `section` 2.5; 25.3 s in all, no sound. In the assembly the moments of v1 stay too (seconds of the shot): everything lies still until 0.10, robot in its units 2.10, hemisphere on at 4.70, last part on at 7.64, touches the floor at 8.54, end 9.0; `tools/robot_cut.py` (WAY) ties every new plan to them. v1: scratchpad `robotfilm/robot_section_v1.mp4`.
 - **The rule for being done** (owner and coordinator, 23 Dec): one draft (v2), one correction, final on the frozen robot. A part through another by more than 0.3 mm is mended in one round; what still does not come in cleanly comes in joined to its neighbour (`joined.json`); overlaps below 0.3 mm are listed (`touches`), not mended.
 - **Where v2 stands.** The CAD is h9F (commit 5e5b289, 1246 parts), scratchpad `robotfilm/try/` and `try2/`: 1015 pieces, layout 0 faults. Plan: 590 faults in the first proof, 462 in the second, 111 in the third (15:41), now being mended; a further plan with 3 moves not free (before 7, 31) is in its proof. What made the difference: light line and strip have a step of their own; the nuts of a rim piece come in pressed into it; the last piece of a unit stays where the unit hovers instead of being laid down through its neighbours; a unit keeps clear of what is still to come out of its own whole; mending can send a whole unit round (`around` in `robot_build.py`). The final CAD will be h9I: like h9F with the wheels on; with a wheel off one more flush M4 screw per belt panel, thicker panels inside, a bevel on the side plates.

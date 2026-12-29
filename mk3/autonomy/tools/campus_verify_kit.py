@@ -16,7 +16,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[3]
 ARCHIVE = "8677b5a58cd8c463251614b0e9ac57a34513ab106cbf98fbe57e99889a1813ca"
 REFERENCE = "f739a8ebc84d6acab31b8773b9bdcc392a048b5747042118f489415c10c20216"
-VERIFIER = "fe0eebebc919fd6fb75a2ca62188eaba904a813c"
+# Pin the original tools directory independently of commit IDs and tags.
+VERIFIER_TREE = "45aaf24d46d5a7f799801f0451882d8719f09d33"
 INDEX = "62f1ce5964aa16dbf7f68f65034f50735f8e8ffebc05381e5b43752309e0bdc9"
 MODULES = ("campus_balance.py", "campus_barrier.py", "campus_cadence.py", "campus_clock.py",
            "campus_contacts.py", "campus_extract.py", "campus_flight.py", "campus_impulse.py",
@@ -35,7 +36,7 @@ def build(archive, reference):
         parts["contact_log.py"] = source.read("mk3/autonomy/contact_log.py")
     parts["manifest.json"] = reference
     for name in ("campus_daily_proof.sh", "campus_sweep.py"):
-        item = VERIFIER + ":mk3/autonomy/tools/" + name
+        item = VERIFIER_TREE + ":" + name
         path = ROOT/"mk3"/"autonomy"/"tools"/name
         try:
             parts[name] = subprocess.check_output(["git", "show", item], cwd=ROOT, stderr=subprocess.PIPE)

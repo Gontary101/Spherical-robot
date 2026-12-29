@@ -15,7 +15,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-SNAPSHOT = '242e07efd1244ebfe97c86e984d2de5d39fcb8e9'
+# Pin the source tree, independent of commit IDs and tags.
+SNAPSHOT = '2c943b21f49bc28cfcfb552dac1d93bced410b3e'
 CAD = '15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30'
 GUIDED_MODEL = '976d8630e31e06911fccfe7f4522036804fa685550e297dc1772b928aa375459'
 CAD_MODEL = 'a683341e212f987e529eb481706e756afd0b1c0e5a29be448ff77d30ae83febd'

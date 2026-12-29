@@ -1,4 +1,6 @@
-import sys; sys.path.insert(0,"/home/user/Spherical-robot/mk3/slam")
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import numpy as np, loops as L
 from PIL import Image
 z=np.load("keep/out/t111n111_k.npz",allow_pickle=True); a=np.load("keep/out/t111n111_Lown.npz"); n=np.r_[0,np.cumsum(z["kf_n"])]; way=a["way"]; X=z["kf_x"]

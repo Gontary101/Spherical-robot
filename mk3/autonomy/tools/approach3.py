@@ -1,5 +1,6 @@
 """Kerb approaches: is the edge in the planner's map at the latest 0.5 m before the first part of the robot (front tip) meets it?"""
-import sys,os; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import os, sys
+sys.path.insert(0, os.environ.get("AUT", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import numpy as np, math, time, navworlds, simworld, stack, planner
 from perception import ElevationMap, Tracker
 r=np.random.default_rng(int(sys.argv[1])); n=int(sys.argv[2]); H=[float(a)/1000 for a in sys.argv[3].split(',')]; wave=sys.argv[4]=='wave'; STRICT='strict' in sys.argv; FULL='full' in sys.argv; NOK='none' in sys.argv
@@ -20,7 +21,7 @@ for h in H:
                 for j_ in range(-11,12):
                     k=n_*(-.2-.4*i_)+t_*(.4*j_)
                     if abs(k[0]*u_[1]-k[1]*u_[0])<.9: steps.append((k[0],k[1],.2,.2,a,h+r.uniform(-.015,.015)))
-        if wave: hm=navworlds.mk2('clutter',int(r.integers(1000)),500).hmap
+        if wave: hm=navworlds.make('clutter',int(r.integers(1000)),500).hmap
         w=navworlds.World('k',navworlds._wall_specs([]),s,a+ang,np.zeros(2),hmap=hm,steps=steps,mu=.8,seed=int(r.integers(1e6)))
         sim=(simworld.Sim if FULL else simworld.KinSim)(w,0); tilt=0.; m=None; first=None; hist=[]
         while sim.t<(20 if FULL else 8):

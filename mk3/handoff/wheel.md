@@ -1,6 +1,8 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
-## Now
+Historical wheel development. Use [the mechanical baseline](../evidence/mechanics/) and [the load basis](load_basis.md) to interpret current limits.
+
+## At the time of this study
 **Verification branch, release blocked.** The loaded wheel check found 4.52% strain against 2.50% allowed at the root of the PA12 rim, r 239 mm at 157°. The old results below concern different loads. The older 105-check arm result used an incomplete table. Repeat all 480 landing patterns and verify loaded clearances. See `mk3/handoff/load_path.md`.
 
 Changed 23 December, 15:05 UTC (only the controller's speed, below). **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".

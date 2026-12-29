@@ -1,5 +1,5 @@
 # playdbg.py mission until t1,t2,.. [full]: runs a mission, pictures of what the robot believes at these times -> dbg/<mission>_<t>.png
-import sys,os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
+import sys,os; sys.path.insert(0,os.environ.get('AUT',os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import numpy as np, json, play, planner, math
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 mid,until=sys.argv[1],float(sys.argv[2]); TT=[float(x) for x in sys.argv[3].split(',')]; full='full' in sys.argv

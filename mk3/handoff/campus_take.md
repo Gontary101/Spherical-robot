@@ -539,7 +539,7 @@ Use the paired campus24 commands above with the campus25 archive, the extra `--b
 | cuts10.zip | `91511c5cbb5cb515c02badd50dd77606195ed7f7bd14a9399a667567e4852187` |
 | Verifier KIT.SHA256 | `62f1ce5964aa16dbf7f68f65034f50735f8e8ffebc05381e5b43752309e0bdc9` |
 
-To reconstruct the analysis kit from a checkout and its two inputs, run the following command and check both digests. The analysis revision is `fe0eebe`. It supplies the proof driver and the additional velocity interval check after the simulation package was frozen. The simulator still uses its original package unchanged.
+To reconstruct the analysis kit from a checkout and its two inputs, run the following command and check both digests. The analysis revision is `fe0eebe` (`344a0b9` on `main`). It supplies the proof driver and the additional velocity interval check after the simulation package was frozen. The simulator still uses its original package unchanged.
 
 ```bash
 python mk3/autonomy/tools/campus_verify_kit.py campus25.zip "$MANIFEST" cuts10.zip

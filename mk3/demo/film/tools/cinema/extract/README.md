@@ -1,7 +1,8 @@
 # GYRA Mk3 • Reproduire les données du lecteur 3D
 
 Cette extraction reprend le plan de montage du film. Elle utilise la CAO
-`854c76f` et les sources de tournage `242e07efd1244ebfe97c86e984d2de5d39fcb8e9`.
+`854c76f` et les sources de tournage `242e07e`. Sur `main`, les révisions
+`72319f5` et `ef4e9f8` contiennent les mêmes fichiers, respectivement.
 Elle conserve les trajectoires et les références de cette édition, avec la
 course révisée du tiroir et le détour de la vis de l’actionneur gauche. La
 preuve de montage ne signale aucun défaut ni contact toléré. Sa portée reste

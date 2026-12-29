@@ -35,7 +35,7 @@ Read [pre-render evidence](pre_render.md) first. Older release and timing notes 
 - **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first.
 
 ## Day of the freeze, in this order (folder `mk3/demo/film`; computing time, waiting for lanes is extra)
-1. `body.md`: the CAD is frozen, `mk3/out/freeze.json` is there. One to three graphics cards rented, each made ready with `env/bare.sh <name> ready` (25 min on a new machine) or by `render.py --pack`.
+1. The earlier rehearsal expected the CAD freeze and `mk3/out/freeze.json` before using `render.py --pack`. See [the delivered edition](film_edition.md) for the actual workflow.
 2. `LINE=freeze_film CAMPUS=.. WORKSHOP=.. FALL=.. FAR=speed tools/new_robot.sh c6` (45 to 60 min): robot and section, contact of all shots.
 3. A draft of what has changed in the picture: `render.py --quality check --shots <ids> --frames ::24` (10 min a shot); look at every picture; at most one correction, then what is still not good leaves `film.json`.
 4. `python3 render.py status` must not name anything "since then changed"; then the final: `tools/cards.sh "card card2 card3" --scene .. --studio ..`. It may be started per shot as soon as that shot is through 2 and 3: home and the section first. The same command goes on after any stop.

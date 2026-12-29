@@ -1,0 +1,68 @@
+{
+  "cad53": {
+    "revision": "be2170f",
+    "phase": "working",
+    "all_steps": 6,
+    "failed": [],
+    "results": {
+      "known answers: checks": "passed",
+      "known answers: assembly": "passed",
+      "build": "passed",
+      "calc wheel": "passed",
+      "sweep": "passed",
+      "checks --full": "passed"
+    },
+    "last_lines": {
+      "build": "1261 parts, 454 screwed joints, 35.6861 kg, centre of mass 0.015 2.016 -20.314 mm",
+      "checks_--full": "1261 parts, 454 joints, 0 problems, 3073 s",
+      "sweep": "PROVEN CLEAR, 472 s",
+      "calc_wheel": "114 checks, 0 below their minimum; lowest: drop 1,000 landings: straps, rim, sno 1.01, drop inner bearings, static load 1.01, shaft on output slip torque of 9 x M5 10.9 on PC 1.54, hemisphere printed shell, the same against  1.55"
+    }
+  },
+  "detent": {
+    "M1_kg_m": {
+      "F": 0.30259204156888003,
+      "R": 0.30432219344519384
+    },
+    "nominal": {
+      "film": {
+        "hold": 12.865283437550627,
+        "start": 12.865283437550627,
+        "opening": 16.819609348691312,
+        "foldSF": 1.165795001917169
+      },
+      "plan": {
+        "hold": 11.462910604570823,
+        "start": 11.462910604570823,
+        "opening": 14.986197490613467,
+        "foldSF": 1.445612566118176
+      },
+      "essai": {
+        "hold": 16.322816578193663,
+        "start": 16.322816578193663,
+        "opening": 21.19073797192106,
+        "foldSF": 1.2073666596257144
+      }
+    }
+  },
+  "section53_LC7_tube_h1.5_max_MPa": {
+    "duo_egal": 79.81026,
+    "original": 80.33027,
+    "quinconce_borgne": 134.40331
+  },
+  "sources_sha256": {
+    "cad53/check-02.zip": "63a854282b6a25253f9dcffbe0c2b11f8c55ea37667b6186b1b7a37e9209ff1d",
+    "detent/bornes.json": "3bf2f2ec6913d9dccf6f2df82ca361c310064b296c49c0c210df15620c0f92bc",
+    "detent/bras.json": "c190a555373fa0e5ddbc7d2fb86610b64657b38f21d4a43c2661540eb9c99880",
+    "detent/LIRE.md": "d05f486c729b4348bc2633f51efc1eac4e18d31b4bb6ce16b534a0738ecbc7ce",
+    "section53/comparaison.csv": "a96a28ee0df82048fde7c52beab8b6d3f057a59e2682ffbafb024a03f9d6e25d",
+    "section53/LIRE.md": "68998bdd48286f5b4ab64d22347d4348256f822a13e3acc016b3d42452ab6cdd",
+    "design52/LIRE.md": "7faf7a9e1562a749bb615300e3d82d9e35c719bbc47edb1e745156819562e906",
+    "clearance/LIRE.md": "37309bd9a11ca79e6ad683009dd02aeeff6e0d58e907609c4eafc312a04946fc",
+    "unfold53/LIRE.md": "312c6153ea198deae5d1a067ec055f5c08552961336f978e8f70ab78e9484587",
+    "GYRA-Dossier-35686.zip!GYRA-Mk3/LIRE.md": "2a8b1f5f5523785cb76cab43163b75e947c8a1383074f099a88ac7c74f169c2e",
+    "GYRA-Dossier-35686.zip!GYRA-Mk3/mk3/out/mass_properties.json": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+    "GYRA-Roulements-35686.zip!jeu/annexe.md": "d1ac21552bf73db5906eee5090f3df306fc0924479276e5c924a82e18809cad6",
+    "GYRA-Moyeu-10M4.zip!moyeu/LIRE.md": "e9699ada3a24337620e33d340135b23ecc928c68b06e5b7bbc24aded6a54035d"
+  }
+}

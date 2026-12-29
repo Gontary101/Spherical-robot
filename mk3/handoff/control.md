@@ -1,7 +1,10 @@
-# Low-level control (mk3/control, mk3/bench/lowlevel.py, mk3/bench/tools, tyre law in mk3/sim/model.py)
+# Low-level control trials
+
+Earlier control and load studies. See [the current results](../evidence/motion/) and [load basis](load_basis.md) before interpreting historical scores.
+
 Everything here is simulation. RELEASED for driving: c6 = `mk3/autonomy/tools/c6` (control/, sim/, spec.py), with its original mass table. Older: c5.
 
-## Now
+## At the time of this study
 **Verification branch.** The working simulation now uses `cad 6cbfab2 35.458`. Preserve the two historical snapshots. They need revalidation on the new mass table before transfer of any claim.
 
 State 23 Dec, 15:20 UTC. Two controllers are released and frozen; nobody works on either any more. Fingerprint: `cd mk3/autonomy/tools/c7; cat control/*.py sim/*.py | md5sum`.

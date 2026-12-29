@@ -1,5 +1,7 @@
 # Mk3 checks before filming
 
+This is a pre-production engineering study. See [the current mechanical results](../evidence/mechanics/) and [delivered simulation film](film_edition.md).
+
 Branch `codex/mk3-film`. Engineering candidate. **No hardware built or measured. No film frames rendered.** Keep the original [load-path study](redesign.md) for the calculation of the machined 7075-T651 deck. Its most severe refined rear-arm case was 156.01 MPa on f92753b. The revised rim and outer skate change inertia slightly.
 
 ## Two different jobs for the lower rim

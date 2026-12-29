@@ -8,8 +8,10 @@
 #   run.sh reloc <map run> <other run>   put down anywhere in the map of one run (e.g. round_1) with the scans of another
 # In the environment: DIR = where recordings and results go (slam/run, not in git; about 2 GB a drive), CORES (2), UNTIL = s of the drive, SPEED (1.0 m/s), STILL = s it stands first (0),
 #   NOISE = seed of sensor noise and faults (the drive's seed), TURN and LAG = + or - (sign of the 0.3 deg mounting error and the 5 ms clock error), TREAD (0.01, rolling radius), MORE = options of lio.py
+# Use the current Mk3 controller by default. For archived drives, set GYRA_MK3_SNAPSHOT
+# to an absolute snapshot path and select a fresh DIR to avoid reusing cached tracks.
 set -e
-S=$(cd "$(dirname "$0")" && pwd); D=${DIR:-$S/run}; C=${CORES:-2}; export AUT=${AUT:-$S/../autonomy}; export GYRA_MK3_SNAPSHOT=${GYRA_MK3_SNAPSHOT:-$AUT/tools/c5}
+S=$(cd "$(dirname "$0")" && pwd); D=${DIR:-$S/run}; C=${CORES:-2}; export AUT=${AUT:-$S/../autonomy}
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg; mkdir -p $D/{drives,data,out,log}; cd $D
 r=$1; s=$2; o=${r}_$s; n=${NOISE:-$s}; [ "$n" = "$s" ] || o=${o}n$n
 FAULTS="lag=${LAG:-+}0.005 turn=${TURN:-+}0.3 shift=0.005 gain=0.005 mast=0.2 height=0.0005 shake=1 tread=${TREAD:-0.01} $MORE"

@@ -1,5 +1,7 @@
 # Object recognition
 
+**Research record.** The current [reporting study](report_study/) remains offline. See [the guide comparison](../evidence/motion/) for the later tracking trials with corrected CAD inertias. The commands below describe earlier measurements with their original data. Use the [archive](../README.md#recover-earlier-work) to reproduce controller C5. The standalone trial defaults to the guided simulator.
+
 What stands in front of the robot, from the colour picture of the front camera: person, bicycle, car, dog, suitcase, ball, chair (also bench, umbrella, plant).
 Ready-made network, nothing trained. Every number here is measured unless it says "published", "estimate" or "assumed". Raw counts: `results.json`, `confirm.json`.
 
@@ -375,7 +377,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
     python3 confirm.py plan.json truth.json out dets.json plan_dr.json truth_dr.json out_dr dets_dr.json confirm.json
     python3 confirm.py way plan_way.json truth_way.json way dets_way.json way.json      # the long drives; their plan: plan.ways
     python3 sensor.py plan.json truth.json out dets.json plan_dr.json truth_dr.json out_dr dets_dr.json          # -> sensor.json
-    GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 python3 trial.py follow out.jsonl with day 0-7 stops                 # missions, see the head of the file
+    python3 trial.py follow out.jsonl with day 0-7 stops                 # missions, see the head of the file
 
 ## How it was measured
 

@@ -1,23 +1,17 @@
-"""
-Benchmark worlds for Mk3's navigation.
+"""Mk3 navigation worlds, with optional uneven ground, slopes and pedestrians.
 
-mk2(...)      Mk2's benchmark worlds, unchanged: the same generator (rl/nav2_env.py), seeds, terrain, obstacles, start, goal,
-              prior map, sensor faults, disturbances and pedestrian motion model. Only the robot in them is Mk3.
-kerbs, stairs, rubble, crowd: new sets on the same 16 x 16 m walled arena.
-
-A world is laid out in a plane frame. Slopes are real inclines: the whole plane is tilted by World.Rs in MuJoCo (Mk2 tilted
-gravity instead; same physics, but Mk3 has to see and measure the slope).
+All geometry uses a plane frame. Rs tilts the entire arena in MuJoCo to
+let the robot observe the true incline.
 """
 import math
-from types import SimpleNamespace
 
 import numpy as np
 
 import paths  # noqa: F401
 import terrain as TR
-from gyra2_model import obstacle_vertices
+import navcases
+from navcases import ARENA, obstacle_vertices
 
-ARENA = 8.0
 _fmt = lambda v: " ".join(f"{c:.6f}" for c in np.asarray(v, float).ravel())  # noqa: E731
 
 
@@ -91,53 +85,9 @@ class World:
         return "\n".join(W), "\n".join(A)
 
 
-class Peds:
-    """Mk2's pedestrians: calls Nav2Env._move_dyn itself on the same state (speeds, targets, attentive flags, free cells),
-    every 20 ms as Mk2 did. Its random stream is shared with Mk2's sensor noise, so after a person's first target the
-    walks are the same in law, not identical."""
-
-    def __init__(self, env, specs):
-        from nav2_env import Nav2Env
-        self.env, self.specs, self._move = env, specs, Nav2Env._move_dyn
-        self.dyn = env.dyn
-        self.env.d = SimpleNamespace(qpos=np.zeros(3), mocap_pos=np.zeros((max(len(env.dyn), 1), 3)))
-
-    def step(self, dt, robot_xy):
-        self.env.d.qpos[:2] = robot_xy
-        self._move(self.env, dt)
-        return self.env.d.mocap_pos[:len(self.dyn)]
-
-
-class Disturb:
-    """Mk2's wind, gusts, pushes and yaw kicks (Loco2Env._disturb), on the robot's body."""
-
-    def __init__(self, S, rng):
-        from loco2_env import Loco2Env
-        self._f = Loco2Env._disturb
-        self.sh = SimpleNamespace(rng=rng, S=S, push_left=0, push_f=np.zeros(3), kick=0.0, gust=np.zeros(2), wind_f=np.zeros(2),
-                                  bid={"spine": 0}, mu=S["mu"], d=SimpleNamespace(xfrc_applied=np.zeros((1, 6)), time=0.0))
-
-    def step(self):
-        self._f(self.sh)
-        return self.sh.d.xfrc_applied[0]
-
-
-def mk2(scenario, ep, seed0=0, over=None):
-    """Mk2's benchmark episode (scenario name of rl/eval_nav2.py, episode, GYRA_SEED0)."""
-    import os
-    import torch
-    torch.set_num_threads(1)
-    from eval_nav2 import CALM, LOCO, SCEN, SCEN_EXTRA
-    from nav2_env import Nav2Env
-    if scenario not in SCEN and scenario not in SCEN_EXTRA:        # a misspelt name used to give an empty world, and a result that looked good
-        raise KeyError(f"no scenario called {scenario!r}: {', '.join([*SCEN, *SCEN_EXTRA, *NEW])}")
-    sd = dict(SCEN.get(scenario) or SCEN_EXTRA.get(scenario) or {}) | (over or {})
-    seed = 70000 + seed0 + ep
-    e = Nav2Env(seed=seed, low_ckpt=os.path.join(paths.ROOT, "rl/runs/loco31/best.pt"), level=0.8, adaptive=False, shield=False,
-                scenario={"nav": CALM | {k: v for k, v in sd.items() if k != "loco"}, "loco": LOCO | sd.get("loco", {})})
-    e.reset()
-    S, P = e.loco.S, e.P
-    sl, dr = S["slope"], S["slope_dir"]
+def arena(scenario, ep, seed0=0):
+    """Sample an arena from the fixed navigation suite."""
+    sl, dr, options = navcases.sample(scenario, 70000 + seed0 + ep)
     up = np.array([math.sin(sl) * math.cos(dr), math.sin(sl) * math.sin(dr), math.cos(sl)])     # vertical in the plane frame
     ax = np.array([up[1], -up[0], 0.0])                                                     # rotation taking it to z
     n = np.linalg.norm(ax)
@@ -146,21 +96,8 @@ def mk2(scenario, ep, seed0=0, over=None):
         k = ax / n
         K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
         Rs = np.eye(3) + math.sin(sl) * K + (1 - math.cos(sl)) * K @ K
-    hm = e.loco.hmap
-    dyn = [dict(name=f"ped{i}", verts=obstacle_vertices("cylinder", (0.25, 0.8), n_seg=32), pos=(o["p"][0], o["p"][1], o["z"]))
-           for i, o in enumerate(e.dyn)]
-    yaw = float(e.odo[2])
-    peds = Peds(e, dyn) if dyn else None
-    # the prior map Mk2's planner had: walls and the free-standing obstacles that survived map_stale, 0.1 m cells
-    prior = dict(occ=e.plan_clear0 <= 0, cell=0.1, origin=(-ARENA, -ARENA)) if P["map"] else None
-    w = World(scenario, e.static_specs, e.start, yaw, e.goal, hmap=hm, mu=S["mu"], payload=S["payload"], Rs=Rs, prior=prior,
-              faults=dict(lidar_sector=e.lidar_sector, lidar_spurious=P["lidar_spurious"], depth_blackout=P["depth_blackout"],
-                          depth_drop=P["depth_drop"], odom=P["odom"]),
-              disturb=Disturb(S, np.random.default_rng(seed + 5)), strength=float(S["strength"][0]), tau_noise=S["tau_noise"],
-              peds=peds, geo0=e.geo0, seed=seed)
+    w = World(scenario, Rs=Rs, **options)
     w.slope = float(sl)
-    if scenario.startswith("slope"):
-        w.name = f"slope {math.degrees(sl):.0f} deg"
     return w
 
 
@@ -271,18 +208,20 @@ def rubble(ep, seed0=0):
 
 
 def crowd(ep, seed0=0):
-    """Mk2's clutter world with twelve of its pedestrians at 0.6-1.4 m/s (twice its densest scenario)."""
-    return mk2("6 pedestrians to 1.4 m/s", ep, seed0, over=dict(n_dyn=12, dyn_speed=(0.6, 1.4)))
+    return arena("crowd of 12", ep, seed0)
 
 
 def slope(deg):
-    return lambda ep, seed0=0: mk2("slope 8 deg", ep, seed0, over=dict(loco=dict(slope=math.radians(deg), slope_dir="random")))
+    return lambda ep, seed0=0: arena(f"slope {deg} deg", ep, seed0)
 
 
-NEW = {"kerbs": kerbs, "stairs": stairs, "rubble": rubble, "crowd of 12": crowd, "slope 8 deg": slope(8), "slope 12 deg": slope(12), "slope 20 deg": slope(20)}
+NEW = {"kerbs": kerbs, "stairs": stairs, "rubble": rubble, "crowd of 12": crowd,
+       **{f"slope {deg} deg": slope(deg) for deg in (8, 12, 20)}}
 
 
 def make(scenario, ep, seed0=0):
-    w = NEW[scenario](ep, seed0) if scenario in NEW else mk2(scenario, ep, seed0)
+    if scenario not in NEW and scenario not in navcases.SCEN:
+        raise KeyError(f"unknown scenario {scenario!r}, choose from {', '.join([*navcases.SCEN, *NEW])}")
+    w = NEW[scenario](ep, seed0) if scenario in NEW else arena(scenario, ep, seed0)
     w.scenario, w.ep = scenario, ep
     return w

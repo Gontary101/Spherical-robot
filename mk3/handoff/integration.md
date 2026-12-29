@@ -1,5 +1,7 @@
 # Guided seam and motion study
 
+The tests and release decision below apply to the intermediate 35.5804 kg assembly. See [the current handoff](../../HANDOFF.md) and [delivered film](film_edition.md).
+
 Development only. **Keep the full film blocked.** The integration branch combines geometry and experimental control probes. The motion runs from earlier checkpoints cannot qualify a continuous recording with the new masses. Do not mix the monolithic sensitivity geometry, the working two-part arch and the archived film robot.
 
 ## Drilled plate and laminated guide

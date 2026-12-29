@@ -1,5 +1,6 @@
 import sys, numpy as np
-sys.path.insert(0,"/home/user/Spherical-robot/mk3/slam")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 z=np.load("keep/out/t111n111_k.npz",allow_pickle=True); a=np.load("keep/out/t111n111_Lown.npz"); w=np.load("keep/out/t111n111_Lw3b.npz")
 n=np.r_[0,np.cumsum(z["kf_n"])]; X=z["kf_x"]

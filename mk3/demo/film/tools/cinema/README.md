@@ -8,7 +8,9 @@ describe the scope and limitations of each experiment.
 ### Inputs
 
 Use the scripts in this directory with a clean checkout of commit
-`242e07efd1244ebfe97c86e984d2de5d39fcb8e9` for the base tree. It includes the
+`ef4e9f8884c524935d52e3249b9ee3cea5057d8e` on `main` for the base tree.
+It has the same files as the original production revision `242e07e`.
+See [replay sources](../../../../README.md#recover-earlier-work). The tree includes the
 updated batch handling in `robot_shots.py`. The table `inputs.sha256` names the
 expected paths and bytes. Extra material is required outside Git.
 

@@ -1,0 +1,825 @@
+{
+  "GYRA-Guide33.zip": {
+    "sha256": "c36713f62b00bb2ca155bdc9fea84d4fac29c11dfaa990c722ed35a5ee925c42",
+    "records": {
+      "full-0": {
+        "seed": 0,
+        "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "seconds": 217.9,
+        "achieved": 4,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2179,
+        "fresh": 2117,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 217.8,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "full-1": {
+        "seed": 0,
+        "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "seconds": 213.3,
+        "achieved": 4,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2133,
+        "fresh": 2079,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 213.20000000000002,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "full-2": {
+        "seed": 0,
+        "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "seconds": 213.3,
+        "achieved": 4,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2133,
+        "fresh": 2075,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 213.20000000000002,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "GYRA-Guide-Inerties.zip": {
+    "sha256": "e39a653e94e9e990984eff342aa6d54123e704c123210b8660093432e2b929a0",
+    "records": {
+      "full-0": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 25.2,
+        "achieved": 0,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 252,
+        "fresh": 0,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 0.0,
+        "arrival_age_s": [
+          null
+        ]
+      },
+      "full-1": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 25.2,
+        "achieved": 0,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 252,
+        "fresh": 0,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 0.0,
+        "arrival_age_s": [
+          null
+        ]
+      },
+      "full-2": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 25.2,
+        "achieved": 0,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 252,
+        "fresh": 0,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 0.0,
+        "arrival_age_s": [
+          null
+        ]
+      }
+    }
+  },
+  "GYRA-Guide-Delai.zip": {
+    "sha256": "c85014af15391b84ef70e534309d30e5246372820a4e0dd58f5c12706ba3d650",
+    "records": {
+      "reference-probe/full-0": {
+        "seed": 0,
+        "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "seconds": 229.2,
+        "achieved": 3,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2292,
+        "fresh": 1989,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 204.0,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          25.1
+        ]
+      },
+      "reference-probe/full-1": {
+        "seed": 0,
+        "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "seconds": 228.8,
+        "achieved": 3,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2288,
+        "fresh": 2000,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 203.6,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          25.1
+        ]
+      },
+      "reference-probe/full-2": {
+        "seed": 0,
+        "mass_sha256": "5698285755351ff12f6341d153fcc7dc0b3fc13c95bb164dd946ca8bc5b3953b",
+        "seconds": 158.8,
+        "achieved": 1,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 1588,
+        "fresh": 1553,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 158.70000000000002,
+        "arrival_age_s": [
+          0.0,
+          0.1
+        ]
+      },
+      "probe/full-0": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 227.6,
+        "achieved": 4,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2276,
+        "fresh": 2163,
+        "wrong": 200,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 223.1,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          4.4
+        ]
+      },
+      "probe/full-1": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 230.0,
+        "achieved": 3,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2300,
+        "fresh": 2249,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 229.9,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "probe/full-2": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 215.8,
+        "achieved": 3,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2158,
+        "fresh": 1864,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 190.6,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          25.1
+        ]
+      },
+      "guard/full-0": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 203.3,
+        "achieved": 3,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2033,
+        "fresh": 1963,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 201.9,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          1.3
+        ]
+      },
+      "conflict": {
+        "first_veto_s": 203.20000000000002,
+        "last_accepted_s": 201.9,
+        "origin_to_last_m": 0.5793094758195609,
+        "proposed_to_last_m": 1.8199679920198788,
+        "old_sensor_track": 4,
+        "new_sensor_track": 416,
+        "observations": [
+          {
+            "t": 201.3,
+            "separation_m": 0.8683747763694347,
+            "accepted": true
+          },
+          {
+            "t": 201.4,
+            "separation_m": 0.949702033475412,
+            "accepted": true
+          },
+          {
+            "t": 201.5,
+            "separation_m": 1.063428711616316,
+            "accepted": true
+          },
+          {
+            "t": 201.6,
+            "separation_m": 1.1914656158023649,
+            "accepted": true
+          },
+          {
+            "t": 201.70000000000002,
+            "separation_m": 1.33541669180907,
+            "accepted": true
+          },
+          {
+            "t": 201.8,
+            "separation_m": 1.4658382876307432,
+            "accepted": true
+          },
+          {
+            "t": 201.9,
+            "separation_m": 1.567809890275522,
+            "accepted": true
+          }
+        ]
+      }
+    }
+  },
+  "GYRA-Guide-Reprise.zip": {
+    "sha256": "21844bde0631e08751ec842e72df1aa9825de66509376e56eee476036f0be3ec",
+    "records": {
+      "result": {
+        "seed": 0,
+        "mass_sha256": "15f3c9d0ed51b064f0862a77fa128e7ed0118283b7b313ed6a4f5e91f3116a30",
+        "seconds": 230.0,
+        "achieved": 3,
+        "expected": 4,
+        "contacts": 0,
+        "falls": 0,
+        "scans": 2300,
+        "fresh": 1963,
+        "wrong": 0,
+        "ambiguous": 0,
+        "stale": 0,
+        "last_s": 201.9,
+        "arrival_age_s": [
+          0.0,
+          0.0,
+          0.0,
+          28.0
+        ]
+      },
+      "conflict": {
+        "t": 203.2,
+        "first_hold_command_s": 203.3,
+        "first_hold_application_s": 203.35000000000002
+      },
+      "first_window": {
+        "start": 203.85,
+        "end": 204.85,
+        "v_abs_max_m_s": 0.003,
+        "w_abs_max_rad_s": 0.0
+      }
+    }
+  },
+  "GYRA-Guide-Retour.zip": {
+    "sha256": "ad1c00dcccb820ff63a7a4e2d126cc6229b7f755175a3fbe32ffe931ec8408d4",
+    "records": {
+      "straight": {
+        "n": 6,
+        "passed": 0,
+        "authorised": 6,
+        "selected": 6,
+        "errors": {
+          "wrong": 0,
+          "ambiguous": 0,
+          "stale": 0
+        }
+      },
+      "slant": {
+        "n": 6,
+        "passed": 6,
+        "authorised": 6,
+        "selected": 6,
+        "errors": {
+          "wrong": 0,
+          "ambiguous": 0,
+          "stale": 0
+        }
+      },
+      "mirror": {
+        "n": 6,
+        "passed": 6,
+        "authorised": 6,
+        "selected": 6,
+        "errors": {
+          "wrong": 0,
+          "ambiguous": 0,
+          "stale": 0
+        }
+      },
+      "twin": {
+        "n": 6,
+        "passed": 0,
+        "authorised": 6,
+        "selected": 6,
+        "errors": {
+          "wrong": 527,
+          "ambiguous": 0,
+          "stale": 0
+        }
+      },
+      "loss_after": {
+        "n": 6,
+        "passed": 0,
+        "authorised": 6,
+        "selected": 6,
+        "errors": {
+          "wrong": 0,
+          "ambiguous": 0,
+          "stale": 0
+        }
+      }
+    }
+  },
+  "GYRA-Guide-Suspension.zip": {
+    "sha256": "e92fd42e3bcb352a3ebdad1688584012e58342ad068621a0e231b959e81c9c91",
+    "records": [
+      {
+        "seed": 6101,
+        "side": -1,
+        "wrong": 0,
+        "unbroken_success": false,
+        "success_allowing_suspension": false
+      },
+      {
+        "seed": 6101,
+        "side": 1,
+        "wrong": 0,
+        "unbroken_success": false,
+        "success_allowing_suspension": true
+      },
+      {
+        "seed": 6181,
+        "side": -1,
+        "wrong": 0,
+        "unbroken_success": false,
+        "success_allowing_suspension": false
+      },
+      {
+        "seed": 6181,
+        "side": 1,
+        "wrong": 0,
+        "unbroken_success": false,
+        "success_allowing_suspension": false
+      },
+      {
+        "seed": 6271,
+        "side": -1,
+        "wrong": 0,
+        "unbroken_success": false,
+        "success_allowing_suspension": false
+      },
+      {
+        "seed": 6271,
+        "side": 1,
+        "wrong": 0,
+        "unbroken_success": false,
+        "success_allowing_suspension": false
+      }
+    ]
+  },
+  "GYRA-Ronde-35686.zip": {
+    "sha256": "a34a6ec8556899e28d9a1b2df35d7e4936bc7270130371884c9b9b44a2332f16",
+    "records": {
+      "temoin": {
+        "valid": 2373,
+        "median_mm": 16.414769416714933,
+        "p95_mm": 49.63098871344485,
+        "peak_mm": 71.63815203874358,
+        "final_mm": 43.42577417352432,
+        "runs": [
+          {
+            "peak_s": 221.20000000000002,
+            "peak_m_s": 1.179004736357729,
+            "command_m_s": 0.5,
+            "peak_burst_samples": 8
+          }
+        ]
+      },
+      "faces": {
+        "valid": 2373,
+        "median_mm": 6.3234812850794775,
+        "p95_mm": 11.620539132887084,
+        "peak_mm": 39.4143036596365,
+        "final_mm": 2.871716563510199,
+        "runs": [
+          {
+            "peak_s": 210.9,
+            "peak_m_s": 1.1601500360204189,
+            "command_m_s": 0.49575672112641117,
+            "peak_burst_samples": 8
+          }
+        ]
+      }
+    }
+  },
+  "GYRA-Roulage-35686.zip": {
+    "sha256": "b2ca0e58d43b0e950da582d17d74fa23f2af2bf56c4f2887b08eebf163a842a3",
+    "records": {
+      "film": {
+        "free_steps": 24000,
+        "cruise_mps": [
+          1.9950933808582658,
+          2.0053684024103897,
+          2.020698744523676
+        ],
+        "max_lateral_m": 0.08885290424795511,
+        "brake_command_s": 35.0,
+        "brake_farthest_m": 9.307279767616121,
+        "below_0_02_until_end_s": 48.292,
+        "last_second_peak_mps": 0.009278823202632673
+      },
+      "constant": {
+        "free_steps": 24000,
+        "cruise_mps": [
+          1.9954626173114234,
+          2.005851148982333,
+          2.02053485062185
+        ],
+        "max_lateral_m": 0.07665603601433801,
+        "brake_command_s": 35.0,
+        "brake_farthest_m": 9.31482374385585,
+        "below_0_02_until_end_s": 47.916000000000004,
+        "last_second_peak_mps": 0.007571507102885941
+      },
+      "actualise": {
+        "free_steps": 24000,
+        "cruise_mps": [
+          1.996366779171818,
+          2.006095425841536,
+          2.0196506637050926
+        ],
+        "max_lateral_m": 0.11938600298154634,
+        "brake_command_s": 35.0,
+        "brake_farthest_m": 9.310023865009839,
+        "below_0_02_until_end_s": 48.442,
+        "last_second_peak_mps": 0.007615925467908306
+      }
+    }
+  },
+  "GYRA-Freinage-35686.zip": {
+    "sha256": "c726ca82e54839e6bb55d22fe14b9a22a3fdff882af58fbfc0b59b332594d1a5",
+    "records": {
+      "seed": 1,
+      "identical_rows": 17501,
+      "identical_through_s": 35.0,
+      "excursion_reduction_m": 1.4877748942135796,
+      "reference": {
+        "excursion_m": 9.310023865009839,
+        "brake_time_s": 13.442,
+        "reverse_m": 0.09326098718680308,
+        "peak_after_request_mps": 2.0049341948728494
+      },
+      "service": {
+        "excursion_m": 7.8222489707962595,
+        "brake_time_s": 7.795999999999999,
+        "reverse_m": 0.0037377443541319754,
+        "peak_after_request_mps": 2.029564523164071
+      },
+      "sensibilites": {
+        "nominal": {
+          "drag_mm": 3.82,
+          "last_second_peak_mps": 0.0009698321330496157,
+          "failures": [],
+          "drive_margin_Nm": 0.45174252178143504
+        },
+        "imu7": {
+          "drag_mm": 3.82,
+          "last_second_peak_mps": 0.0006401361413499154,
+          "failures": [],
+          "drive_margin_Nm": 0.4890230522362202
+        },
+        "imu42": {
+          "drag_mm": 3.82,
+          "last_second_peak_mps": 0.005336475896459353,
+          "failures": [],
+          "drive_margin_Nm": 0.43082578307417707
+        },
+        "low_grip": {
+          "drag_mm": 3.82,
+          "last_second_peak_mps": 0.00022586686956699984,
+          "failures": [],
+          "drive_margin_Nm": 0.4936803454309464
+        },
+        "low_drag": {
+          "drag_mm": 3.148614444569011,
+          "last_second_peak_mps": 0.01820003198085232,
+          "failures": [],
+          "drive_margin_Nm": 0.6776553199509969
+        },
+        "high_drag": {
+          "drag_mm": 4.491385555430989,
+          "last_second_peak_mps": 0.0010816914934282408,
+          "failures": [],
+          "drive_margin_Nm": 0.22679915689449892
+        },
+        "lower_limit": {
+          "drag_mm": 2.4772288891380216,
+          "last_second_peak_mps": 0.026415794122501664,
+          "failures": [
+            "motion / speed or final hold"
+          ],
+          "drive_margin_Nm": 0.9051479914145498
+        },
+        "upper_limit": {
+          "drag_mm": 5.1627711108619785,
+          "last_second_peak_mps": 0.008215022832049319,
+          "failures": [],
+          "drive_margin_Nm": 0.001295182167038389
+        }
+      }
+    }
+  },
+  "GYRA-Escalier-35686.zip": {
+    "sha256": "153886b8398c4114b5ccf664257f1a698dbb07015fa87fafb854e3ddcb29257a",
+    "records": {
+      "film": [
+        {
+          "riser": 1,
+          "first_crossing_s": 7.74,
+          "dual_no_front_ms": 36,
+          "no_wheels_ms": 360,
+          "no_support_ms": 0,
+          "min_total_upward_N": 192.9501771144743
+        },
+        {
+          "riser": 2,
+          "first_crossing_s": 10.726,
+          "dual_no_front_ms": 18,
+          "no_wheels_ms": 238,
+          "no_support_ms": 0,
+          "min_total_upward_N": 84.24995760377948
+        },
+        {
+          "riser": 3,
+          "first_crossing_s": 13.916,
+          "dual_no_front_ms": 16,
+          "no_wheels_ms": 226,
+          "no_support_ms": 0,
+          "min_total_upward_N": 74.9910969667945
+        },
+        {
+          "riser": 4,
+          "first_crossing_s": 17.194,
+          "dual_no_front_ms": 8,
+          "no_wheels_ms": 232,
+          "no_support_ms": 0,
+          "min_total_upward_N": 5.266155284166867
+        },
+        {
+          "riser": 5,
+          "first_crossing_s": 20.32,
+          "dual_no_front_ms": 4,
+          "no_wheels_ms": 268,
+          "no_support_ms": 0,
+          "min_total_upward_N": 108.8150374450124
+        },
+        {
+          "riser": 6,
+          "first_crossing_s": 23.432000000000002,
+          "dual_no_front_ms": 4,
+          "no_wheels_ms": 272,
+          "no_support_ms": 0,
+          "min_total_upward_N": 113.64768348618985
+        },
+        {
+          "riser": 7,
+          "first_crossing_s": 26.428,
+          "dual_no_front_ms": 6,
+          "no_wheels_ms": 242,
+          "no_support_ms": 0,
+          "min_total_upward_N": 101.93836544421544
+        }
+      ],
+      "etude": [
+        {
+          "riser": 1,
+          "first_crossing_s": 7.51,
+          "dual_no_front_ms": 30,
+          "no_wheels_ms": 296,
+          "no_support_ms": 0,
+          "min_total_upward_N": 170.10945572030315
+        },
+        {
+          "riser": 2,
+          "first_crossing_s": 10.57,
+          "dual_no_front_ms": 18,
+          "no_wheels_ms": 204,
+          "no_support_ms": 0,
+          "min_total_upward_N": 76.61580897222665
+        },
+        {
+          "riser": 3,
+          "first_crossing_s": 13.664,
+          "dual_no_front_ms": 10,
+          "no_wheels_ms": 234,
+          "no_support_ms": 0,
+          "min_total_upward_N": 80.72249810061453
+        },
+        {
+          "riser": 4,
+          "first_crossing_s": 16.724,
+          "dual_no_front_ms": 18,
+          "no_wheels_ms": 238,
+          "no_support_ms": 4,
+          "min_total_upward_N": 0.0
+        },
+        {
+          "riser": 5,
+          "first_crossing_s": 19.666,
+          "dual_no_front_ms": 4,
+          "no_wheels_ms": 256,
+          "no_support_ms": 0,
+          "min_total_upward_N": 117.10884439884849
+        },
+        {
+          "riser": 6,
+          "first_crossing_s": 23.240000000000002,
+          "dual_no_front_ms": 2,
+          "no_wheels_ms": 274,
+          "no_support_ms": 0,
+          "min_total_upward_N": 120.71257738947538
+        },
+        {
+          "riser": 7,
+          "first_crossing_s": 26.308,
+          "dual_no_front_ms": 10,
+          "no_wheels_ms": 200,
+          "no_support_ms": 0,
+          "min_total_upward_N": 131.52683301340582
+        }
+      ]
+    }
+  },
+  "GYRA-Equilibre-Transfert.zip": {
+    "sha256": "e2c08d9126058e85148910a47e5a5c3ca85c14a59e5222318da7d2561d68b9fe",
+    "records": {
+      "native_1": [
+        {
+          "sid": "film",
+          "h_ms": 2.0,
+          "mass_kg": 35.580400000000004,
+          "release_s": 26.848,
+          "front_long_ms": 6.0,
+          "gap_mm": 0.18854560547237192,
+          "rear_long_ms": 4.0,
+          "min_Fz_N": 101.93836544421544,
+          "max_roll_deg": 0.13259358767097534,
+          "wheelL_release_N": 34.46427931889734,
+          "wheelR_release_N": 35.869144371757116,
+          "zero_normal_ms": 0.0
+        },
+        {
+          "sid": "etude",
+          "h_ms": 2.0,
+          "mass_kg": 35.686,
+          "release_s": 26.728,
+          "front_long_ms": 10.0,
+          "gap_mm": 0.21203815597041487,
+          "rear_long_ms": 4.0,
+          "min_Fz_N": 131.52683301340582,
+          "max_roll_deg": 0.11878671451188536,
+          "wheelL_release_N": 85.47878045045888,
+          "wheelR_release_N": 73.20188192120031,
+          "zero_normal_ms": 0.0
+        }
+      ],
+      "probe": [
+        {
+          "branch_s": 26.678,
+          "h_us": 62.5,
+          "unloaded_ms": 7.5625,
+          "no_manifold_ms": 0.625,
+          "max_wall_N": 783.5966322867112,
+          "max_depth_mm": 5.190395351442105
+        },
+        {
+          "branch_s": 26.678,
+          "h_us": 31.25,
+          "unloaded_ms": 7.343750000000001,
+          "no_manifold_ms": 0.71875,
+          "max_wall_N": 781.3548597725253,
+          "max_depth_mm": 5.172823722438706
+        },
+        {
+          "branch_s": 26.68,
+          "h_us": 62.5,
+          "unloaded_ms": 6.0625,
+          "no_manifold_ms": 0.0,
+          "max_wall_N": 777.4495705471643,
+          "max_depth_mm": 5.145937392376836
+        },
+        {
+          "branch_s": 26.68,
+          "h_us": 31.25,
+          "unloaded_ms": 6.96875,
+          "no_manifold_ms": 0.0,
+          "max_wall_N": 778.0107339826529,
+          "max_depth_mm": 5.178833493945816
+        },
+        {
+          "branch_s": 26.682000000000002,
+          "h_us": 62.5,
+          "unloaded_ms": 4.875,
+          "no_manifold_ms": 0.0,
+          "max_wall_N": 768.3226050707517,
+          "max_depth_mm": 5.058620779810723
+        },
+        {
+          "branch_s": 26.682000000000002,
+          "h_us": 31.25,
+          "unloaded_ms": 5.625,
+          "no_manifold_ms": 0.0,
+          "max_wall_N": 773.3809877917631,
+          "max_depth_mm": 5.139674735835924
+        }
+      ]
+    }
+  }
+}
