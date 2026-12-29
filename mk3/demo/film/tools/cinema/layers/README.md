@@ -20,7 +20,7 @@ Run all preflight checks from the [production guide](../README.md) first.
 | rolling | 384 | 178 | 0, 2, 278 |
 | zebra | 192 | 97 | 0, 2, 130 |
 
-The schedule contains 497 layers. The CPU supplies 496 of these. Cycles on
+The schedule contains 497 layers. The original acquisition assigned 496 to the CPU. Cycles on
 the beauty GPU renders the final `rolling` layer at index 354 directly.
 The three control samples for each shot are extra renders. The older consumer
 from d0b7796 is accepted only for `lane` and `desk`, which were already
@@ -33,6 +33,11 @@ The CPU producer rejects that channel. Retain the reference separately as
 `f0354.ref.exr` with its original digest. Do not assign a CPU receipt for it.
 The GPU renders the depth and volume with the original camera, seed and
 sample count. At 355 the angular weight reaches zero and no layer is due.
+
+For the final edit, see the [volume replacement and verification guide](RERENDER.md).
+It covers the rejected first passes on *rolling* and *zebra*, the
+separate receipts for the new render and the independent higher-sample
+comparison on *zebra*.
 
 ## Procedure
 

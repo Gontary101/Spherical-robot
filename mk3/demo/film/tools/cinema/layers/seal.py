@@ -28,18 +28,28 @@ def valid_hash(value):
     return isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value) is not None
 
 
-def metric_check(row, movement):
+def deviations(row, movement):
     keys = FIELDS + (TEMPORAL if movement else ())
-    m.need(set(row) == {*keys, "fail"} and row["fail"] == [], "metric coverage")
+    m.need(set(row) == {*keys, "fail"}, "metric coverage")
+    failed = []
     for field in keys:
         v = row[field]
         m.need(type(v) in (float, int) and math.isfinite(v) and v >= 0, "invalid score")
         ok = LIMITS["ssim_min"] <= v <= 1.0 if field == "ssim" else v <= LIMITS[field + "_max"]
-        m.need(ok, "failed limit " + field)
+        if not ok:
+            failed.append(field)
     m.need(row["de00_p95"] <= row["de00_p99"], "invalid quantile order")
+    m.need(row["fail"] == failed, "inconsistent score flags, failed limit " + repr(failed))
+    return failed
 
 
-def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
+def metric_check(row, movement):
+    failed = deviations(row, movement)
+    m.need(not failed, "failed limit " + repr(failed))
+
+
+def inspect_acquisition(sid, clip, cpu, pair, evaluation, source_hash):
+    """Check all acquisition evidence, including the reported reasons for a rejection."""
     schedule = m.due(sid)
     cached = m.cpu_due(sid)
     picked = m.WITNESSES[sid]
@@ -57,7 +67,7 @@ def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
     m.need(archive["shot"] == sid and archive["consumer"] == consumer and valid_hash(archive["sha"])
            and list(archive["witnesses"]) == list(picked)
            and archive["files"] == len(cached) + len(picked), "pair manifest")
-    m.need(evaluation["shot"] == sid and evaluation["passed"] is True
+    m.need(evaluation["shot"] == sid and type(evaluation["passed"]) is bool
            and evaluation["cadence"] == schedule and evaluation["manifest"] == source_hash
            and evaluation["recipe"] == cpu["recipe"], "audit provenance")
     m.need(evaluation["limits"] == LIMITS and evaluation["limits_sha256"] == LIMIT_HASH
@@ -71,7 +81,7 @@ def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
     m.need([note["k"] for note in clip["images"] if "_mist.exr" in note["sha256"]] == schedule,
            "volume layer mismatch")
     maximum = [0.0, 0.0]
-    scores = []
+    scores, failures = [], []
     for k, item, rec in zip(cached, cpu["items"], pair["images"], strict=True):
         m.verify_receipt(sid, meta, cpu["recipe"], item, k)
         image = clip["images"][k]
@@ -96,17 +106,25 @@ def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
                and evidence["beauty_sha256"] == image["sha256"][".exr"], "reference frame")
         m.need(all(valid_hash(evidence[device + "_rgb_sha256"]) for device in ("gpu", "cpu")), "grade")
         m.need(set(evidence["scores"]) == set(LIMITS["zones"]), "regions")
-        for measure in evidence["scores"].values():
-            metric_check(measure, k == picked[1])
+        for zone, measure in evidence["scores"].items():
+            for field in deviations(measure, k == picked[1]):
+                failures.append(dict(k=k, zone=zone, metric=field, value=measure[field]))
             scores.append(measure)
+    m.need(evaluation["passed"] == (not failures), "audit verdict")
     m.need(maximum == [evaluation["pose_error_max"], evaluation["optical_error_max"]],
            "pose statistics")
-    return dict(shot=sid, frames=clip["frames"], layers=len(schedule), compared=list(picked),
+    return failures, dict(shot=sid, frames=clip["frames"], layers=len(schedule), compared=list(picked),
                 cpu_layers=len(cached), native_gpu=[k for k in schedule if k not in cached],
                 consumer=consumer,
                 mp4=clip["sha256"], minimum_ssim=min(x["ssim"] for x in scores),
                 maxima={f: max(x[f] for x in scores if f in x) for f in (*FIELDS[1:], *TEMPORAL)},
                 maximum_pose_error=maximum[0], maximum_optics_error=maximum[1])
+
+
+def reconcile(sid, clip, cpu, pair, evaluation, source_hash):
+    failures, result = inspect_acquisition(sid, clip, cpu, pair, evaluation, source_hash)
+    m.need(not failures, "failed acquisition limits")
+    return result
 
 
 def check_native(clip, result):

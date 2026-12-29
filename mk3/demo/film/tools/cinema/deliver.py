@@ -144,6 +144,55 @@ def receipt(row, item, k, t):
     return files['.exr']
 
 
+# Separate full-shot Cycles runs. Each digest includes the original pass,
+# edition, per-frame cadence, camera, sample count and renderer settings.
+# The terminal 354 layer in the square was rendered in the original GPU run.
+VOLUME_RUNS = {
+    ('rolling', 10): '1b89d3facb5662061836ec02ab37b8fcc780addc89a2b41fed260a4cddf22f7f',
+    ('rolling', 64): 'e99dff25deca9e1ba98f69e2e76fa94816c32250653bce1ae2e733a40e03cd11',
+    ('zebra', 10): 'e66589a0b7338a807ccea65844054edd24117456ef367d341d558e373f4709f7',
+    ('zebra', 64): 'a718fbcfa8aa6020b9be697a061588dcc5fa36abd571ebcfb63f00de2ce64521',
+}
+
+
+def volume_run(sid, r):
+    # The initial acquisition still requires exactly ten volume samples.
+    count = r['source']['mist']
+    images = r['images']
+    need(type(count) is int, 'sample count')
+    if not any('native54' in frame for frame in images):
+        need(count == 10, 'original volume quality')
+        return {}
+    recipe = VOLUME_RUNS.get((sid, count))
+    need(recipe and len(images) == LENGTHS[sid], 'independent volume recipe')
+    replaced = 0
+    for k, frame in enumerate(images):
+        tag = frame.get('native54')
+        present = sid == 'zebra' or k <= 354
+        due = present and (k % 2 == 0 or k == LENGTHS[sid] - 1)
+        last = sid == 'rolling' and k == 354
+        own = due and not last
+        origin = 'native54' if own else 'retained' if last else 'none'
+        samples = count if own else 10 if last else None
+        need(frame['rooms'] == (['square'] if present else []) and
+             ('_mist.exr' in frame['sha256']) == due, 'volume coverage')
+        need(isinstance(tag, dict) and tag['recipe_sha256'] == recipe and
+             (tag['origin'], tag['samples']) == (origin, samples), 'volume provenance')
+        need(re.fullmatch('[a-f0-9]{64}', tag['source_sha256']) and
+             tag['source_seconds'] == frame['seconds'] > 0 and
+             0 <= tag['source_mist_seconds'] <= frame['seconds'], 'source receipt')
+        if own:
+            need(re.fullmatch('[a-f0-9]{64}', tag['air_sha256'] or '') and
+                 tag['layer_seconds'] >= frame['mist'] > 0, 'volume receipt')
+            replaced += 1
+        else:
+            need(tag['air_sha256'] is tag['layer_seconds'] is None and
+                 frame['mist'] == tag['source_mist_seconds'], 'unplanned replacement')
+    need(replaced == {'rolling': 177, 'zebra': 97}[sid], 'volume inventory')
+    return dict(independent_volume=dict(recipe=recipe, samples=count, layers=replaced,
+                                        retained_10=[354] if sid == 'rolling' else []))
+
+
 def compare(edition, row, r):
     sid = row['id']
     p, s = edition['shots'][sid], r['source']
@@ -156,9 +205,9 @@ def compare(edition, row, r):
     need(s['pass_script'] == scripts[pass_name(sid)]
          and r['generator'] == scripts['editor'] and r['typography'] == scripts[title_name(sid)]
          and s['blender'] == edition['blender'], f'{sid} edition')
-    need((s['quality'], s['minimum'], s['mist'], s['no_mist'], s['track']) ==
+    need((s['quality'], s['minimum'], s['no_mist'], s['track']) ==
          (dict(w=p['width'], h=1080, spp=p['samples'], noise=p['noise']),
-          p['minimum'], 10, False, p['track']), f'{sid} render settings')
+          p['minimum'], False, p['track']), f'{sid} render settings')
     need((s['shot'], r['shot'], s['fps'], s['index'], r['first']) ==
          (sid, sid, FPS, row['start'], row['start']), f'{sid} position')
     n = row['frames']
@@ -175,7 +224,8 @@ def compare(edition, row, r):
     return dict(id=sid, first=row['start'], frames=n, bytes=r['bytes'],
                 sha256=r['sha256'], source=s['source'], render=s['pass_script'],
                 frame_receipts_sha256=hashlib.sha256(''.join(hashes).encode('ascii')).hexdigest(),
-                distinct_exr=len(set(hashes)), mist=sum(len(i['sha256'])-1 for i in r['images']))
+                distinct_exr=len(set(hashes)), mist=sum(len(i['sha256'])-1 for i in r['images']),
+                **volume_run(sid, r))
 
 
 def clip(edition, row, records, video):

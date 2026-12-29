@@ -23,3 +23,40 @@
  #start.poster .watch{padding:10px 15px 10px 12px;font-size:14px;gap:6px;margin-top:15px}
  #start.poster .watch svg{height:15px;width:15px}
 }
+/* Keep the title and action clear of the wheel on the full-frame cover. */
+#start.poster [data-id=cover]+.front{container-type:inline-size}
+#start.poster [data-id=cover]+.front .display{font-size:min(10cqw,144px)}
+@container(max-width:600px){
+ #start.poster [data-id=cover]+.front .eyebrow{max-width:28cqw}
+ #start.poster [data-id=cover]+.front .watch{font-size:clamp(12px,3.3cqw,16px);padding-inline:2cqw;gap:1cqw}
+}
+/* Keep the opening frame, caption strip and transport together in a short
+   viewport. Only the picture narrows. The transport keeps its touch targets. */
+#player:not(.theater,:fullscreen){
+ --top:calc(84px + var(--gap));
+ --controls:84px;
+ --cue-height:0px;
+}
+#player.captioned:not(.theater,:fullscreen){--cue-height:calc(3.1 * clamp(14px,2.4cqw,34px))}
+#player:not(.theater,:fullscreen) #stage{
+ width:min(100%,max(280px,calc((100dvh - var(--top) - var(--controls) - var(--cue-height)) * 16 / 9)));
+ margin-inline:auto;
+}
+@media(min-width:881px) and (max-height:900px){
+ #player:not(.theater,:fullscreen){--top:83px}
+}
+@media(max-width:880px){
+ #player:not(.theater,:fullscreen){--top:80px}
+}
+@media(max-width:620px){
+ #player:not(.theater,:fullscreen){--top:58px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ header{height:48px;margin-bottom:4px}
+ #player:not(.theater,:fullscreen){--top:52px;--controls:68px}
+ #player:not(.theater,:fullscreen) #transport{padding-block:0 6px}
+ #player:not(.theater,:fullscreen) #rail{height:20px}
+ #player:not(.theater,:fullscreen) #captions{font-size:14px}
+ #player.captioned:not(.theater,:fullscreen){--cue-height:44px}
+ #start.poster .watch{margin-top:14px;padding-block:9px}
+}

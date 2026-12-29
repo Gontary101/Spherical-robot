@@ -35,6 +35,22 @@ python build.py "$cinema" "$journal" "$sheets" Atelier.html --atelier --poster >
 
 L’option `--poster` affiche une vue du déploiement avant la lecture. Cette affiche se retire sur le premier lancement ou déplacement dans la vidéo. Sans cette option, le lecteur présente directement la première image du fondu d’ouverture, presque noire. Les deux modes gardent le même MP4, la même horloge et la même première image au lancement.
 
+Pour une affiche haute définition, utiliser le JPEG de la prise d’atelier
+à l’image 87 du déploiement. La version intégrale attend 3 840 × 2 160
+et la version Atelier 1 920 × 1 080. Le lecteur conserve l’image dans
+la page HTML. La vidéo reste en 1 920 × 1 080 dans les deux cas.
+
+~~~sh
+cover=/chemin/vers/GYRA-4K-Ouverture.jpg
+h=$(sha256sum "$cover" | cut -d' ' -f1)
+python build.py "$cinema" "$journal" "$sheets" GYRA-Mk3-Gravite.html \
+  --poster --cover "$cover" --cover-sha256 "$h" > gravite-build.json
+~~~
+
+Le fichier doit être en RVB, orienté à l’endroit. Le programme contrôle
+son format et son empreinte puis restitue cette empreinte dans le rapport
+de construction. Cette option demande Pillow.
+
 L’option `--draft` autorise des paires de fichiers absentes pour vérifier la mise en page avant la fin des rendus. Dans ce cas, les plans sans image portent leur numéro et la page signale sa préparation. Une paire incomplète ou incohérente reste bloquante. Relancer la construction sans cette option pour la diffusion.
 
 Le constructeur vérifie les empreintes de `edition.json`, `deliver.py`, `CREDITS.txt` et du journal. Les contrôles de `deliver.timing` fixent les images de début et les longueurs des plans. Le programme appelle `deliver.compare` pour chaque reçu disponible, vérifie les empreintes des planches JPEG et les cinq indices d’aperçu. Les planches sont intégrées octet pour octet. La carte d’un plan montre une seule des cinq vues. Au survol du curseur, la vue la plus proche parmi ces cinq images accompagne le temps pointé.

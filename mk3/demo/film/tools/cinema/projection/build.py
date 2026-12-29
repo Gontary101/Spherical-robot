@@ -10,7 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EDITION = "4a5c28866ebe16c8b18a86141e1bb3e9680e871ba1ee970e55e568ffea74a97e"
-DELIVER = "27478ca7c6c90a0520f171dfaec0bb1db90a23f33b9452a01aa44504bbccbfdd"
+DELIVER = "103f57adb475cf88c95a521b6a545102b8b10c6c74f8822fd8fb54f6de0c70d8"
 CREDITS = "b929d4f5fc08e830e2446d5c1efab351886e14fb25a2bd17314e46c7746876c3"
 
 
@@ -122,7 +122,8 @@ def sheet(mod, edition, shot, folder, draft):
     }
 
 
-def pack(cinema, journal, sheets, out, atelier=False, draft=False, poster=False):
+def pack(cinema, journal, sheets, out, atelier=False, draft=False, poster=False,
+         cover=None, cover_sha256=None):
     require(out.suffix.lower() == ".html", "output must be an HTML file")
     mod, edition, score, notes, chapters = contract(cinema, journal)
     credits = read(cinema / "CREDITS.txt", CREDITS).decode()
@@ -178,6 +179,16 @@ def pack(cinema, journal, sheets, out, atelier=False, draft=False, poster=False)
     text = (HERE / "index.html").read_text("utf8")
     css = (HERE / "style.css").read_text("utf8")
     js = (HERE / "player.js").read_text("utf8")
+    if cover is not None or cover_sha256 is not None:
+        from io import BytesIO
+        from PIL import Image
+        require(poster and cover and cover_sha256, "need --poster, --cover and --cover-sha256")
+        raw = read(cover, cover_sha256)
+        with Image.open(BytesIO(raw)) as im:
+            require(im.format == "JPEG" and im.mode == "RGB" and im.getexif().get(274, 1) == 1
+                    and im.size == ((1920, 1080) if atelier else (3840, 2160)), "cover format")
+            im.load()
+        payload["cover"] = "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
     if poster:
         require(plans[7]["sheet"], "The poster requires the home contact sheet")
         css += (HERE / "poster.css").read_text("utf8")
@@ -201,6 +212,7 @@ def pack(cinema, journal, sheets, out, atelier=False, draft=False, poster=False)
         "frames": count,
         "chapters": chapters,
         "poster": poster,
+        "coverSHA256": cover_sha256,
         "captionsPerLanguage": len(payload["captions"]),
         "vttSources": VTT,
         "htmlBytes": len(data),
@@ -231,4 +243,6 @@ if __name__ == "__main__":
         action="store_true",
         help="show the workshop still until playback or a seek",
     )
+    cli.add_argument("--cover", type=Path, help="home k87 JPEG, UHD for film or HD for Atelier")
+    cli.add_argument("--cover-sha256", help="approved JPEG SHA-256")
     print(json.dumps(pack(**vars(cli.parse_args())), ensure_ascii=False, indent=2))

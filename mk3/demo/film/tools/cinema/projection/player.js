@@ -39,7 +39,15 @@ const state={frame:0,shot:-1,chapter:-1,ready:false,number:false,sought:null,url
              presented:0,source:film.filename};
 const rows=[], images=cuts.map(p=>p.sheet?.image);
 function showImage(el,id,slot=2){
+  if(film.cover && id===7 && slot===3 && (el.id==='art'||el.parentElement.id==='start')){
+    el.dataset.id='cover';
+    el.style.backgroundImage='url("'+film.cover+'")';
+    el.style.backgroundSize='100% 100%';
+    el.style.backgroundPosition='center';
+    return;
+  }
   if(el.dataset.id!==String(id)){
+    el.style.backgroundSize='';
     el.dataset.id=id;
     el.style.backgroundImage=images[id]?'url("'+images[id]+'")':'none';
   }
