@@ -170,5 +170,15 @@ The independent D41 route is available in its [map reader](../../../../autonomy/
 The [Cycles layer protocol](layers/README.md) defines independent volume
 renders for four campus scenes, their GPU controls, and the final receipt
 check. The local [FFmpeg 7 launcher](ffmpeg7/README.md) preserves the
-specified BT.709 signalling on the grading host. The registered scene,
-camera, edit and delivery scripts are unchanged.
+specified BT.709 signalling on the grading host. The final conform reads
+the original frame receipts and the replacement volume receipts for
+`rolling` and `zebra`. The [retake measurements](layers/RERENDER.md)
+explain the crossing discrepancy and the independent reference. The
+camera poses, beauty frames, timing and original limits are preserved.
+
+### Released programme
+
+[The handoff](../../../../handoff/film_edition.md#delivered-film) records the
+published hashes and the checks on the final edit. To reconstruct the
+master player from the delivered HTML, its own JPEGs and the film
+receipts, use [projection/rebuild.py](projection/README.md#reproduire-le-lecteur-du-master).

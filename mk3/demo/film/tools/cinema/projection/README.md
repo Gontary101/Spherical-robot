@@ -88,3 +88,26 @@ python check.py Gravite.html GYRA-Mk3-Gravite.mp4 --real > gravite-controle.json
 ```
 
 Ces essais contrôlent le lecteur. Ils ne remplacent ni les vérifications de livraison du montage, ni une lecture sur le matériel cible. En particulier, les règles de sécurité d’une prévisualisation intégrée ou d’un navigateur administré peuvent restreindre le protocole de fichier local.
+
+## Reproduire le lecteur du master
+
+La page du master contient déjà l’affiche 4K et les 110 vignettes du
+montage. Pour contrôler le fichier livré sans recalculer la scène,
+utiliser Python 3.11 ou plus récent et Pillow. Depuis le répertoire
+`cinema`, avec les deux fichiers reçus placés dans `$DEST`, exécuter
+
+```bash
+python3 -B projection/rebuild.py "$DEST/GYRA-Mk3-Gravite.html" "$DEST/GYRA-Controle-film.zip"
+```
+
+Le script compare l’empreinte de l’archive à celle de la livraison puis
+vérifie la page et les JPEG. Il lit le HTML comme des données, récupère
+les 22 reçus et le journal sonore, puis reconstruit le lecteur dans un
+dossier temporaire. Chaque octet doit correspondre. Le résultat attendu
+compte 15 531 534 octets, 22 plans, 110 vignettes et 33 sous-titres par
+langue. Le MP4 possède son propre contrôle dans l’archive.
+
+La version légère du lecteur est distribuée avec son MP4 dans
+`GYRA-Gravite-Projection.zip`. Elle utilise des vignettes recompressées
+et le nom de la copie légère. Son fichier `SHA256SUMS` permet de vérifier
+les éléments extraits.

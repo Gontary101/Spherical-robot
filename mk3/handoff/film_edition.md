@@ -119,3 +119,60 @@ The crossing also translates the controller's detour message on local
 frames 112 to 155. [Caption tracks](../demo/film/tools/cinema/subtitles/)
 are available in French and English. The engineering reports track the
 underlying test versions separately from these editorial changes.
+
+## Delivered film
+
+The 29 December 2026 release uses the [production checkout at 43d4384](https://github.com/Gontary101/Spherical-robot/tree/43d43841b35e94f8cbc9fc8efeaf50b82e448119/mk3/demo/film/tools/cinema).
+The download names below distinguish the original cut from its smaller
+distribution copy. The media and receipts are kept outside the repository.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `GYRA-Mk3-Gravite.mp4` | 542,529,312 | `6abe9c134f64d7ba2802ff1cfa838d4fe5442562f5ef5e342e4450d4d2c4870b` |
+| `GYRA-Mk3-Gravite.html` | 15,531,534 | `94c18d7b13e523c80f2713b07ca6a0d15c4f51dd4cd81ade23aa8cddb45e379b` |
+| `GYRA-Controle-film.zip` | 1,102,147 | `4418c9c19e7e6949e3e12b7ad3f1eded72e85d4cae7aa4c8afa776c74654c389` |
+| `GYRA-Raccord-sense.zip` | 23,288 | `b128e32a40da4596916d6a91de8ea6b011fc31cb48b4c54c961897cfb2eeafc7` |
+| `GYRA-Gravite-1080p-leger.mp4` | 95,959,465 | `8dc3aab26f9674853cc626fa1823b59bbfb2e5724dee5c4108408a3ad929acbe` |
+| `GYRA-Gravite-Projection.zip` | 103,024,799 | `3c71f119042bd2e90acb0870a837004696fd5d333c5c09f80407483f75cf38c2` |
+| `GYRA-Gravite-Images.zip` | 34,331,866 | `d9fb27ec1cfb4725095a58d3636629264b64c338ddaab411f315780344c95700` |
+
+### Picture and sound
+
+The 22 graded segments decode to the same 3,043 pictures as the master.
+An independent FFmpeg pass verified the YUV 4:2:0 digest, presentation
+time and duration of each image. The film runs for 3,043/24 seconds at
+1,920 × 1,080 with BT.709 signalling. The 48 kHz stereo mix contains
+6,086,000 sample frames. Its integrated level is −16.0 LUFS and peak is
+−2.9 dBTP. All 5,945 AAC packets match the reference encode. All 1,034
+active correlation windows peaked at zero lag. The comparison checks the
+mix against the soundtrack in the master.
+
+The [volume report](../demo/film/tools/cinema/layers/RERENDER.md) accounts
+for 222 CPU and 275 GPU layers. The retakes supplied 177 new layers on
+`rolling` and 97 on `zebra`. One comparison to the initial 10-sample
+crossing control remains above its limit at 12 Hz. The full-frame
+temporal P99 for 0→2 was 5.1444 against a limit of 5 levels. Both
+displayed transitions at 24 Hz passed the same control. With the
+independent 256-sample CPU reference, the 0→2 result was 1.7874 and the
+two displayed transitions each scored 1. Preserve both measurements.
+
+### Playback and verification
+
+* Place the original MP4 and HTML in the same directory. The player
+  carries the French and English captions. The SRT and WebVTT tracks
+  also work with an external viewer. The MP4 has seven chapter marks.
+* For a split transfer, open `GYRA-Reunir.html` locally and select the six
+  `GYRA.part*` files. The page checks each part before assembling a local
+  download. The rebuilt MP4 must have the first digest in the table.
+* The projection ZIP contains the lighter video, the same AAC packets,
+  a matching player, subtitle files and credits. It is self-contained.
+* The images ZIP includes 22 Full HD stills and five native 4K renders.
+  The two deployment views are frames 696 and 694 respectively. The
+  remaining four pairs use identical camera times. See `Reperes.tsv`.
+* Follow `LIRE.md` in the control archive to check the receipts and
+  `VERIFIER.md` to decode every picture. The [player check](../demo/film/tools/cinema/projection/README.md#reproduire-le-lecteur-du-master)
+  rebuilds the HTML using its embedded images and the same receipts.
+  The separate `sense` archive documents the distributed render boundary.
+
+These results apply to the simulation film. The engineering limitations
+and the distinction between the selected trials above still apply.
